@@ -1,6 +1,6 @@
 # Plano de implementação — `clickup-mcp` v3
 
-23/10/2026 · deriva do [`ESCOPO-V3.md`](ESCOPO-V3.md) e **não o re-decide**. Onde este plano
+23/10/2026 · deriva do [`ESCOPO-V3.md`](docs/ESCOPO-V3.md) e **não o re-decide**. Onde este plano
 discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são cinco pontos, todos
 achados de inspeção do código real (`clickup-cli`) e do estado do diretório, não opinião.
 

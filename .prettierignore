@@ -1,0 +1,5 @@
+# Os golden files são referência BYTE-EXATA do --dry-run do cucli (tarefa 2.6 do
+# plano). Formatador nenhum pode tocá-los: reformatar é apagar a especificação.
+tests/golden/
+dist/
+pnpm-lock.yaml

@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { DatabaseSync } from 'node:sqlite';
+import { AGORA, bancoDeTeste, inserirExecucao } from './ajuda.ts';
+
+/**
+ * A suíte roda contra o SCHEMA DE VERDADE num arquivo temporário (regime do
+ * `parking`): `CHECK`, gatilhos append-only e recusa de `DELETE` exercitados.
+ * Sem `scriptedDb` — um teste que grava e relê é mais forte que um que casa a
+ * string do SQL.
+ */
+describe('schema', () => {
+  let db: DatabaseSync;
+  let fechar: () => void;
+
+  beforeEach(() => {
+    const t = bancoDeTeste();
+    db = t.db;
+    fechar = t.fechar;
+  });
+  afterEach(() => fechar());
+
+  it('STRICT recusa texto em coluna INTEGER', () => {
+    expect(() =>
+      db
+        .prepare('INSERT INTO chamadas (at, ferramenta, duracao_ms, ok) VALUES (?,?,?,?)')
+        .run(AGORA, 'meu_acesso', 'banana' as never, 1),
+    ).toThrow();
+  });
+
+  it('CHECK de booleano recusa valor fora de 0/1', () => {
+    expect(() =>
+      db
+        .prepare('INSERT INTO chamadas (at, ferramenta, duracao_ms, ok) VALUES (?,?,?,?)')
+        .run(AGORA, 'meu_acesso', 10, 2),
+    ).toThrow(/ok/);
+  });
+
+  it('CHECK ... GLOB recusa data que não é ISO-8601', () => {
+    expect(() =>
+      db
+        .prepare('INSERT INTO chamadas (at, ferramenta, duracao_ms, ok) VALUES (?,?,?,?)')
+        .run('23/10/2026', 'meu_acesso', 10, 1),
+    ).toThrow(/at/);
+  });
+
+  it('coluna anulável valida quando preenchida e aceita NULL', () => {
+    const id = inserirExecucao(db);
+    expect(() => db.prepare('UPDATE execucoes SET terminada_em = ? WHERE id = ?').run('ontem', id)).toThrow(
+      /terminada_em/,
+    );
+    db.prepare('UPDATE execucoes SET terminada_em = ? WHERE id = ?').run(AGORA, id);
+  });
+
+  it('execucao_itens é append-only: recusa UPDATE e DELETE', () => {
+    const execucao = inserirExecucao(db);
+    db.prepare(
+      `INSERT INTO execucao_itens (execucao_id, seq, node_id, verbo, caminho, estado, at)
+       VALUES (?,?,?,?,?,?,?)`,
+    ).run(execucao, 0, 'list', 'POST', '/space/1/list', 'ok', AGORA);
+
+    expect(() => db.exec("UPDATE execucao_itens SET estado = 'erro'")).toThrow(/append-only/);
+    expect(() => db.exec('DELETE FROM execucao_itens')).toThrow(/append-only/);
+  });
+
+  it('execucoes recusa DELETE', () => {
+    inserirExecucao(db);
+    expect(() => db.exec('DELETE FROM execucoes')).toThrow(/append-only/);
+  });
+
+  it('execucoes aceita UPDATE só de status, requisicoes e terminada_em', () => {
+    const id = inserirExecucao(db);
+    // O caminho normal: a execução progride.
+    db.prepare('UPDATE execucoes SET status = ?, requisicoes = ?, terminada_em = ? WHERE id = ?').run(
+      'concluida',
+      129,
+      AGORA,
+      id,
+    );
+    const linha = db.prepare('SELECT status, requisicoes FROM execucoes WHERE id = ?').get(id);
+    expect(linha).toMatchObject({ status: 'concluida', requisicoes: 129 });
+
+    // Reescrever procedência é apagar o que aconteceu.
+    for (const sql of [
+      "UPDATE execucoes SET template = 'outro' WHERE id = ?",
+      "UPDATE execucoes SET plan_hash = 'c' WHERE id = ?",
+      "UPDATE execucoes SET token_fp = 'pk_…outro' WHERE id = ?",
+      "UPDATE execucoes SET vars = '{}' WHERE id = ?",
+    ]) {
+      expect(() => db.prepare(sql).run(id)).toThrow(/só status, requisicoes e terminada_em/);
+    }
+  });
+
+  it('chamadas é a ÚNICA exceção ao não-DELETE, e é a retenção declarada', () => {
+    db.prepare('INSERT INTO chamadas (at, ferramenta, duracao_ms, ok) VALUES (?,?,?,?)').run(
+      '2026-01-01T00:00:00.000Z',
+      'meu_acesso',
+      3,
+      1,
+    );
+    expect(() => db.exec("UPDATE chamadas SET ferramenta = 'x'")).toThrow(/append-only/);
+    // DELETE passa: é a retenção de 90 dias, e está escrita no schema com o motivo.
+    db.exec("DELETE FROM chamadas WHERE at < '2026-06-01T00:00:00.000Z'");
+    expect(db.prepare('SELECT count(*) AS n FROM chamadas').get()).toMatchObject({ n: 0 });
+  });
+
+  it('foreign_keys está ligado (não é default e não persiste no arquivo)', () => {
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO execucao_itens (execucao_id, seq, node_id, verbo, caminho, estado, at)
+           VALUES (?,?,?,?,?,?,?)`,
+        )
+        .run(9999, 0, 'list', 'POST', '/x', 'ok', AGORA),
+    ).toThrow(/FOREIGN KEY/i);
+  });
+
+  it('o mesmo node_id não pode ser gravado duas vezes na mesma execução e seq', () => {
+    const execucao = inserirExecucao(db);
+    const inserir = () =>
+      db
+        .prepare(
+          `INSERT INTO execucao_itens (execucao_id, seq, node_id, verbo, caminho, estado, at)
+           VALUES (?,?,?,?,?,?,?)`,
+        )
+        .run(execucao, 0, 'list/task[1]', 'POST', '/list/1/task', 'ok', AGORA);
+    inserir();
+    expect(() => inserir()).toThrow(/UNIQUE/i);
+  });
+});

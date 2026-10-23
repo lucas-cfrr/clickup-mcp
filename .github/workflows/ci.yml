@@ -1,0 +1,34 @@
+name: ci
+
+# Dispara em PR **e em push no master** (B1c do PLANO-IMPLEMENTACAO.md). O push
+# direto é permitido de propósito — os deltas de selo commitam no master e a
+# pessoa dá `push` sem PR (§4.4) — então o CI em `push` é o que impede que um
+# push direto de código quebre em silêncio.
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    # TZ pinado no job inteiro: o cálculo de datas usa meio-dia LOCAL, e em UTC a
+    # paridade com os golden files reprova com cara de bug de cálculo (▲2).
+    env:
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.22.0'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm check:core
+      - run: pnpm check:stdout
+      - run: pnpm check:segredo
+      - run: pnpm check:migracoes
+      - run: pnpm build
+      - run: pnpm test
