@@ -1,7 +1,7 @@
 # Plano de implementação — `clickup-mcp` v3
 
 23/10/2026 · deriva do [`ESCOPO-V3.md`](docs/ESCOPO-V3.md) e **não o re-decide**. Onde este plano
-discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **sete** pontos, todos
+discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **oito** pontos, todos
 achados de inspeção do código real (`clickup-cli`) ou da implementação da fase 0, não opinião.
 
 **Fase 0 em andamento (23/10/2026):** feitas as tarefas **0.1 a 0.7, 0.9 e 0.10**; **41 testes
@@ -47,7 +47,7 @@ Era o bloqueio da fase 1, porque os deltas de selo commitam (§4.4) e `conferir_
 |---|---|---|
 | **B1a — dono e visibilidade** | **`lucas-cfrr/clickup-mcp`, privado**, default `master` — a mesma conta do `clickup-cli` (o `barca-db` é que fica na org `LOGOS-Editora`) | O cadastro do selo é **dado de equipe** (§4.1) num repo **pessoal**: compartilhar com as outras quatro pessoas exige **convite por colaborador**, um a um, com escrita. É o item de operação que esta escolha cria, e está em §10 como risco |
 | **B1b — onde o cadastro mora** | **Repo único.** `selos/` e `templates/` ficam **dentro** do `clickup-mcp`, como o §2 do escopo já desenhava | **`CLICKUP_DADOS_DIR` deixa de existir** — era a consequência da opção descartada. `lerSelo(slug)` lê de `selos/` relativo à raiz do pacote, e `templates/` idem. Simplifica a fase 1: nada de segundo clone, nada de caminho configurável |
-| **B1c — a proteção do `master`** | **Checks obrigatórios para mergear PR; `master` aceita push direto** | Os deltas de selo (§4.4) commitam e a pessoa dá `push` sem atrito. A trava contra push direto de **código** se perde, e a compensação entra na tarefa 0.6: **o CI roda em `push` no `master`, não só em `pull_request`**. Detalhe de ordem abaixo |
+| **B1c — a proteção do `master`** | **Checks obrigatórios para mergear PR; `master` aceita push direto** — e, descoberto na fase 0, **a metade obrigatória não é configurável neste repo**: ver ▲8 | O CI roda em `pull_request` **e** em `push` no `master`, que é a parte que funciona e a que importa mais |
 
 ### B1c — A proteção do `master` · **DECIDIDO em 23/10/2026, pela recomendação**
 
@@ -65,13 +65,10 @@ guarda que vale é o CI ser obrigatório, e é ela que a fase 0 entrega.
 
 Três consequências, todas pequenas e todas já alocadas:
 
-1. **O CI roda em `push` no `master` também**, não só em `pull_request` (tarefa 0.6). Um delta de
-   selo não quebra `typecheck`, mas um push direto de código quebraria em silêncio — e o ponto de
-   abrir mão da trava é não ficar sem o aviso.
-2. **O ruleset é configurado dentro da 0.6, não agora.** Checks obrigatórios se declaram por
-   **nome de job**, e os jobs só existem quando o workflow existir. Configurar antes criaria um
-   ruleset apontando para job inexistente, que é o jeito clássico de um PR ficar travado para
-   sempre esperando um check que ninguém vai rodar.
+1. **O CI roda em `push` no `master` também**, não só em `pull_request` (tarefa 0.6, **feita**). Um
+   delta de selo não quebra `typecheck`, mas um push direto de código quebraria em silêncio — e o
+   ponto de abrir mão da trava é não ficar sem o aviso. Isto é o que de fato protege, ver ▲8.
+2. ~~O ruleset é configurado dentro da 0.6~~ → **não é configurável**: ▲8.
 3. **A tarefa 1.7 encurta**: `conferir_selos` avisa sobre o `master`, como o §4.1 escreveu. A
    alternativa descartada (deltas numa branch `selos/*` que alguém mergeia) exigiria que o aviso
    falasse de **branch** em vez de `master` — é o trabalho a mais que essa decisão evita.
@@ -189,6 +186,36 @@ aborta com frase — porque `template`, `template_sha`, `selo`, `vars`, `plan_ha
 É mais forte que o `sem_update` do escopo e mais honesto que não ter gatilho nenhum. Testado em
 `tests/schema.test.ts`.
 
+### ▲8 — Em repo privado de conta pessoal, **não existe** branch protection
+
+Descoberto ao executar a tarefa 0.6, depois do primeiro CI verde. As duas APIs respondem a mesma
+coisa:
+
+```
+POST /repos/lucas-cfrr/clickup-mcp/rulesets                  → 403
+PUT  /repos/lucas-cfrr/clickup-mcp/branches/master/protection → 403
+"Upgrade to GitHub Pro or make this repository public to enable this feature."
+```
+
+Branch protection e rulesets, em conta **pessoal**, só valem para repo **público** ou com **GitHub
+Pro**. É uma consequência de **B1a** (dono pessoal + privado) que nem o escopo nem este plano
+previram — o §9.3 do escopo pede "checks obrigatórios para mergear" como se fosse sempre possível.
+
+**O que isso muda, e o que não muda.** Não muda a metade que importa: o CI roda em `pull_request` e
+em `push` no `master`, então todo código passa por `typecheck`, `lint`, as quatro guardas, `build` e
+`test`, e um PR vermelho é visível antes do merge. O que se perde é a **impossibilidade** de mergear
+vermelho — passa a ser convenção, e no v3 isso já era quase verdade: o próprio §9.3 admite que a
+regra de idioma "honestamente não tem guarda automática".
+
+Quatro saídas, em ordem de custo:
+
+| Saída | Custo | Observação |
+|---|---|---|
+| **Aceitar** (recomendado para agora) | zero | O CI vermelho é visível e roda em push. É o estado atual |
+| **`pre-push` local** rodando `pnpm check && pnpm typecheck && pnpm test` | friction em cada push, inclusive nos deltas de selo (~7 s) | Enforcement de verdade, mas do lado de quem empurra. Decidir junto com a fase 1, quando os deltas começarem a empurrar de fato |
+| **Transferir para a `LOGOS-Editora`** | uma operação no GitHub, zero código | Dá ruleset se o plano da org permitir, e resolve **de uma vez** o risco de §10 (convidar colaborador um a um). É a saída que resolve dois problemas |
+| **GitHub Pro / repo público** | decisão de compra / de exposição | Fora do que este plano decide |
+
 ---
 
 ## 3. Fase 0 — Fundação local
@@ -202,7 +229,7 @@ Entrega: um servidor stdio que acopla em três hosts e responde `meu_acesso`. Na
 | 0.3 | **FEITA, sem stubs vazios**: existe o que tem código (`src/core/erros.ts`, `src/lib/{logger,config,fingerprint,db,host}.ts`, `src/mcp/{server,capacidades,tools}`). `src/apps/` nasce na fase 4 — arquivo `TODO` vazio é ruído que o git nem rastreia | ✔ `pnpm typecheck` limpo |
 | 0.4 | **FEITA**, mais `host.ts` (identifica o host e carrega o teto de resposta dele, §3.6) | ✔ `tests/token.test.ts`: modo `644`/`640`/`666`/`604` recusados com frase que diz `chmod 600`; `meu_acesso` sem o valor em nenhum campo |
 | 0.5 | **FEITA**, mais `trava_execucao` (§8.6) e o gatilho de UPDATE restrito de **▲7** | ✔ 10 testes contra o schema real em arquivo temporário; `INTEGER` não aceita `'banana'`, `foreign_keys` provado ligado, `node_id` duplicado recusado |
-| 0.6 | **As guardas e o workflow: FEITOS** (as quatro em `scripts/`, CI em `pull_request` + `push` no `master` com `TZ` pinado). **O ruleset do GitHub: pendente** — depende do workflow ter rodado uma vez para os jobs existirem com nome (B1c, consequência 2) | ✔ `tests/guardas.test.ts` planta a violação e afirma a reprovação, nas quatro guardas · **falta** confirmar que um PR com `test` vermelho não mergeia |
+| 0.6 | **FEITA, com o ruleset impossível**: as quatro guardas em `scripts/`, CI em `pull_request` + `push` no `master` com `TZ` pinado, **verde** no commit `4a47c7e`. O ruleset **não é configurável** neste repo (▲8) | ✔ `tests/guardas.test.ts` planta a violação e afirma a reprovação, nas quatro guardas · ✔ CI verde · "um PR vermelho não mergeia" **não é verificável** (▲8) |
 | 0.7 | **FEITA**: **21** arquivos (não 25 — o `sprint` não tem `assign_by_team`, então não varia por selo), do commit `e353ccc` do `clickup-cli`, `TZ=America/Sao_Paulo`, `--start 2026-11-01`. Mais `SHA256SUMS` e `tests/golden.test.ts`, porque o formatador os reescreveu uma vez | ✔ o `README` permite regerá-los idênticos; o teste reprova qualquer alteração |
 | 0.8 | **B3** O teste de dez minutos do §3.5: app de exemplo em stdio no Claude Desktop | O resultado está **escrito no `README`** com as versões |
 | 0.9 | **FEITA no código**: `serveStdio`, `meu_acesso`, capacidade `io.modelcontextprotocol/ui` declarada (confirmada no `initialize` por teste), trechos de config dos quatro hosts no `README` | ✔ handshake JSON-RPC completo num processo filho · **falta** acoplar de verdade nos três hosts |
@@ -220,7 +247,8 @@ Duas coisas, e as duas dependem de alguém na frente de um host, não de código
    três campos a preencher (data, versão do Desktop, resultado). É o que destrava ou adia a fase 4.
 2. **Acoplar nos três hosts** e rodar `meu_acesso` em cada um. O handshake está provado em processo
    filho; o que falta é o host de verdade, que é onde aparecem as surpresas de caminho e de permissão.
-3. **O ruleset do `master`** — depois do primeiro CI verde, para os jobs existirem com nome.
+3. ~~O ruleset do `master`~~ — **não é configurável** em repo privado de conta pessoal (▲8). Resta
+   **decidir** entre aceitar, pôr um `pre-push`, ou transferir o repo para a org.
 
 ---
 
