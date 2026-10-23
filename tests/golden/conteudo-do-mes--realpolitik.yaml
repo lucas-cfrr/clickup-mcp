@@ -1,0 +1,60 @@
+list:
+  name: 11/2026
+tasks:
+- name: '[REEL] - TEMA'
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Gustavo Sanches
+    subtasks: []
+    checklists: []
+  - name: Edição
+    assignee_names:
+    - Caue
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Emily Lima
+    subtasks: []
+    checklists: []
+  checklists: []
+- name: '[CARROSSEL] - TEMA'
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Gustavo Sanches
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Gabriela Leal
+    - Gabriel Ribeiro
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Emily Lima
+    subtasks: []
+    checklists: []
+  checklists: []
+- name: '[CARD] - TEMA'
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Gustavo Sanches
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Gabriela Leal
+    - Gabriel Ribeiro
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Emily Lima
+    subtasks: []
+    checklists: []
+  checklists: []
+

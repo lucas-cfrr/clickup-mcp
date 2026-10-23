@@ -1,0 +1,818 @@
+list:
+  name: Posts 11/2026 - Timeless
+custom_fields:
+- name: Link de Entrega
+  type: url
+- name: Formato
+  type: labels
+  options:
+  - label: Reel
+    color: '#e93d82'
+  - label: Carrossel
+    color: '#3e63dd'
+  - label: Estático
+    color: '#ffc53d'
+statuses:
+- name: aberto
+  type: open
+  color: '#87909e'
+- name: copy
+  type: custom
+  color: '#5a43d6'
+- name: design
+  type: custom
+  color: '#e93d82'
+- name: revisão
+  type: custom
+  color: '#0091ff'
+- name: feito
+  type: done
+  color: '#0fd375'
+- name: bloqueado
+  type: done
+  color: '#cb1d63'
+- name: postado
+  type: closed
+  color: '#008844'
+tasks:
+- name: Post 1
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1790866800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1792940400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1793545200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1793545200000
+  due_date_time: false
+  checklists: []
+- name: Post 2
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1790953200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1793026800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1793631600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1793631600000
+  due_date_time: false
+  checklists: []
+- name: Post 3
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1791039600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1793113200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1793718000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1793718000000
+  due_date_time: false
+  checklists: []
+- name: Post 4
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1791126000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1793199600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1793804400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1793804400000
+  due_date_time: false
+  checklists: []
+- name: Post 5
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1791212400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1793286000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1793890800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1793890800000
+  due_date_time: false
+  checklists: []
+- name: Post 6
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1791298800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1793372400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1793977200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1793977200000
+  due_date_time: false
+  checklists: []
+- name: Post 7
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1791385200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1793458800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1794063600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1794063600000
+  due_date_time: false
+  checklists: []
+- name: Post 8
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1791471600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1793545200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1794150000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1794150000000
+  due_date_time: false
+  checklists: []
+- name: Post 9
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1791558000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1793631600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1794236400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1794236400000
+  due_date_time: false
+  checklists: []
+- name: Post 10
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1791644400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1793718000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1794322800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1794322800000
+  due_date_time: false
+  checklists: []
+- name: Post 11
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1791730800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1793804400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1794409200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1794409200000
+  due_date_time: false
+  checklists: []
+- name: Post 12
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1791817200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1793890800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1794495600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1794495600000
+  due_date_time: false
+  checklists: []
+- name: Post 13
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1791903600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1793977200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1794582000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1794582000000
+  due_date_time: false
+  checklists: []
+- name: Post 14
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1791990000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1794063600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1794668400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1794668400000
+  due_date_time: false
+  checklists: []
+- name: Post 15
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1792076400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1794150000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1794754800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1794754800000
+  due_date_time: false
+  checklists: []
+- name: Post 16
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1792162800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1794236400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1794841200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1794841200000
+  due_date_time: false
+  checklists: []
+- name: Post 17
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1792249200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1794322800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1794927600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1794927600000
+  due_date_time: false
+  checklists: []
+- name: Post 18
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1792335600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1794409200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1795014000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1795014000000
+  due_date_time: false
+  checklists: []
+- name: Post 19
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1792422000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1794495600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1795100400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1795100400000
+  due_date_time: false
+  checklists: []
+- name: Post 20
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1792508400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1794582000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1795186800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1795186800000
+  due_date_time: false
+  checklists: []
+- name: Post 21
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1792594800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1794668400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1795273200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1795273200000
+  due_date_time: false
+  checklists: []
+- name: Post 22
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1792681200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1794754800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1795359600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1795359600000
+  due_date_time: false
+  checklists: []
+- name: Post 23
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1792767600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1794841200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1795446000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1795446000000
+  due_date_time: false
+  checklists: []
+- name: Post 24
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1792854000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1794927600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1795532400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1795532400000
+  due_date_time: false
+  checklists: []
+- name: Post 25
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1792940400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1795014000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1795618800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1795618800000
+  due_date_time: false
+  checklists: []
+- name: Post 26
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1793026800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1795100400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1795705200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1795705200000
+  due_date_time: false
+  checklists: []
+- name: Post 27
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1793113200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1795186800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1795791600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1795791600000
+  due_date_time: false
+  checklists: []
+- name: Post 28
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1793199600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1795273200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1795878000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1795878000000
+  due_date_time: false
+  checklists: []
+- name: Post 29
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1793286000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1795359600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1795964400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1795964400000
+  due_date_time: false
+  checklists: []
+- name: Post 30
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    due_date: 1793372400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    due_date: 1795446000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    due_date: 1796050800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1796050800000
+  due_date_time: false
+  checklists: []
+

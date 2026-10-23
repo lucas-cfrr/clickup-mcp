@@ -1,0 +1,90 @@
+list:
+  name: Box do Mês - RealPolitik
+tasks:
+- name: LP Box do Mês
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Gustavo Sanches
+    subtasks: []
+    checklists: []
+  - name: Web
+    assignee_names:
+    - Miguel Morae
+    subtasks: []
+    checklists: []
+  checklists: []
+- name: ADs Box do Mês
+  subtasks:
+  - name: Estáticos
+    subtasks:
+    - name: Copy
+      assignee_names:
+      - Gustavo Sanches
+      subtasks: []
+      checklists: []
+    - name: Design
+      assignee_names:
+      - Gabriela Leal
+      - Gabriel Ribeiro
+      subtasks: []
+      checklists: []
+    checklists: []
+  - name: Vídeos
+    subtasks:
+    - name: Copy
+      assignee_names:
+      - Gustavo Sanches
+      subtasks: []
+      checklists: []
+    - name: Edição
+      assignee_names:
+      - Caue
+      subtasks: []
+      checklists: []
+    checklists: []
+  checklists: []
+- name: LP Combo Box do Mês
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Gustavo Sanches
+    subtasks: []
+    checklists: []
+  - name: Web
+    assignee_names:
+    - Miguel Morae
+    subtasks: []
+    checklists: []
+  checklists: []
+- name: ADs Combo Box do Mês
+  subtasks:
+  - name: Estáticos
+    subtasks:
+    - name: Copy
+      assignee_names:
+      - Gustavo Sanches
+      subtasks: []
+      checklists: []
+    - name: Design
+      assignee_names:
+      - Gabriela Leal
+      - Gabriel Ribeiro
+      subtasks: []
+      checklists: []
+    checklists: []
+  - name: Vídeos
+    subtasks:
+    - name: Copy
+      assignee_names:
+      - Gustavo Sanches
+      subtasks: []
+      checklists: []
+    - name: Edição
+      assignee_names:
+      - Caue
+      subtasks: []
+      checklists: []
+    checklists: []
+  checklists: []
+

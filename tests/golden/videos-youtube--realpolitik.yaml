@@ -1,0 +1,139 @@
+list:
+  name: Novembro/26
+custom_fields:
+- name: Link de Entrega
+  type: url
+tasks:
+- name: 'Video #1'
+  subtasks:
+  - name: Roteiro
+    assignee_names:
+    - Beatriz Lopes
+    due_date: 1793026800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Copy
+    assignee_names:
+    - Gustavo Sanches
+    due_date: 1793026800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Edição
+    assignee_names:
+    - Caue
+    due_date: 1793286000000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Emily Lima
+    due_date: 1793890800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1793890800000
+  due_date_time: false
+  checklists: []
+- name: 'Video #2'
+  subtasks:
+  - name: Roteiro
+    assignee_names:
+    - Beatriz Lopes
+    due_date: 1793631600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Copy
+    assignee_names:
+    - Gustavo Sanches
+    due_date: 1793631600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Edição
+    assignee_names:
+    - Caue
+    due_date: 1793890800000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Emily Lima
+    due_date: 1794495600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1794495600000
+  due_date_time: false
+  checklists: []
+- name: 'Video #3'
+  subtasks:
+  - name: Roteiro
+    assignee_names:
+    - Beatriz Lopes
+    due_date: 1794236400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Copy
+    assignee_names:
+    - Gustavo Sanches
+    due_date: 1794236400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Edição
+    assignee_names:
+    - Caue
+    due_date: 1794495600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Emily Lima
+    due_date: 1795100400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1795100400000
+  due_date_time: false
+  checklists: []
+- name: 'Video #4'
+  subtasks:
+  - name: Roteiro
+    assignee_names:
+    - Beatriz Lopes
+    due_date: 1794841200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Copy
+    assignee_names:
+    - Gustavo Sanches
+    due_date: 1794841200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Edição
+    assignee_names:
+    - Caue
+    due_date: 1795100400000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Emily Lima
+    due_date: 1795705200000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1795705200000
+  due_date_time: false
+  checklists: []
+

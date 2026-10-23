@@ -1,0 +1,88 @@
+list:
+  name: Box do Mês - Teste
+tasks:
+- name: LP Box do Mês
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Lucas Ferreira
+    subtasks: []
+    checklists: []
+  - name: Web
+    assignee_names:
+    - Lucas Ferreira
+    subtasks: []
+    checklists: []
+  checklists: []
+- name: ADs Box do Mês
+  subtasks:
+  - name: Estáticos
+    subtasks:
+    - name: Copy
+      assignee_names:
+      - Lucas Ferreira
+      subtasks: []
+      checklists: []
+    - name: Design
+      assignee_names:
+      - Lucas Ferreira
+      subtasks: []
+      checklists: []
+    checklists: []
+  - name: Vídeos
+    subtasks:
+    - name: Copy
+      assignee_names:
+      - Lucas Ferreira
+      subtasks: []
+      checklists: []
+    - name: Edição
+      assignee_names:
+      - Lucas Ferreira
+      subtasks: []
+      checklists: []
+    checklists: []
+  checklists: []
+- name: LP Combo Box do Mês
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Lucas Ferreira
+    subtasks: []
+    checklists: []
+  - name: Web
+    assignee_names:
+    - Lucas Ferreira
+    subtasks: []
+    checklists: []
+  checklists: []
+- name: ADs Combo Box do Mês
+  subtasks:
+  - name: Estáticos
+    subtasks:
+    - name: Copy
+      assignee_names:
+      - Lucas Ferreira
+      subtasks: []
+      checklists: []
+    - name: Design
+      assignee_names:
+      - Lucas Ferreira
+      subtasks: []
+      checklists: []
+    checklists: []
+  - name: Vídeos
+    subtasks:
+    - name: Copy
+      assignee_names:
+      - Lucas Ferreira
+      subtasks: []
+      checklists: []
+    - name: Edição
+      assignee_names:
+      - Lucas Ferreira
+      subtasks: []
+      checklists: []
+    checklists: []
+  checklists: []
+

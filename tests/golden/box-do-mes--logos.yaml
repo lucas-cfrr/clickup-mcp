@@ -1,0 +1,88 @@
+list:
+  name: Box do Mês - Logos
+tasks:
+- name: LP Box do Mês
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Kevin
+    subtasks: []
+    checklists: []
+  - name: Web
+    assignee_names:
+    - Isidoro
+    subtasks: []
+    checklists: []
+  checklists: []
+- name: ADs Box do Mês
+  subtasks:
+  - name: Estáticos
+    subtasks:
+    - name: Copy
+      assignee_names:
+      - Kevin
+      subtasks: []
+      checklists: []
+    - name: Design
+      assignee_names:
+      - Joao Pedro
+      subtasks: []
+      checklists: []
+    checklists: []
+  - name: Vídeos
+    subtasks:
+    - name: Copy
+      assignee_names:
+      - Kevin
+      subtasks: []
+      checklists: []
+    - name: Edição
+      assignee_names:
+      - Artur Bruno
+      subtasks: []
+      checklists: []
+    checklists: []
+  checklists: []
+- name: LP Combo Box do Mês
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Kevin
+    subtasks: []
+    checklists: []
+  - name: Web
+    assignee_names:
+    - Isidoro
+    subtasks: []
+    checklists: []
+  checklists: []
+- name: ADs Combo Box do Mês
+  subtasks:
+  - name: Estáticos
+    subtasks:
+    - name: Copy
+      assignee_names:
+      - Kevin
+      subtasks: []
+      checklists: []
+    - name: Design
+      assignee_names:
+      - Joao Pedro
+      subtasks: []
+      checklists: []
+    checklists: []
+  - name: Vídeos
+    subtasks:
+    - name: Copy
+      assignee_names:
+      - Kevin
+      subtasks: []
+      checklists: []
+    - name: Edição
+      assignee_names:
+      - Artur Bruno
+      subtasks: []
+      checklists: []
+    checklists: []
+  checklists: []
+

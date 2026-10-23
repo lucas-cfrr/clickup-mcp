@@ -1,0 +1,35 @@
+list:
+  name: Sprint 12
+  content: Sprint iniciada em 2026-11-01.
+tasks:
+- name: Planejamento da sprint 12
+  description: Definir escopo e responsáveis.
+  priority: 2
+  tags:
+  - planejamento
+  checklists:
+  - name: Preparação
+    items:
+    - Revisar backlog
+    - Estimar tarefas
+  due_date: 1793631600000
+  due_date_time: false
+  subtasks: []
+- name: Desenvolvimento
+  subtasks:
+  - name: Code review
+    due_date: 1794495600000
+    due_date_time: false
+    subtasks: []
+    checklists: []
+  due_date: 1794582000000
+  due_date_time: false
+  start_date: 1793631600000
+  start_date_time: false
+  checklists: []
+- name: Retrospectiva
+  due_date: 1794754800000
+  due_date_time: false
+  subtasks: []
+  checklists: []
+

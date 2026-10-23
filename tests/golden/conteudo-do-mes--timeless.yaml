@@ -1,0 +1,58 @@
+list:
+  name: 11/2026
+tasks:
+- name: '[REEL] - TEMA'
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    subtasks: []
+    checklists: []
+  - name: Edição
+    assignee_names:
+    - Caique
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    subtasks: []
+    checklists: []
+  checklists: []
+- name: '[CARROSSEL] - TEMA'
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    subtasks: []
+    checklists: []
+  checklists: []
+- name: '[CARD] - TEMA'
+  subtasks:
+  - name: Copy
+    assignee_names:
+    - Arthur
+    subtasks: []
+    checklists: []
+  - name: Design
+    assignee_names:
+    - Vinicius Amorim
+    subtasks: []
+    checklists: []
+  - name: Postagem
+    assignee_names:
+    - Mariana Taveira
+    subtasks: []
+    checklists: []
+  checklists: []
+
