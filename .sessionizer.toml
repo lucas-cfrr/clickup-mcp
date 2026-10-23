@@ -1,0 +1,11 @@
+[[windows]]
+name = "dev"
+command = "nvim"
+
+[[windows]]
+name = "term"
+command = "zsh"
+
+[[windows]]
+name = "claude"
+command = "claude"
