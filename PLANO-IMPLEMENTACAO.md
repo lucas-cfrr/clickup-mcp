@@ -1,8 +1,12 @@
 # Plano de implementação — `clickup-mcp` v3
 
 23/10/2026 · deriva do [`ESCOPO-V3.md`](docs/ESCOPO-V3.md) e **não o re-decide**. Onde este plano
-discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são cinco pontos, todos
-achados de inspeção do código real (`clickup-cli`) e do estado do diretório, não opinião.
+discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **sete** pontos, todos
+achados de inspeção do código real (`clickup-cli`) ou da implementação da fase 0, não opinião.
+
+**Fase 0 em andamento (23/10/2026):** feitas as tarefas **0.1 a 0.7, 0.9 e 0.10**; **41 testes
+verdes**. Falta a **0.8** (o teste de dez minutos, que depende de alguém com o Claude Desktop) e
+acoplar nos três hosts. A fase 0 rendeu dois achados que entram como **▲6** e **▲7**.
 
 **Revisado em 23/10/2026:** o **B1 foi decidido por inteiro** — repo privado
 `lucas-cfrr/clickup-mcp`, **repo único**, e o `master` com **checks obrigatórios no PR sem travar
@@ -154,6 +158,37 @@ credencial em `stdin` — num servidor stdio isso **travaria o processo**), ent�
 remoto **na última vez que você buscou**", com a data; e a camada git vai atrás de uma interface
 (`GitSelos`) para que a suíte use um repositório temporário de verdade, não mock.
 
+### ▲6 — A tabela de custo do §8.1 supõe um mês de 31 dias
+
+Conferido contra os 21 golden files, e a fórmula do escopo está **certa** — as constantes é que são
+de um mês específico:
+
+| Template | nov/2026 (30 dias, 4 quintas) | §8.1 do escopo | Causa |
+|---|---|---|---|
+| `sprint` / `conteudo-do-mes` / `box-do-mes` | 8 / 13 / 21 | 8 / 13 / 21 | — |
+| `videos-youtube` | **23** | ~28 | `weekday_of_month` com `quinta`: nov/2026 tem **4**, o escopo contou 5 |
+| `posts-instagram` | **125** | ~129 | `days_of_month`: nov/2026 tem **30** dias, o escopo contou 31 |
+
+A fórmula conferida está em `tests/golden/README.md`. **Consequência para a tarefa 3a.4:** o
+critério de pronto não pode ser "a conta bate com 8/13/21/28/129", e sim **"a conta bate com o
+número de chamadas que o cliente falso recebeu, no mês do teste"** — com fevereiro e um mês de 31
+dias entre os casos, porque é aí que uma fórmula errada passaria desapercebida num mês só.
+
+### ▲7 — O §6 do escopo se contradiz sobre `execucoes` ser append-only
+
+O §6 diz que as três tabelas de registro são append-only "por dois gatilhos (`sem_update`,
+`sem_delete`; em `chamadas`, só `sem_update`)". Mas a própria `execucoes` tem `status`
+(`planejada → aplicando → concluida`), `requisicoes` (o contador que `status_execucao` lê) e
+`terminada_em`: com `sem_update` ela não poderia progredir, e a execução assíncrona de §8.4 seria
+impossível.
+
+**Resolvido no `schema.sql` com um gatilho de UPDATE restrito**, em vez de proibido: `execucoes`
+aceita `UPDATE` **só** de `status`, `requisicoes` e `terminada_em`. Qualquer outra coluna reescrita
+aborta com frase — porque `template`, `template_sha`, `selo`, `vars`, `plan_hash`, `destino`,
+`dry_run` e `token_fp` são o que a procedência **afirma**, e reescrevê-los é apagar o que aconteceu.
+É mais forte que o `sem_update` do escopo e mais honesto que não ter gatilho nenhum. Testado em
+`tests/schema.test.ts`.
+
 ---
 
 ## 3. Fase 0 — Fundação local
@@ -162,20 +197,30 @@ Entrega: um servidor stdio que acopla em três hosts e responde `meu_acesso`. Na
 
 | # | Tarefa | Pronto quando |
 |---|---|---|
-| 0.1 | ~~`git init`, `.gitignore`, `master`, remoto de B1~~ · **FEITA em 23/10/2026**: repo privado `lucas-cfrr/clickup-mcp`, `master` rastreando `origin`, `.gitignore` com `node_modules/`, `dist/`, `.env*` e `*.db{,-wal,-shm}`. **Resta** mover os escopos e o plano para `docs/` | ~~`git log` tem um commit e o remoto responde~~ ✔ · `docs/` tem os quatro documentos |
-| 0.2 | `package.json` único: Node `>=22.22.0`, pnpm `11.7.0`, TS `^7.0.2`, `vitest ^4.1.11`, `oxlint`, `biome`, `zod ~4.3.6`, `pino ^10.3.1`, `yaml`. **`pnpm add @modelcontextprotocol/server @modelcontextprotocol/core @modelcontextprotocol/ext-apps` e conferir o par de versões no lockfile** (§9.2 avisa que o parágrafo não é autoridade) | `pnpm install --frozen-lockfile` passa; `docs/dependencias.md` tem uma linha por dependência |
-| 0.3 | Esqueleto de `src/{core,mcp,apps,lib}` conforme §2, com um arquivo por módulo e `TODO` tipado | `pnpm typecheck` passa num repo vazio de lógica |
-| 0.4 | `src/lib/logger.ts` (**pino em `stderr`**), `config.ts` (precedência de token de §2.3, recusa de modo frouxo), `fingerprint.ts` (`pk_…` + 12 hex de sha256), `db.ts` (`node:sqlite`, pragmas `WAL`/`foreign_keys`/`busy_timeout`/`synchronous=FULL`, `BEGIN IMMEDIATE`) | Teste: arquivo de token `644` **recusa no boot** com frase em pt-BR; `fingerprint` nunca devolve o valor |
-| 0.5 | `schema/schema.sql`: `execucoes`, `execucao_itens`, `chamadas`, `clickup_members`, `balde` — `STRICT`, `CHECK ... GLOB` nas datas, booleano com `CHECK (x IN (0,1))`, gatilhos `sem_update`/`sem_delete` e a exceção de retenção **declarada com o motivo**. Aplicado no boot | Teste contra o schema real em arquivo temporário: `UPDATE` e `DELETE` nas três tabelas de registro **falham**; `INTEGER` não aceita `'banana'` |
-| 0.6 | As guardas de §9.3 em `scripts/`: `check-sem-stdout.mjs`, `check-core-puro.mjs`, `check-migration-numbering.mjs`, `check-sem-segredo.mjs`. Workflow com `typecheck`, `lint`, `test`, `check:*`, `--frozen-lockfile`, disparando em **`pull_request` e `push` no `master`** (B1c, consequência 1). **Depois** disso, o ruleset: checks obrigatórios para mergear, **sem** travar push direto (B1c, consequência 2 — o ruleset vem por último porque nomeia os jobs) | Um `console.log` plantado em `src/core/` **reprova**; `pk_live_exemplo` plantado num arquivo versionado **reprova**; um PR com `test` vermelho **não mergeia**; `git push origin master` com um delta de selo **passa** |
-| 0.7 | **▲3** Gerar os golden files: 5 templates × 5 selos × `--start 2026-11-01`, pelo `--dry-run` do `cucli`, em `tests/golden/`, com `tests/golden/README.md` (comando, data, commit do `clickup-cli`) | 25 arquivos commitados; o `README` permite regerá-los idênticos |
+| 0.1 | **FEITA**: repo privado `lucas-cfrr/clickup-mcp`, `master` rastreando `origin`, `.gitignore`, e os quatro documentos em `docs/` | ✔ |
+| 0.2 | **FEITA**: pacote único, Node `>=22.22.0`, TS `7.0.2`, `vitest 4.1.12`, `oxlint`, **`oxfmt`**, `zod 4.3.6`, `pino 10.4.0`, `yaml 2.9.1`, MCP `server`/`core` **2.3.1**. O §9.2 estava certo nas versões; **o `ext-apps` fica para a fase 4** (a capacidade de UI é declarada sem ele) e **o `biome` saiu**: o binário não roda nesta máquina (NixOS sem `nix-ld`) | ✔ · `docs/dependencias.md` tem uma linha por dependência e as duas divergências com motivo |
+| 0.3 | **FEITA, sem stubs vazios**: existe o que tem código (`src/core/erros.ts`, `src/lib/{logger,config,fingerprint,db,host}.ts`, `src/mcp/{server,capacidades,tools}`). `src/apps/` nasce na fase 4 — arquivo `TODO` vazio é ruído que o git nem rastreia | ✔ `pnpm typecheck` limpo |
+| 0.4 | **FEITA**, mais `host.ts` (identifica o host e carrega o teto de resposta dele, §3.6) | ✔ `tests/token.test.ts`: modo `644`/`640`/`666`/`604` recusados com frase que diz `chmod 600`; `meu_acesso` sem o valor em nenhum campo |
+| 0.5 | **FEITA**, mais `trava_execucao` (§8.6) e o gatilho de UPDATE restrito de **▲7** | ✔ 10 testes contra o schema real em arquivo temporário; `INTEGER` não aceita `'banana'`, `foreign_keys` provado ligado, `node_id` duplicado recusado |
+| 0.6 | **As guardas e o workflow: FEITOS** (as quatro em `scripts/`, CI em `pull_request` + `push` no `master` com `TZ` pinado). **O ruleset do GitHub: pendente** — depende do workflow ter rodado uma vez para os jobs existirem com nome (B1c, consequência 2) | ✔ `tests/guardas.test.ts` planta a violação e afirma a reprovação, nas quatro guardas · **falta** confirmar que um PR com `test` vermelho não mergeia |
+| 0.7 | **FEITA**: **21** arquivos (não 25 — o `sprint` não tem `assign_by_team`, então não varia por selo), do commit `e353ccc` do `clickup-cli`, `TZ=America/Sao_Paulo`, `--start 2026-11-01`. Mais `SHA256SUMS` e `tests/golden.test.ts`, porque o formatador os reescreveu uma vez | ✔ o `README` permite regerá-los idênticos; o teste reprova qualquer alteração |
 | 0.8 | **B3** O teste de dez minutos do §3.5: app de exemplo em stdio no Claude Desktop | O resultado está **escrito no `README`** com as versões |
-| 0.9 | `src/mcp/server.ts` stdio + `meu_acesso`; **capacidade `io.modelcontextprotocol/ui` declarada já aqui** (§3.2 — é a causa-raiz conhecida de app invisível, e declarar antes de ter app não custa nada); trechos de config de §9.4 no `README` (Desktop, Claude Code, Cursor, VS Code) | Acopla nos **três** hosts e `meu_acesso` responde impressão digital nos três |
-| 0.10 | `CLAUDE.md` do repo: quando ler, o que não se deduz do código, e as três armadilhas (`stdout`, CSP das apps, casamento por "contém") | Existe e tem as três armadilhas nomeadas |
+| 0.9 | **FEITA no código**: `serveStdio`, `meu_acesso`, capacidade `io.modelcontextprotocol/ui` declarada (confirmada no `initialize` por teste), trechos de config dos quatro hosts no `README` | ✔ handshake JSON-RPC completo num processo filho · **falta** acoplar de verdade nos três hosts |
+| 0.10 | **FEITA**: `CLAUDE.md` com **quatro** armadilhas — as três previstas mais o meio-dia local / `TZ` (▲2), que é a que mais custa tempo quando morde | ✔ |
 
-**O teste de `stdout` de §12 entra aqui, não depois:** processo filho, uma ferramenta chamada,
-falha se `stdout` receber byte que não seja JSON-RPC — **inclusive com `pino-pretty` ligado por
-engano**, que é o caso que de fato acontece.
+**O teste de `stdout` de §12 entrou aqui, não depois** (`tests/stdout-limpo.test.ts`): processo
+filho, três mensagens JSON-RPC, falha se `stdout` receber byte que não seja JSON-RPC — e também em
+nível `debug`, que é como `pino-pretty` ligado por engano apareceria.
+
+### 3.1 O que falta na fase 0
+
+Duas coisas, e as duas dependem de alguém na frente de um host, não de código:
+
+1. **Tarefa 0.8 (B3), o teste de dez minutos** — o `README` já tem a config do app de exemplo e os
+   três campos a preencher (data, versão do Desktop, resultado). É o que destrava ou adia a fase 4.
+2. **Acoplar nos três hosts** e rodar `meu_acesso` em cada um. O handshake está provado em processo
+   filho; o que falta é o host de verdade, que é onde aparecem as surpresas de caminho e de permissão.
+3. **O ruleset do `master`** — depois do primeiro CI verde, para os jobs existirem com nome.
 
 ---
 
@@ -231,7 +276,7 @@ Entrega: o cliente HTTP, o balde persistido e `planejar` com custo. **Nada escre
 | 3a.1 | `core/clickup/client.ts`: `fetch` nativo, **ponto único**, `Authorization` **sem `Bearer`**, retry 3× em rede e 5xx, 429 esperando até `X-RateLimit-Reset` **clampado 1–60 s**, paginação por `last_page` | Testes com cliente falso e relógio falso; 429 espera até o `Reset` |
 | 3a.2 | `core/clickup/balde.ts`: ~85/min sustentados, rajada de 1/4 do ritmo (porte do `cota.py`), **estado persistido na tabela `balde`**, e `X-RateLimit-Remaining` **rebaixando** a conta local | Balde **sobrevive a reinício do processo**; header menor que a conta local rebaixa |
 | 3a.3 | `arvore` (cache curto) e `membros` ligados no cliente de verdade | Respondem com ids pelo token da pessoa |
-| 3a.4 | `core/plano/custo.ts`: tarefas + 1 por lista + 1 se houver `statuses` + 1 por campo criado + 1 por conferência de campo herdado; `estimativa` a 85/min; `planejar` com o bloco de custo **como primeiro campo do texto** | **A conta bate com o número de chamadas que o cliente falso recebe**, nos 5 templates (é o teste que valida §8.1: 8 / 13 / 21 / ~28 / ~129) |
+| 3a.4 | `core/plano/custo.ts` pela fórmula conferida de **▲6** (tarefas em qualquer nível + 1 por lista + 1 se houver `statuses` + **1 pelo GET de campos**, uma vez + 1 por campo criado + 1 por checklist + 1 por item); `estimativa` a 85/min; `planejar` com o bloco de custo **como primeiro campo do texto** | **A conta bate com o número de chamadas que o cliente falso recebeu, no mês do teste** — com fevereiro, um mês de 30 dias e um de 31 entre os casos (▲6: as constantes do §8.1 valem só para 31 dias / 5 ocorrências) |
 | 3a.5 | `plan_hash` (plano canônico + impressão digital do token) e a allowlist de destino (`CLICKUP_WRITE_SCOPE`, **padrão = só `90177957205`**) | Hash muda com o token; destino fora da lista é recusado com frase |
 | 3a.6 | O teste de **teto de resposta** de §3.6, já aqui | `planejar` de `posts-instagram` inteiro cabe no orçamento do host mais restrito (o teste **mede caracteres** e falha acima) |
 
@@ -307,6 +352,7 @@ qualquer código para manter.
 | Fase 3b maior que o previsto | média | ▲4 já a cortou pela metade. Dentro dela, a ordem é 3b.1→3b.5 (retomada) **antes** de 3b.6–3b.8 |
 | `resource templates` (`clickup-mcp://templates/{slug}`) não suportado na versão instalada | média | §10.2 já marca como a conferir. Toda leitura tem ferramenta equivalente, então o custo é zero |
 | **Cadastro de equipe num repo pessoal** (B1a): quem não for convidado como colaborador não tem grade nenhuma, e o convite é um a um | **alta** — é certeza, não risco: acontece no dia em que a segunda pessoa usar o produto | Convidar as quatro pessoas com escrita antes da fase 1 terminar. Se virar atrito, transferir o repo para a `LOGOS-Editora` — é uma operação do GitHub e **não** muda nada do código |
+| **Binário pré-compilado que não roda nesta máquina** (NixOS sem `nix-ld`) | **confirmada** no `biome`, na fase 0 | Preferir ferramenta estática ou pura-JS. Já resolvido com `oxfmt`; o próximo candidato a morder é algum binário de build da fase 4 — o `vite` é puro JS, então o risco é baixo |
 | Teto de 100 req/min diferente do suposto (§14, questão 2) | baixa | O balde lê o número de uma env; os headers corrigem o resto. Medir na primeira execução real de 3b.8 |
 
 ---
