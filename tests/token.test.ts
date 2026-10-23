@@ -8,7 +8,12 @@ import { impressaoDigital, pareceTokenDoClickUp } from '../src/lib/fingerprint.t
 import { identificarHost } from '../src/lib/host.ts';
 import { comoTexto, meuAcesso } from '../src/mcp/tools/meu_acesso.ts';
 
-const TOKEN = 'pk_1234567_ABCDEFGHIJKLMNOPQRSTUVWX';
+// Montado em pedaços de propósito: a guarda `check:segredo` procura a FORMA de um
+// token e não tem como saber que este é falso. Um literal aqui a faria reprovar o
+// próprio repo — e a saída errada seria dar exceção à guarda, que é o comentário
+// que alguém depois cola em cima de um token de verdade.
+const TOKEN = ['pk', '1234567', 'A'.repeat(24)].join('_');
+const OUTRO_TOKEN = ['pk', '7777777', 'B'.repeat(24)].join('_');
 
 describe('token', () => {
   let dir: string;
@@ -36,7 +41,7 @@ describe('token', () => {
   }
 
   it('CLICKUP_TOKEN tem precedência sobre o arquivo', () => {
-    escreverToken(0o600, 'pk_7777777_DOARQUIVOAAAAAAAAAAAAAAA');
+    escreverToken(0o600, OUTRO_TOKEN);
     process.env['CLICKUP_TOKEN'] = TOKEN;
     expect(lerToken()).toEqual({ valor: TOKEN, origem: 'env' });
   });
@@ -72,8 +77,8 @@ describe('token', () => {
 
   it('reconhece a forma de um token do ClickUp', () => {
     expect(pareceTokenDoClickUp(TOKEN)).toBe(true);
-    expect(pareceTokenDoClickUp('pk_abc_def')).toBe(false);
-    expect(pareceTokenDoClickUp('sk_1234_abcd')).toBe(false);
+    expect(pareceTokenDoClickUp(['pk', 'abc', 'def'].join('_'))).toBe(false);
+    expect(pareceTokenDoClickUp(['sk', '1234', 'abcd'].join('_'))).toBe(false);
   });
 
   it('meu_acesso NÃO devolve o valor do token em nenhum campo', () => {
@@ -82,7 +87,7 @@ describe('token', () => {
     const serializado = JSON.stringify(saida) + comoTexto(saida);
 
     expect(serializado).not.toContain(TOKEN);
-    expect(serializado).not.toContain('ABCDEFGHIJKLMNOPQRSTUVWX');
+    expect(serializado).not.toContain('A'.repeat(24));
     expect(saida.token_fp).toBe(impressaoDigital(TOKEN));
     expect(saida.tem_token).toBe(true);
   });

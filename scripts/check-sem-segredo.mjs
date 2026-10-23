@@ -14,9 +14,19 @@ import { join } from 'node:path';
 const RAIZ = new URL('..', import.meta.url).pathname;
 const TOKEN = /pk_\d{4,}_[A-Za-z0-9]{16,}/;
 
-const rastreados = execFileSync('git', ['ls-files'], { cwd: RAIZ, encoding: 'utf8' })
-  .split('\n')
-  .filter(Boolean);
+// `--others --exclude-standard` inclui o que ainda não foi commitado e não está no
+// .gitignore. Sem isso a guarda passa na máquina (onde o arquivo é novo) e reprova
+// no CI (onde já está rastreado) — foi o que aconteceu em 23/10/2026.
+const rastreados = [
+  ...new Set(
+    execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
+      cwd: RAIZ,
+      encoding: 'utf8',
+    })
+      .split('\n')
+      .filter(Boolean),
+  ),
+];
 
 const problemas = [];
 for (const caminho of rastreados) {
