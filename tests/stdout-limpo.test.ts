@@ -1,4 +1,7 @@
 import { spawn } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -95,5 +98,62 @@ describe('stdout pertence ao protocolo', () => {
     expect(texto).toMatch(/Token:/);
     expect(texto).toMatch(/Escrita permitida em:/);
     expect(texto).toMatch(/Host: claude-code/);
+  }, 10_000);
+});
+
+describe('verificações de boot', () => {
+  /**
+   * O critério de pronto da tarefa 0.4: arquivo de token com modo frouxo é
+   * recusado **no boot**, não quando a primeira escrita falhar. A diferença
+   * importa: subir o servidor como se estivesse tudo bem é esconder um problema
+   * que não tem conserto depois — o token já foi lido por quem quer que tenha
+   * acesso ao arquivo.
+   */
+  function subir(env: Record<string, string>): Promise<{ codigo: number | null; stderr: string }> {
+    return new Promise((resolver, rejeitar) => {
+      const filho = spawn('node', ['dist/server.js', '--stdio'], {
+        cwd: RAIZ,
+        env: { ...process.env, ...env },
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+      let stderr = '';
+      filho.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
+      filho.on('error', rejeitar);
+      filho.on('exit', (codigo) => resolver({ codigo, stderr }));
+      // Se não morrer sozinho, é porque subiu: mata e reporta.
+      setTimeout(() => filho.kill(), 800);
+    });
+  }
+
+  it('token com modo 644 derruba o boot com frase em pt-BR', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'clickup-mcp-boot-'));
+    mkdirSync(join(dir, 'clickup-mcp'), { recursive: true });
+    const arquivo = join(dir, 'clickup-mcp', 'token');
+    writeFileSync(arquivo, ['pk', '1234567', 'D'.repeat(24)].join('_'));
+    chmodSync(arquivo, 0o644);
+
+    const { codigo, stderr } = await subir({ XDG_CONFIG_HOME: dir });
+    rmSync(dir, { recursive: true, force: true });
+
+    expect(codigo).toBe(1);
+    expect(stderr).toMatch(/modo 644/);
+    expect(stderr).toMatch(/chmod 600/);
+    expect(stderr).not.toMatch(/at Object\.|at Module\./); // frase, não stack trace
+  }, 10_000);
+
+  it('CLICKUP_WRITE_SCOPE malformado derruba o boot', async () => {
+    const { codigo, stderr } = await subir({ CLICKUP_WRITE_SCOPE: 'lista:999' });
+    expect(codigo).toBe(1);
+    expect(stderr).toMatch(/space:<id> ou folder:<id>/);
+  }, 10_000);
+
+  it('AUSÊNCIA de token não derruba o boot: a leitura continua possível', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'clickup-mcp-boot-vazio-'));
+    const { codigo, stderr } = await subir({ XDG_CONFIG_HOME: dir });
+    rmSync(dir, { recursive: true, force: true });
+
+    expect(codigo).not.toBe(1); // morreu pelo kill(), não por recusa
+    expect(stderr).toMatch(/sem token/);
+    expect(stderr).toMatch(/clickup-mcp no ar/);
   }, 10_000);
 });
