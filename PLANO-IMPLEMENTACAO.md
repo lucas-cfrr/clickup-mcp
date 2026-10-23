@@ -4,9 +4,10 @@
 discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são cinco pontos, todos
 achados de inspeção do código real (`clickup-cli`) e do estado do diretório, não opinião.
 
-**Revisado em 23/10/2026:** o **B1 foi decidido** (repo privado `lucas-cfrr/clickup-mcp`, **repo
-único**) e a tarefa 0.1 está **feita** — §1 e §3 registram o que a escolha implica, e sobrou **um**
-item em aberto dela (a proteção do `master`, B1c).
+**Revisado em 23/10/2026:** o **B1 foi decidido por inteiro** — repo privado
+`lucas-cfrr/clickup-mcp`, **repo único**, e o `master` com **checks obrigatórios no PR sem travar
+push direto** (B1c). A tarefa 0.1 está **feita**; §1 e §3 registram o que as escolhas implicam.
+Dos três bloqueios originais restam **B2** (token) e **B3** (o teste de dez minutos).
 
 O escopo descreve **o que** o produto é. Este documento é **em que ordem**, **com qual critério de
 pronto por tarefa**, e **o que bloqueia o quê**. A numeração das fases é a do §13 do escopo.
@@ -30,8 +31,8 @@ pronto por tarefa**, e **o que bloqueia o quê**. A numeração das fases é a d
 
 ## 1. O que bloqueia, e precisa de decisão antes do código
 
-Eram três itens. O **B1 está decidido** (abaixo, com as consequências); restam **B1c** (uma
-sobra pequena dele), **B2** e **B3**. B1c e B2 bloqueiam a fase 1; B3 só a fase 4.
+Eram três itens. O **B1 está decidido por inteiro**, nas três sub-decisões abaixo. Restam **B2**,
+que bloqueia a fase 1, e **B3**, que bloqueia só a fase 4.
 
 ### B1 — Onde o repo mora, e se o cadastro mora com ele (§14, questão 1) · **DECIDIDO em 23/10/2026**
 
@@ -42,26 +43,34 @@ Era o bloqueio da fase 1, porque os deltas de selo commitam (§4.4) e `conferir_
 |---|---|---|
 | **B1a — dono e visibilidade** | **`lucas-cfrr/clickup-mcp`, privado**, default `master` — a mesma conta do `clickup-cli` (o `barca-db` é que fica na org `LOGOS-Editora`) | O cadastro do selo é **dado de equipe** (§4.1) num repo **pessoal**: compartilhar com as outras quatro pessoas exige **convite por colaborador**, um a um, com escrita. É o item de operação que esta escolha cria, e está em §10 como risco |
 | **B1b — onde o cadastro mora** | **Repo único.** `selos/` e `templates/` ficam **dentro** do `clickup-mcp`, como o §2 do escopo já desenhava | **`CLICKUP_DADOS_DIR` deixa de existir** — era a consequência da opção descartada. `lerSelo(slug)` lê de `selos/` relativo à raiz do pacote, e `templates/` idem. Simplifica a fase 1: nada de segundo clone, nada de caminho configurável |
-| **B1c — a proteção do `master`** | **em aberto** | É a sobra, e precisa de decisão **antes da fase 1**: ver abaixo |
+| **B1c — a proteção do `master`** | **Checks obrigatórios para mergear PR; `master` aceita push direto** | Os deltas de selo (§4.4) commitam e a pessoa dá `push` sem atrito. A trava contra push direto de **código** se perde, e a compensação entra na tarefa 0.6: **o CI roda em `push` no `master`, não só em `pull_request`**. Detalhe de ordem abaixo |
 
-### B1c — A proteção do `master`, que o repo único transforma · **bloqueia a fase 1**
+### B1c — A proteção do `master` · **DECIDIDO em 23/10/2026, pela recomendação**
 
-Com `selos/` neste repo, as duas regras do escopo colidem: o §9.3 pede **branch protection no
+Com `selos/` neste repo, as duas regras do escopo colidiam: o §9.3 pede **branch protection no
 `master`** com `typecheck`/`lint`/`test`/`check:*` obrigatórios para mergear, e o §4.4 diz que cada
 delta de selo termina em **um commit** no `master`, com o `push` sendo do humano. Protegido o
-`master` contra push direto, `atribuir_pessoa` commita e o `git push` da pessoa **é recusado** — e o
-sintoma aparece longe da causa, na hora de compartilhar a grade.
+`master` contra push direto, `atribuir_pessoa` commita e o `git push` da pessoa **é recusado** — com
+o sintoma aparecendo longe da causa, na hora de compartilhar a grade.
 
-**Recomendação: checks obrigatórios para mergear PR, e `master` aceitando push direto** (ou um
-ruleset com o dono como *bypass actor*, que dá no mesmo num repo de um só admin). O motivo é o
+**Decisão: checks obrigatórios para mergear PR, e `master` aceitando push direto.** O motivo é o
 propósito do §4.1: a grade só é a mesma para todos **depois do `git pull`**, e rotear cada edição de
-célula por PR devolve exatamente o atrito que YAML+git existia para evitar. O que se perde é pequeno
-e vale dito em voz alta: **num repo pessoal com um único admin, branch protection é conselho, não
-trava** — a guarda que realmente vale é o CI ser obrigatório no PR, e é ela que a fase 0 entrega.
+célula por PR devolve exatamente o atrito que YAML+git existia para evitar. O que se perde vale dito
+em voz alta: **num repo pessoal com um único admin, branch protection é conselho, não trava** — a
+guarda que vale é o CI ser obrigatório, e é ela que a fase 0 entrega.
 
-A alternativa, se a trava importar mais que o atrito, é os deltas commitarem numa branch `selos/*`
-que alguém mergeia — mas aí o `conferir_selos` precisa avisar sobre **a branch**, não sobre o
-`master`, e isso é trabalho a mais na fase 1 (tarefa 1.7).
+Três consequências, todas pequenas e todas já alocadas:
+
+1. **O CI roda em `push` no `master` também**, não só em `pull_request` (tarefa 0.6). Um delta de
+   selo não quebra `typecheck`, mas um push direto de código quebraria em silêncio — e o ponto de
+   abrir mão da trava é não ficar sem o aviso.
+2. **O ruleset é configurado dentro da 0.6, não agora.** Checks obrigatórios se declaram por
+   **nome de job**, e os jobs só existem quando o workflow existir. Configurar antes criaria um
+   ruleset apontando para job inexistente, que é o jeito clássico de um PR ficar travado para
+   sempre esperando um check que ninguém vai rodar.
+3. **A tarefa 1.7 encurta**: `conferir_selos` avisa sobre o `master`, como o §4.1 escreveu. A
+   alternativa descartada (deltas numa branch `selos/*` que alguém mergeia) exigiria que o aviso
+   falasse de **branch** em vez de `master` — é o trabalho a mais que essa decisão evita.
 
 ### B2 — O token, e quem tem escrita nos spaces (§14, questões 3 e 4) · **bloqueia a fase 1 parcialmente**
 
@@ -158,7 +167,7 @@ Entrega: um servidor stdio que acopla em três hosts e responde `meu_acesso`. Na
 | 0.3 | Esqueleto de `src/{core,mcp,apps,lib}` conforme §2, com um arquivo por módulo e `TODO` tipado | `pnpm typecheck` passa num repo vazio de lógica |
 | 0.4 | `src/lib/logger.ts` (**pino em `stderr`**), `config.ts` (precedência de token de §2.3, recusa de modo frouxo), `fingerprint.ts` (`pk_…` + 12 hex de sha256), `db.ts` (`node:sqlite`, pragmas `WAL`/`foreign_keys`/`busy_timeout`/`synchronous=FULL`, `BEGIN IMMEDIATE`) | Teste: arquivo de token `644` **recusa no boot** com frase em pt-BR; `fingerprint` nunca devolve o valor |
 | 0.5 | `schema/schema.sql`: `execucoes`, `execucao_itens`, `chamadas`, `clickup_members`, `balde` — `STRICT`, `CHECK ... GLOB` nas datas, booleano com `CHECK (x IN (0,1))`, gatilhos `sem_update`/`sem_delete` e a exceção de retenção **declarada com o motivo**. Aplicado no boot | Teste contra o schema real em arquivo temporário: `UPDATE` e `DELETE` nas três tabelas de registro **falham**; `INTEGER` não aceita `'banana'` |
-| 0.6 | As guardas de §9.3 em `scripts/`: `check-sem-stdout.mjs`, `check-core-puro.mjs`, `check-migration-numbering.mjs`, `check-sem-segredo.mjs`. CI com `typecheck`, `lint`, `test`, `check:*`, `--frozen-lockfile`. **Branch protection conforme B1c** — obrigatória no PR, sem travar push direto no `master` | Um `console.log` plantado em `src/core/` **reprova**; `pk_live_exemplo` plantado num arquivo versionado **reprova** |
+| 0.6 | As guardas de §9.3 em `scripts/`: `check-sem-stdout.mjs`, `check-core-puro.mjs`, `check-migration-numbering.mjs`, `check-sem-segredo.mjs`. Workflow com `typecheck`, `lint`, `test`, `check:*`, `--frozen-lockfile`, disparando em **`pull_request` e `push` no `master`** (B1c, consequência 1). **Depois** disso, o ruleset: checks obrigatórios para mergear, **sem** travar push direto (B1c, consequência 2 — o ruleset vem por último porque nomeia os jobs) | Um `console.log` plantado em `src/core/` **reprova**; `pk_live_exemplo` plantado num arquivo versionado **reprova**; um PR com `test` vermelho **não mergeia**; `git push origin master` com um delta de selo **passa** |
 | 0.7 | **▲3** Gerar os golden files: 5 templates × 5 selos × `--start 2026-11-01`, pelo `--dry-run` do `cucli`, em `tests/golden/`, com `tests/golden/README.md` (comando, data, commit do `clickup-cli`) | 25 arquivos commitados; o `README` permite regerá-los idênticos |
 | 0.8 | **B3** O teste de dez minutos do §3.5: app de exemplo em stdio no Claude Desktop | O resultado está **escrito no `README`** com as versões |
 | 0.9 | `src/mcp/server.ts` stdio + `meu_acesso`; **capacidade `io.modelcontextprotocol/ui` declarada já aqui** (§3.2 — é a causa-raiz conhecida de app invisível, e declarar antes de ter app não custa nada); trechos de config de §9.4 no `README` (Desktop, Claude Code, Cursor, VS Code) | Acopla nos **três** hosts e `meu_acesso` responde impressão digital nos três |
@@ -173,8 +182,9 @@ engano**, que é o caso que de fato acontece.
 ## 4. Fase 1 — Selo
 
 Entrega: a grade dos 5 selos em YAML versionado, editável por delta, com a deriva conferível.
-Depende de **B1c** (a proteção do `master`) e **B2** (token, para `GET /team`). O **B1** está
-resolvido: `selos/` e `templates/` moram **neste** repo, e `lerSelo(slug)` lê da raiz do pacote.
+Depende só de **B2** (token, para `GET /team`). O **B1** está resolvido por inteiro: `selos/` e
+`templates/` moram **neste** repo, `lerSelo(slug)` lê da raiz do pacote, e os deltas commitam e
+empurram para o `master` sem PR (B1c).
 
 | # | Tarefa | Pronto quando |
 |---|---|---|
@@ -267,9 +277,9 @@ Primeira página + agregado na resposta inicial; detalhe por `callServerTool` (�
 ## 9. Caminho crítico
 
 ```
-B1 ✔ (repo privado, repo único, 23/10)
-B1c (master)  ──┐
-B2 (token)    ──┼──> F1 (selo) ──> F2 (plano+paridade) ──> F3a (ler+custo) ──> F3b (aplicar)
+B1 ✔ (repo privado, repo único, master sem trava de push — 23/10)
+
+B2 (token)    ──┬──> F1 (selo) ──> F2 (plano+paridade) ──> F3a (ler+custo) ──> F3b (aplicar)
 F0 (fundação) ──┘   0.1 ✔                                                           │
    └── 0.7 goldens (fazer já)                                                       │
    └── 0.8/B3 teste de 10 min ──────────────────────────────> F4 (apps) <────────────┘
