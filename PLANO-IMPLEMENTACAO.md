@@ -73,12 +73,33 @@ Três consequências, todas pequenas e todas já alocadas:
    alternativa descartada (deltas numa branch `selos/*` que alguém mergeia) exigiria que o aviso
    falasse de **branch** em vez de `master` — é o trabalho a mais que essa decisão evita.
 
-### B2 — O token, e quem tem escrita nos spaces (§14, questões 3 e 4) · **bloqueia a fase 1 parcialmente**
+### B2 — O token · **RESOLVIDO em 23/10/2026**, e o que ele revelou
 
-A fase 1 precisa de `GET /team` real para resolver os nomes do CSV. Então antes dela: um token
-válido em `~/.config/clickup-mcp/token`, e a confirmação de que o space de testes `90177957205`
-responde. Não é decisão de desenho, é pré-condição de execução — mas se faltar, a fase 1 para no
-meio e só o esqueleto fica pronto.
+Token registrado em `~/.config/clickup-mcp/token` com **modo 600**, aceito no boot, impressão
+digital `pk_…0a0e3434ff31`. Conferido contra a API de verdade, e as três respostas valem mais que a
+pré-condição que destravaram:
+
+| Verificação | Resultado |
+|---|---|
+| `GET /team` | **200**, workspace **BARCA** (`90171493163`), **73 membros**, 694 ms |
+| `GET /space/90177957205` | **200**, nome **"Teste Lucas"** — o space de testes do padrão da allowlist existe e responde (§14, questão 3) |
+| Cabeçalhos de rate limit | **`x-ratelimit-limit: 100`** — o teto é o suposto, e **o plano do workspace não o subiu**. Responde a **questão 2 do §14**, que o escopo mandava conferir antes de investir em §8.10 |
+
+E a verificação que mais muda o plano: **os 20 nomes do `equipes.csv` resolvem todos sozinhos**
+contra os 73 membros reais, com **zero ambíguos e zero ausentes** — rodando o próprio
+`resolve_users` do `cucli` contra o `GET /team` de hoje. O `_name_pattern` dá conta dos nomes
+parciais: `Kevin → Kevin Camargo`, `Isidoro → Matheus Isidoro`, `Caue → Caue Demarchi`,
+`Miguel Morae → Miguel Moraes`, `Gabriela Leal → Gabriela de Moraes Leal`.
+
+Duas consequências:
+
+1. **O maior risco da fase 1 desapareceu** (ver §10): a tarefa 1.5 não precisa de uma sessão de
+   cadastro humano. A importação do CSV roda e acerta sozinha — o que resta é **conferir** as 20
+   linhas, não decidi-las.
+2. **O `rotulo` de ▲1 ficou mais justificado, não menos**: `Emily` e `Emily Lima` são duas células
+   do CSV que apontam para **a mesma pessoa** (`Emily Lima`, id 308646478). Sem guardar o rótulo de
+   origem, a projeção `id → nome` não consegue reproduzir o `assignee_names` do golden, que traz os
+   dois textos diferentes.
 
 ### B3 — O teste de dez minutos do §3.5 · **bloqueia a fase 4, e só ela**
 
@@ -250,9 +271,8 @@ plantada. O que resta são três itens, e nenhum é código:
 | **F2** | **Tarefa 0.8 (B3), o teste de dez minutos**: app de exemplo em stdio no Claude Desktop | só na máquina de alguém, com o Desktop | Os três campos do fim do `README` preenchidos (data, versão do Desktop, resultado). **É o que destrava ou adia a fase 4 inteira** |
 | **F3** | **Decidir o ▲8**: aceitar sem branch protection, pôr um `pre-push`, ou transferir o repo para a `LOGOS-Editora` | decisão | Está escrito aqui. A de melhor retorno é a transferência: resolve o ruleset **e** o risco de §10 (convidar colaborador um a um para a grade de selo) |
 
-Depois disso, a fase 1 ainda precisa do **B2**: um token em `~/.config/clickup-mcp/token` com modo
-`600`, porque a importação do `equipes.csv` resolve `Kevin`/`Emily`/`Isidoro`/`Caue` contra o
-`GET /team` de verdade.
+O **B2 está resolvido** (token registrado e conferido contra a API), então **a fase 1 está
+destravada** assim que a 0 fechar.
 
 ---
 
@@ -378,14 +398,14 @@ qualquer código para manter.
 | Risco | Probabilidade | Plano B |
 |---|---|---|
 | Paridade falhando por data/fuso | **alta** se `TZ` não for pinado | ▲2. Um teste que falharia em UTC é a guarda |
-| Nomes do CSV sem resolução limpa (fase 1.5) | **alta** — as células têm nome parcial | Resolver à mão, registrar no `rotulo` (▲1), e deixar `conferir_selos` como o lugar onde isso volta a aparecer |
+| ~~Nomes do CSV sem resolução limpa (fase 1.5)~~ | **eliminado em 23/10/2026** | Medido contra os 73 membros reais: **20 de 20 resolvem sozinhos**, zero ambíguos. O `rotulo` (▲1) continua necessário por outro motivo — `Emily` e `Emily Lima` são dois rótulos da mesma pessoa |
 | App não renderiza (issue #165) | média | §3.5: nada do núcleo é afetado, fase 4 espera. **Não** construir HTTP+SPA para contornar |
 | Par de versões `ext-apps` × `server`/`core` incompatível no `pnpm install` | média | Cair para `ext-apps@1.7.5` + `@modelcontextprotocol/sdk ^1.24.0` (§9.2 já prevê). Decidir no install, não antes |
 | Fase 3b maior que o previsto | média | ▲4 já a cortou pela metade. Dentro dela, a ordem é 3b.1→3b.5 (retomada) **antes** de 3b.6–3b.8 |
 | `resource templates` (`clickup-mcp://templates/{slug}`) não suportado na versão instalada | média | §10.2 já marca como a conferir. Toda leitura tem ferramenta equivalente, então o custo é zero |
 | **Cadastro de equipe num repo pessoal** (B1a): quem não for convidado como colaborador não tem grade nenhuma, e o convite é um a um | **alta** — é certeza, não risco: acontece no dia em que a segunda pessoa usar o produto | Convidar as quatro pessoas com escrita antes da fase 1 terminar. Se virar atrito, transferir o repo para a `LOGOS-Editora` — é uma operação do GitHub e **não** muda nada do código |
 | **Binário pré-compilado que não roda nesta máquina** (NixOS sem `nix-ld`) | **confirmada** no `biome`, na fase 0 | Preferir ferramenta estática ou pura-JS. Já resolvido com `oxfmt`; o próximo candidato a morder é algum binário de build da fase 4 — o `vite` é puro JS, então o risco é baixo |
-| Teto de 100 req/min diferente do suposto (§14, questão 2) | baixa | O balde lê o número de uma env; os headers corrigem o resto. Medir na primeira execução real de 3b.8 |
+| ~~Teto de 100 req/min diferente do suposto (§14, questão 2)~~ | **confirmado em 23/10/2026** | `x-ratelimit-limit: 100` na resposta real. O balde continua lendo o número de uma env e os headers continuam sendo autoridade, mas a estimativa de §8.1 está sobre terreno firme |
 
 ---
 

@@ -66,7 +66,11 @@ export function verificarBoot(): void {
 
   logger.info(
     {
-      token: token ? 'presente' : 'ausente',
+      // O campo NÃO se chama `token`: `logger.redact` cobre esse nome e
+      // trocaria até o literal 'presente' por '[redigido]', deixando o log
+      // menos informativo sem proteger nada. A redação fica para onde o valor
+      // poderia de fato aparecer.
+      tem_token: token !== undefined,
       origem: token?.origem,
       escrita_em: destinos.map((d) => `${d.tipo}:${d.id}`),
     },
