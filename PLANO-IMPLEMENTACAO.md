@@ -4,6 +4,10 @@
 discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são cinco pontos, todos
 achados de inspeção do código real (`clickup-cli`) e do estado do diretório, não opinião.
 
+**Revisado em 23/10/2026:** o **B1 foi decidido** (repo privado `lucas-cfrr/clickup-mcp`, **repo
+único**) e a tarefa 0.1 está **feita** — §1 e §3 registram o que a escolha implica, e sobrou **um**
+item em aberto dela (a proteção do `master`, B1c).
+
 O escopo descreve **o que** o produto é. Este documento é **em que ordem**, **com qual critério de
 pronto por tarefa**, e **o que bloqueia o quê**. A numeração das fases é a do §13 do escopo.
 
@@ -13,7 +17,7 @@ pronto por tarefa**, e **o que bloqueia o quê**. A numeração das fases é a d
 
 | Fato | Consequência no plano |
 |---|---|
-| `/home/lucas/clickup_mcp` tem **só os três escopos** (`ESCOPO.md`, `-V2`, `-V3`) e `novo_escopo.md`. **Não é repositório git** | `git init` é a primeira tarefa da fase 0, e não é burocracia: os deltas do selo **commitam** (§4.4), então sem git a fase 1 não tem como ficar pronta |
+| ~~`/home/lucas/clickup_mcp` não é repositório git~~ → **feito em 23/10/2026**: `git init -b master`, `.gitignore`, um commit com os escopos e o plano, e `origin` em **`github.com/lucas-cfrr/clickup-mcp` (privado)** | Era pré-condição da fase 1, não burocracia: os deltas do selo **commitam** (§4.4). Tarefa 0.1 fechada |
 | `clickup-cli` está em `/home/lucas/clickup-cli`, com `.venv` funcionando — `python -m cucli list create sprint --var numero=12 --start 2026-11-01 --dry-run` **roda hoje** e imprime o plano em YAML | Os golden files da fase 2 são geráveis **agora**, antes de escrever TypeScript. Isso vira tarefa 0.7, não tarefa da fase 2 |
 | O núcleo a portar são **4 arquivos / ~310 linhas úteis**: `placeholders.py` (36), `assignments.py` (118), `templates.py` (307, dos quais `apply_plan` e abaixo é fase 3), `client.py` (149) | O porte é pequeno e bem delimitado. O risco não está no volume, está na **paridade exata de datas e de casamento de nome** |
 | Os 5 templates usam as variáveis `{{selo}}`, `{{numero}}`, `{{start}}`, `{{mes}}`, `{{ano}}`, `{{mes_nome}}`, `{{aa}}`, `{{dia}}`, `{{n}}`. **Nenhum usa `{{today}}`** | O golden é determinístico com `--start` fixo, sem precisar congelar o relógio para gerar. (O relógio falso continua necessário no teste do balde.) |
@@ -26,20 +30,38 @@ pronto por tarefa**, e **o que bloqueia o quê**. A numeração das fases é a d
 
 ## 1. O que bloqueia, e precisa de decisão antes do código
 
-Três itens. Os dois primeiros bloqueiam fase 1; o terceiro só a fase 4.
+Eram três itens. O **B1 está decidido** (abaixo, com as consequências); restam **B1c** (uma
+sobra pequena dele), **B2** e **B3**. B1c e B2 bloqueiam a fase 1; B3 só a fase 4.
 
-### B1 — Onde o repo mora, e se o cadastro mora com ele (§14, questão 1) · **bloqueia a fase 1**
+### B1 — Onde o repo mora, e se o cadastro mora com ele (§14, questão 1) · **DECIDIDO em 23/10/2026**
 
-Os deltas de selo commitam (§4.4) e `conferir_selos` avisa quando o `selos.yaml` está **atrás do
-remoto** (§4.1) — as duas coisas exigem um remoto decidido. E a sub-pergunta importa mais do que
-parece: se `selos/` e `templates/` ficam **neste** repo, editar um selo pela ferramenta vira commit
-no repo de código, e branch protection no `master` (§9.3) passa a atrapalhar o uso normal.
+Era o bloqueio da fase 1, porque os deltas de selo commitam (§4.4) e `conferir_selos` avisa quando o
+`selos.yaml` está **atrás do remoto** (§4.1) — as duas coisas exigem um remoto decidido.
 
-**Recomendação: repo de dados separado** (`clickup-dados` ou similar), com `selos/` e `templates/`,
-clonado em caminho configurável (`CLICKUP_DADOS_DIR`, com padrão `~/clickup-dados`). O código ganha
-branch protection sem custo, o cadastro ganha `push` direto no `master`, e `lerSelo(slug)` não muda.
-Se a decisão for o repo único, a consequência é concreta e precisa estar escrita: **o `master` do
-código não pode ter branch protection**, ou os deltas precisam commitar numa branch.
+| Sub-decisão | Escolha | O que ela implica |
+|---|---|---|
+| **B1a — dono e visibilidade** | **`lucas-cfrr/clickup-mcp`, privado**, default `master` — a mesma conta do `clickup-cli` (o `barca-db` é que fica na org `LOGOS-Editora`) | O cadastro do selo é **dado de equipe** (§4.1) num repo **pessoal**: compartilhar com as outras quatro pessoas exige **convite por colaborador**, um a um, com escrita. É o item de operação que esta escolha cria, e está em §10 como risco |
+| **B1b — onde o cadastro mora** | **Repo único.** `selos/` e `templates/` ficam **dentro** do `clickup-mcp`, como o §2 do escopo já desenhava | **`CLICKUP_DADOS_DIR` deixa de existir** — era a consequência da opção descartada. `lerSelo(slug)` lê de `selos/` relativo à raiz do pacote, e `templates/` idem. Simplifica a fase 1: nada de segundo clone, nada de caminho configurável |
+| **B1c — a proteção do `master`** | **em aberto** | É a sobra, e precisa de decisão **antes da fase 1**: ver abaixo |
+
+### B1c — A proteção do `master`, que o repo único transforma · **bloqueia a fase 1**
+
+Com `selos/` neste repo, as duas regras do escopo colidem: o §9.3 pede **branch protection no
+`master`** com `typecheck`/`lint`/`test`/`check:*` obrigatórios para mergear, e o §4.4 diz que cada
+delta de selo termina em **um commit** no `master`, com o `push` sendo do humano. Protegido o
+`master` contra push direto, `atribuir_pessoa` commita e o `git push` da pessoa **é recusado** — e o
+sintoma aparece longe da causa, na hora de compartilhar a grade.
+
+**Recomendação: checks obrigatórios para mergear PR, e `master` aceitando push direto** (ou um
+ruleset com o dono como *bypass actor*, que dá no mesmo num repo de um só admin). O motivo é o
+propósito do §4.1: a grade só é a mesma para todos **depois do `git pull`**, e rotear cada edição de
+célula por PR devolve exatamente o atrito que YAML+git existia para evitar. O que se perde é pequeno
+e vale dito em voz alta: **num repo pessoal com um único admin, branch protection é conselho, não
+trava** — a guarda que realmente vale é o CI ser obrigatório no PR, e é ela que a fase 0 entrega.
+
+A alternativa, se a trava importar mais que o atrito, é os deltas commitarem numa branch `selos/*`
+que alguém mergeia — mas aí o `conferir_selos` precisa avisar sobre **a branch**, não sobre o
+`master`, e isso é trabalho a mais na fase 1 (tarefa 1.7).
 
 ### B2 — O token, e quem tem escrita nos spaces (§14, questões 3 e 4) · **bloqueia a fase 1 parcialmente**
 
@@ -131,12 +153,12 @@ Entrega: um servidor stdio que acopla em três hosts e responde `meu_acesso`. Na
 
 | # | Tarefa | Pronto quando |
 |---|---|---|
-| 0.1 | `git init`, `.gitignore`, `master`, remoto de B1. Mover os três escopos para `docs/` | `git log` tem um commit e o remoto responde |
+| 0.1 | ~~`git init`, `.gitignore`, `master`, remoto de B1~~ · **FEITA em 23/10/2026**: repo privado `lucas-cfrr/clickup-mcp`, `master` rastreando `origin`, `.gitignore` com `node_modules/`, `dist/`, `.env*` e `*.db{,-wal,-shm}`. **Resta** mover os escopos e o plano para `docs/` | ~~`git log` tem um commit e o remoto responde~~ ✔ · `docs/` tem os quatro documentos |
 | 0.2 | `package.json` único: Node `>=22.22.0`, pnpm `11.7.0`, TS `^7.0.2`, `vitest ^4.1.11`, `oxlint`, `biome`, `zod ~4.3.6`, `pino ^10.3.1`, `yaml`. **`pnpm add @modelcontextprotocol/server @modelcontextprotocol/core @modelcontextprotocol/ext-apps` e conferir o par de versões no lockfile** (§9.2 avisa que o parágrafo não é autoridade) | `pnpm install --frozen-lockfile` passa; `docs/dependencias.md` tem uma linha por dependência |
 | 0.3 | Esqueleto de `src/{core,mcp,apps,lib}` conforme §2, com um arquivo por módulo e `TODO` tipado | `pnpm typecheck` passa num repo vazio de lógica |
 | 0.4 | `src/lib/logger.ts` (**pino em `stderr`**), `config.ts` (precedência de token de §2.3, recusa de modo frouxo), `fingerprint.ts` (`pk_…` + 12 hex de sha256), `db.ts` (`node:sqlite`, pragmas `WAL`/`foreign_keys`/`busy_timeout`/`synchronous=FULL`, `BEGIN IMMEDIATE`) | Teste: arquivo de token `644` **recusa no boot** com frase em pt-BR; `fingerprint` nunca devolve o valor |
 | 0.5 | `schema/schema.sql`: `execucoes`, `execucao_itens`, `chamadas`, `clickup_members`, `balde` — `STRICT`, `CHECK ... GLOB` nas datas, booleano com `CHECK (x IN (0,1))`, gatilhos `sem_update`/`sem_delete` e a exceção de retenção **declarada com o motivo**. Aplicado no boot | Teste contra o schema real em arquivo temporário: `UPDATE` e `DELETE` nas três tabelas de registro **falham**; `INTEGER` não aceita `'banana'` |
-| 0.6 | As guardas de §9.3 em `scripts/`: `check-sem-stdout.mjs`, `check-core-puro.mjs`, `check-migration-numbering.mjs`, `check-sem-segredo.mjs`. CI com `typecheck`, `lint`, `test`, `check:*`, `--frozen-lockfile`, branch protection | Um `console.log` plantado em `src/core/` **reprova**; `pk_live_exemplo` plantado num arquivo versionado **reprova** |
+| 0.6 | As guardas de §9.3 em `scripts/`: `check-sem-stdout.mjs`, `check-core-puro.mjs`, `check-migration-numbering.mjs`, `check-sem-segredo.mjs`. CI com `typecheck`, `lint`, `test`, `check:*`, `--frozen-lockfile`. **Branch protection conforme B1c** — obrigatória no PR, sem travar push direto no `master` | Um `console.log` plantado em `src/core/` **reprova**; `pk_live_exemplo` plantado num arquivo versionado **reprova** |
 | 0.7 | **▲3** Gerar os golden files: 5 templates × 5 selos × `--start 2026-11-01`, pelo `--dry-run` do `cucli`, em `tests/golden/`, com `tests/golden/README.md` (comando, data, commit do `clickup-cli`) | 25 arquivos commitados; o `README` permite regerá-los idênticos |
 | 0.8 | **B3** O teste de dez minutos do §3.5: app de exemplo em stdio no Claude Desktop | O resultado está **escrito no `README`** com as versões |
 | 0.9 | `src/mcp/server.ts` stdio + `meu_acesso`; **capacidade `io.modelcontextprotocol/ui` declarada já aqui** (§3.2 — é a causa-raiz conhecida de app invisível, e declarar antes de ter app não custa nada); trechos de config de §9.4 no `README` (Desktop, Claude Code, Cursor, VS Code) | Acopla nos **três** hosts e `meu_acesso` responde impressão digital nos três |
@@ -151,7 +173,8 @@ engano**, que é o caso que de fato acontece.
 ## 4. Fase 1 — Selo
 
 Entrega: a grade dos 5 selos em YAML versionado, editável por delta, com a deriva conferível.
-Depende de **B1** (remoto) e **B2** (token, para `GET /team`).
+Depende de **B1c** (a proteção do `master`) e **B2** (token, para `GET /team`). O **B1** está
+resolvido: `selos/` e `templates/` moram **neste** repo, e `lerSelo(slug)` lê da raiz do pacote.
 
 | # | Tarefa | Pronto quando |
 |---|---|---|
@@ -244,11 +267,12 @@ Primeira página + agregado na resposta inicial; detalhe por `callServerTool` (�
 ## 9. Caminho crítico
 
 ```
-B1 (remoto)  ──┐
-B2 (token)   ──┼──> F1 (selo) ──> F2 (plano+paridade) ──> F3a (ler+custo) ──> F3b (aplicar)
-F0 (fundação)──┘                                                                   │
-   └── 0.7 goldens (fazer já)                                                      │
-   └── 0.8/B3 teste de 10 min ─────────────────────────────> F4 (apps) <────────────┘
+B1 ✔ (repo privado, repo único, 23/10)
+B1c (master)  ──┐
+B2 (token)    ──┼──> F1 (selo) ──> F2 (plano+paridade) ──> F3a (ler+custo) ──> F3b (aplicar)
+F0 (fundação) ──┘   0.1 ✔                                                           │
+   └── 0.7 goldens (fazer já)                                                       │
+   └── 0.8/B3 teste de 10 min ──────────────────────────────> F4 (apps) <────────────┘
 ```
 
 Dá para paralelizar pouco, e vale dizer onde: **0.7 e 0.8 são independentes de todo o resto** e
@@ -256,8 +280,8 @@ podem sair hoje; **1.5 (a resolução dos nomes do CSV)** é trabalho humano que
 1.1–1.3; e **3a.1/3a.2 (cliente e balde)** não dependem da fase 2 — se houver duas frentes, é aí que
 a segunda rende.
 
-Sequência recomendada para a primeira sessão de trabalho: **0.1 → 0.7 → 0.8 → 0.2 → 0.9**. Os dois
-primeiros entregam a especificação executável e a resposta que destrava a fase 4, antes de haver
+Sequência recomendada para a próxima sessão, já com a 0.1 feita: **0.7 → 0.8 → 0.2 → 0.9**. As duas
+primeiras entregam a especificação executável e a resposta que destrava a fase 4, antes de haver
 qualquer código para manter.
 
 ---
@@ -272,6 +296,7 @@ qualquer código para manter.
 | Par de versões `ext-apps` × `server`/`core` incompatível no `pnpm install` | média | Cair para `ext-apps@1.7.5` + `@modelcontextprotocol/sdk ^1.24.0` (§9.2 já prevê). Decidir no install, não antes |
 | Fase 3b maior que o previsto | média | ▲4 já a cortou pela metade. Dentro dela, a ordem é 3b.1→3b.5 (retomada) **antes** de 3b.6–3b.8 |
 | `resource templates` (`clickup-mcp://templates/{slug}`) não suportado na versão instalada | média | §10.2 já marca como a conferir. Toda leitura tem ferramenta equivalente, então o custo é zero |
+| **Cadastro de equipe num repo pessoal** (B1a): quem não for convidado como colaborador não tem grade nenhuma, e o convite é um a um | **alta** — é certeza, não risco: acontece no dia em que a segunda pessoa usar o produto | Convidar as quatro pessoas com escrita antes da fase 1 terminar. Se virar atrito, transferir o repo para a `LOGOS-Editora` — é uma operação do GitHub e **não** muda nada do código |
 | Teto de 100 req/min diferente do suposto (§14, questão 2) | baixa | O balde lê o número de uma env; os headers corrigem o resto. Medir na primeira execução real de 3b.8 |
 
 ---
