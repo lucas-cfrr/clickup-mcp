@@ -227,7 +227,7 @@ Entrega: um servidor stdio que acopla em três hosts e responde `meu_acesso`. Na
 | 0.1 | **FEITA**: repo privado `lucas-cfrr/clickup-mcp`, `master` rastreando `origin`, `.gitignore`, e os quatro documentos em `docs/` | ✔ |
 | 0.2 | **FEITA**: pacote único, Node `>=22.22.0`, TS `7.0.2`, `vitest 4.1.12`, `oxlint`, **`oxfmt`**, `zod 4.3.6`, `pino 10.4.0`, `yaml 2.9.1`, MCP `server`/`core` **2.3.1**. O §9.2 estava certo nas versões; **o `ext-apps` fica para a fase 4** (a capacidade de UI é declarada sem ele) e **o `biome` saiu**: o binário não roda nesta máquina (NixOS sem `nix-ld`) | ✔ · `docs/dependencias.md` tem uma linha por dependência e as duas divergências com motivo |
 | 0.3 | **FEITA, sem stubs vazios**: existe o que tem código (`src/core/erros.ts`, `src/lib/{logger,config,fingerprint,db,host}.ts`, `src/mcp/{server,capacidades,tools}`). `src/apps/` nasce na fase 4 — arquivo `TODO` vazio é ruído que o git nem rastreia | ✔ `pnpm typecheck` limpo |
-| 0.4 | **FEITA**, mais `host.ts` (identifica o host e carrega o teto de resposta dele, §3.6) | ✔ `tests/token.test.ts`: modo `644`/`640`/`666`/`604` recusados com frase que diz `chmod 600`; `meu_acesso` sem o valor em nenhum campo |
+| 0.4 | **FEITA**, mais `host.ts` (identifica o host e carrega o teto de resposta dele, §3.6) e `verificarBoot()` — a recusa de modo frouxo acontece **no boot**, antes de o transporte conectar, não quando a primeira ferramenta pede | ✔ modo `644`/`640`/`666`/`604` recusados com frase que diz `chmod 600`; ✔ o boot morre com código 1 e a frase em `stderr`, e **ausência** de token não derruba; ✔ `meu_acesso` sem o valor em nenhum campo |
 | 0.5 | **FEITA**, mais `trava_execucao` (§8.6) e o gatilho de UPDATE restrito de **▲7** | ✔ 10 testes contra o schema real em arquivo temporário; `INTEGER` não aceita `'banana'`, `foreign_keys` provado ligado, `node_id` duplicado recusado |
 | 0.6 | **FEITA, com o ruleset impossível**: as quatro guardas em `scripts/`, CI em `pull_request` + `push` no `master` com `TZ` pinado, **verde** no commit `4a47c7e`. O ruleset **não é configurável** neste repo (▲8) | ✔ `tests/guardas.test.ts` planta a violação e afirma a reprovação, nas quatro guardas · ✔ CI verde · "um PR vermelho não mergeia" **não é verificável** (▲8) |
 | 0.7 | **FEITA**: **21** arquivos (não 25 — o `sprint` não tem `assign_by_team`, então não varia por selo), do commit `e353ccc` do `clickup-cli`, `TZ=America/Sao_Paulo`, `--start 2026-11-01`. Mais `SHA256SUMS` e `tests/golden.test.ts`, porque o formatador os reescreveu uma vez | ✔ o `README` permite regerá-los idênticos; o teste reprova qualquer alteração |
@@ -239,16 +239,20 @@ Entrega: um servidor stdio que acopla em três hosts e responde `meu_acesso`. Na
 filho, três mensagens JSON-RPC, falha se `stdout` receber byte que não seja JSON-RPC — e também em
 nível `debug`, que é como `pino-pretty` ligado por engano apareceria.
 
-### 3.1 O que falta na fase 0
+### 3.1 O que falta para FECHAR a fase 0
 
-Duas coisas, e as duas dependem de alguém na frente de um host, não de código:
+**O código está completo.** 44 testes verdes, CI verde, as quatro guardas reprovando violação
+plantada. O que resta são três itens, e nenhum é código:
 
-1. **Tarefa 0.8 (B3), o teste de dez minutos** — o `README` já tem a config do app de exemplo e os
-   três campos a preencher (data, versão do Desktop, resultado). É o que destrava ou adia a fase 4.
-2. **Acoplar nos três hosts** e rodar `meu_acesso` em cada um. O handshake está provado em processo
-   filho; o que falta é o host de verdade, que é onde aparecem as surpresas de caminho e de permissão.
-3. ~~O ruleset do `master`~~ — **não é configurável** em repo privado de conta pessoal (▲8). Resta
-   **decidir** entre aceitar, pôr um `pre-push`, ou transferir o repo para a org.
+| # | O que | Quem | Como se sabe que fechou |
+|---|---|---|---|
+| **F1** | **Acoplar nos três hosts** e rodar `meu_acesso` em cada um: Claude Code, Claude Desktop e um terceiro (Cursor ou VS Code). Os quatro trechos de config estão no `README` | só na máquina de alguém | `meu_acesso` responde impressão digital nos três. O handshake está provado em processo filho; o que o host de verdade acrescenta é surpresa de caminho absoluto, de `node` fora do `PATH` do app e de permissão |
+| **F2** | **Tarefa 0.8 (B3), o teste de dez minutos**: app de exemplo em stdio no Claude Desktop | só na máquina de alguém, com o Desktop | Os três campos do fim do `README` preenchidos (data, versão do Desktop, resultado). **É o que destrava ou adia a fase 4 inteira** |
+| **F3** | **Decidir o ▲8**: aceitar sem branch protection, pôr um `pre-push`, ou transferir o repo para a `LOGOS-Editora` | decisão | Está escrito aqui. A de melhor retorno é a transferência: resolve o ruleset **e** o risco de §10 (convidar colaborador um a um para a grade de selo) |
+
+Depois disso, a fase 1 ainda precisa do **B2**: um token em `~/.config/clickup-mcp/token` com modo
+`600`, porque a importação do `equipes.csv` resolve `Kevin`/`Emily`/`Isidoro`/`Caue` contra o
+`GET /team` de verdade.
 
 ---
 
