@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { aplicarPlano } from '../../core/aplicar.ts';
-import type { Balde } from '../../core/clickup/balde.ts';
+import { type Balde, RITMO_PADRAO } from '../../core/clickup/balde.ts';
 import type { ClienteClickUp } from '../../core/clickup/client.ts';
 import { ErroEsperado, ehErroEsperado } from '../../core/erros.ts';
 import { comoDuracao, custoDoPlano } from '../../core/plano/custo.ts';
@@ -375,7 +375,10 @@ export async function statusExecucao(
   const restante =
     linha.status === 'aplicando' && previstas !== undefined
       ? comoDuracao(
-          Math.max(0, Math.ceil(((previstas - linha.requisicoes) / (c.balde?.ritmoPorMinuto ?? 85)) * 60)),
+          Math.max(
+            0,
+            Math.ceil(((previstas - linha.requisicoes) / (c.balde?.ritmoPorMinuto ?? RITMO_PADRAO)) * 60),
+          ),
         )
       : undefined;
 
@@ -448,7 +451,7 @@ function previstasDe(db: DatabaseSync, execucaoId: number): number | undefined {
   }
 }
 
-function restanteDe(db: DatabaseSync, execucaoId: number, ritmo = 85): string | undefined {
+function restanteDe(db: DatabaseSync, execucaoId: number, ritmo = RITMO_PADRAO): string | undefined {
   const linha = db.prepare('SELECT requisicoes FROM execucoes WHERE id = ?').get(execucaoId) as unknown as
     | { requisicoes: number }
     | undefined;

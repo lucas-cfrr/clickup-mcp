@@ -182,7 +182,8 @@ export function criarBalde(opcoes: {
       const { fichas, linha } = estado(agora);
 
       // O `remaining` do servidor é sobre os 100/min dele, e a nossa conta é
-      // sobre 85 com rajada de 21. Rebaixar significa: se o servidor diz que
+      // sobre o ritmo com a rajada de `capacidadeDoBalde` — hoje 85 + 15, que é
+      // o que cabe no teto (▲13). Rebaixar significa: se o servidor diz que
       // sobram menos do que temos, a verdade é a dele.
       const alvo = remaining === undefined ? fichas : Math.min(fichas, remaining);
       // A barreira só nasce de um 429. Fora dele o `reset_em` guardado é mantido

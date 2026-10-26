@@ -260,9 +260,3 @@ function repeticoes(espec: EspecDeTarefa, start: Dia): readonly Repeticao[] {
     .filter((d) => diaDaSemana(d) === alvo)
     .map((dia, i) => ({ dia, extras: { n: i + 1, dia: dia.dia } }));
 }
-
-/** As variáveis que quem aplica o template precisa informar. */
-export function variaveisDoTemplate(nomes: readonly string[]): readonly string[] {
-  const internas = new Set<string>([...EMBUTIDAS, ...DE_REPETICAO]);
-  return nomes.filter((n) => !internas.has(n));
-}

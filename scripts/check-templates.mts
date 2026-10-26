@@ -10,13 +10,17 @@
  * `n`**, de propósito: as duas só existem dentro de tarefa com `repeat`, e deixar
  * de preenchê-las é o que faz uso de `{{dia}}` fora de uma repetição continuar
  * dando erro, em vez de passar com um valor inventado.
+ *
+ * E a lista de variáveis vem da MESMA `variaveisNecessarias` que a ferramenta
+ * usa — era uma segunda função aqui, que considerava só os `{{...}}` escritos e
+ * ignorava os declarados em `vars:`. "A mesma validação" tinha de ser verdade.
  */
 import { ehErroEsperado } from '../src/core/erros.ts';
 import { lerSelos } from '../src/core/selos/arquivo.ts';
 import { lerTodosOsTemplates } from '../src/core/template/arquivo.ts';
 import { hoje } from '../src/core/template/datas.ts';
-import { nomesDeVariaveis } from '../src/core/template/placeholders.ts';
-import { buildPlan, variaveisDoTemplate } from '../src/core/template/plano.ts';
+import { buildPlan } from '../src/core/template/plano.ts';
+import { variaveisNecessarias } from '../src/core/template/vars.ts';
 
 const problemas: string[] = [];
 
@@ -30,7 +34,7 @@ try {
 let validados = 0;
 try {
   for (const t of lerTodosOsTemplates()) {
-    const variaveis = variaveisDoTemplate(nomesDeVariaveis(t.template as never));
+    const variaveis = variaveisNecessarias(t.template);
     try {
       buildPlan({
         template: t.template,
