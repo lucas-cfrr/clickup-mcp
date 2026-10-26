@@ -1,19 +1,18 @@
 # Plano de implementação — `clickup-mcp` v3
 
 23/10/2026 · deriva do [`ESCOPO-V3.md`](docs/ESCOPO-V3.md) e **não o re-decide**. Onde este plano
-discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **nove** pontos, todos
-achados de inspeção do código real (`clickup-cli`) ou da implementação das fases 0 e 1, não opinião.
+discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **dez** pontos, todos
+achados de inspeção do código real (`clickup-cli`) ou da implementação das fases 0, 1 e 2, não opinião.
 
 **Fase 0 encerrada em 26/10/2026, por decisão**, com o código completo (44 testes verdes, CI verde,
 as quatro guardas reprovando violação plantada). **F2 e F3 do §3.1 ficaram abertos de propósito** — o
 F2 (teste de dez minutos) só adia a fase 4, e o F3 é decisão de repo, não código. A fase 0 rendeu
 três achados: **▲6**, **▲7** e **▲8**.
 
-**Fase 1 FECHADA em 26/10/2026.** As sete tarefas feitas, **150 testes verdes**, **dez ferramentas**
-registradas e conferidas por handshake, e as duas coisas que só a execução real prova: a importação
-do `equipes.csv` rodou contra os 72 membros de hoje (30 células, 31 atribuições, 19 pessoas, zero
-ambíguos) e `conferir_selos` responde **cadastro em ordem** sobre a grade de verdade. A fase 1 rendeu
-o **▲9**. A fase 2 está destravada.
+**Fase 1 FECHADA em 26/10/2026**, e **fase 2 FECHADA em 26/10/2026.** **262 testes verdes**, seis
+guardas, **quatorze ferramentas**. O marco da fase 2 é a **paridade com os 21 golden files**, nos dois
+níveis do ▲1 — e o teste foi submetido a mutação para provar que tem dentes. A fase 1 rendeu o **▲9**;
+a fase 2, o **▲10**. A próxima é a **3a** (ler o ClickUp e saber o custo).
 
 **Revisado em 23/10/2026:** o **B1 foi decidido por inteiro** — repo privado
 `lucas-cfrr/clickup-mcp`, **repo único**, e o `master` com **checks obrigatórios no PR sem travar
@@ -214,6 +213,24 @@ aborta com frase — porque `template`, `template_sha`, `selo`, `vars`, `plan_ha
 É mais forte que o `sem_update` do escopo e mais honesto que não ter gatilho nenhum. Testado em
 `tests/schema.test.ts`.
 
+### ▲10 — O nó do plano separa o corpo da API do metadado
+
+No Python o nó do plano é **um dicionário só**, misturando o corpo que vai para a API com `subtasks`,
+`checklists` e `assignee_names` — que **não são campos da API**: subtarefa e checklist são outras
+chamadas, e `assignee_names` é resolvido em id no `apply_plan`. Funciona porque o `apply_plan` sabe,
+de cor, quais chaves remover antes de cada `POST`.
+
+**Aqui o nó separa `corpo` de orquestração (`subtasks`, `checklists`) e de metadado (`atribuicao`,
+`assignees`).** Três ganhos concretos, nenhum estético: o `aplicar` da 3b não precisa saber quais
+chaves remover; o plano carrega **qual linha do selo casou com a tarefa**, que o §4.3 exige e que no
+formato plano não teria lugar; e a paridade com o golden passa a ser uma **projeção explícita**, que
+é exatamente o que o ▲1 já pedia em palavras.
+
+**Consequência para a 2.6, e vale ser preciso:** o ▲1 diz "byte-idêntico ao golden". A comparação
+implementada é **igualdade profunda do plano projetado**, não dos bytes do YAML — reproduzir a
+formatação do PyYAML (que não indenta sequência) seria testar o serializador, não o porte. O que a
+igualdade profunda não cobre é a **ordem das chaves** de cada objeto, que não importa para a API.
+
 ### ▲9 — O cliente do ClickUp nasce na **1.4**, não na 3a.1
 
 O §13 e a tarefa 3a.1 põem o cliente HTTP na fase 3a. Mas a **1.4 precisa do `GET /team`**, e as duas
@@ -339,13 +356,13 @@ Entrega: `buildPlan` em TS, idêntico ao Python. Depende da fase 1 (os responsá
 
 | # | Tarefa | Pronto quando |
 |---|---|---|
-| 2.1 | `core/template/placeholders.ts`: porte de `render`/`names`, variável ausente falhando com frase | `names` devolve na ordem de aparição e sem repetir |
-| 2.2 | `core/template/datas.ts`: `toMs` (**meio-dia local**), `addMonths` (limite de fim de mês), `MESES`, `DIAS_SEMANA` | `31/03 − 1 mês` = 28 ou 29/02; `toMs` casa com o golden sob `TZ=America/Sao_Paulo` (**▲2**) |
-| 2.3 | `core/template/parse.ts` + `zod`: `list:` obrigatório; sem `kind:` **é** `kind: list`; `vars` tipadas de §5.2; `statuses` exigindo `open` primeiro e um `closed`; `custom_fields` com `name` e `type` | Os 5 templates de hoje parseiam **sem edição** |
-| 2.4 | `core/template/vars.ts`: as 5 camadas de precedência, com **origem** por variável; `required` sem valor é erro, nunca string vazia | Um teste por camada, e a origem declarada em cada |
-| 2.5 | `core/template/plano.ts`: `buildPlan` com `repeat` (`days_of_month`, `weekday_of_month` + `weekday`), rebase da data base das subtarefas, `due_in_months`, `checklists`, `subtasks`. `assign_by_selo` e a leitura compatível de `assign_by_team` (`file:` **ignorado com aviso no plano**) | — |
-| 2.6 | **O teste de paridade, nos dois níveis de ▲1** | 5 templates × 5 selos: estrutura byte-idêntica ao golden, e `id → rotulo` reproduzindo `assignee_names` na mesma ordem |
-| 2.7 | `validar_template` (ferramenta **e** passo de CI sobre `templates/*.yaml` + `zod` sobre `selos.yaml`); `listar_templates`/`ler_template`; `planejar` **sem custo ainda** (o custo é 3a), mostrando origem de variável e **qual linha do selo casou com qual tarefa** | Template inválido **não** passa no CI; o plano mostra que `Copy` casou com `Copy Combo` |
+| 2.1 | **FEITA**. Porte 1:1. Variável ausente é **erro, nunca string vazia**: um `{{canal}}` que vira `''` cria lista com nome plausível, e nome plausível ninguém revisa | ✔ `nomesDeVariaveis` devolve na ordem de aparição e sem repetir; as nove variáveis dos 5 templates são achadas; a ordem das chaves do objeto é preservada, que é o que casa com o golden |
+| 2.2 | **FEITA**, e com uma divergência de forma que paga: o dia é um registro `{ano, mes, dia}`, **não um `Date`**. É o porte fiel do `date` do Python e corta uma classe inteira de bug — `Date` carrega hora e fuso, e somar dias a partir da meia-noite erra em transição de horário de verão. Só `toMs` conhece fuso | ✔ `31/03 − 1 mês` = 28 **ou 29**/02 (há caso bissexto); `toMs` casa com os três valores de ms que estão no golden; e há um teste que afirma a **diferença de 3 h contra UTC** (▲2), para a falha dizer a verdade quando o `TZ` não estiver pinado |
+| 2.3 | **FEITA**. O schema é **loose**, o oposto do `selos.yaml` — e os dois estão certos pelo mesmo motivo: no cadastro, chave desconhecida é erro de digitação de quem edita à mão; no template, é a API do ClickUp tendo mais campos do que este projeto conhece. Duas checagens que o Python só faria ao montar o plano entram aqui: `weekday_of_month` sem `weekday`, e `repeat` dentro de `repeat`. E os campos de dia aceitam **string**, porque `due_in_days` pode trazer `{{var}}` e o parse vem **antes** do render | ✔ os 5 templates de hoje parseiam **sem edição**, com `kind` ausente virando `list` e as âncoras (`&lp`/`*lp`) resolvidas · ✔ `kind: container` é recusado com a frase que diz que é §15, não com "valor inválido" |
+| 2.4 | **FEITA**. Um teste por camada, com a origem declarada em cada (`argumento`, `template:por_selo`, `selo:<slug>`, `template:default`). Uma decisão que a paridade **obriga**: o valor de `{{selo}}` é o **nome do cadastro**, não o texto digitado — `planejar(selo: 'logos')` e `planejar(selo: 'Logos')` têm de produzir a mesma lista, senão o mesmo pedido escrito de dois jeitos cria duas listas diferentes | ✔ `required` sem valor é erro **agregado**, nunca string vazia; `from_selo: true` ganha a frase que diz **onde** o valor deveria estar; `type: date` com `default: today` vira a data, não a palavra |
+| 2.5 | **FEITA**, com o nó do plano separando `corpo` de orquestração e metadado (**▲10**) | ✔ `repeat` nos dois modos, rebase da data base das subtarefas (é o que faz "Postagem" vencer no dia do post), `due_in_months`, `checklists`, `subtasks` · ✔ `assign_by_team` lido por compatibilidade, com o `file:` **ignorado e avisado no plano** |
+| 2.6 | **FEITA — o teste que decide o porte passou.** 47 testes: os 21 goldens no nível 1 (plano sem responsáveis, idêntico) e os 20 com selo no nível 2 (projeção `id → rotulo` reproduzindo `assignee_names` na mesma ordem) | ✔ **submetido a mutação para provar que tem dentes**: com `--start` em dez/2026, **28 dos 47 reprovam**; com a projeção usando `nome` em vez de `rotulo`, reprovam **16** — exatamente os casos em que os dois diferem (os 4 do selo `teste` passam, porque lá o rótulo **é** o nome). Isso **re-prova o ▲1 empiricamente**: sem guardar o rótulo de origem, a paridade não fecha |
+| 2.7 | **FEITA**, e o `check:templates` **passou a existir**: estava referenciado no `package.json` e o arquivo não existia, então `pnpm check:templates` falhava com `ENOENT`. Agora é a **sexta guarda**, roda no CI, e valida `buildPlan` com `"exemplo"` em cada variável **menos `dia` e `n`** — é o que faz uso de `{{dia}}` fora de uma repetição continuar dando erro em vez de passar com valor inventado | ✔ as três violações plantadas reprovam, numa **raiz temporária** (plantar em `templates/` deste repo quebrava outro arquivo de teste em paralelo — foi defeito antes de ser comentário) · ✔ o plano mostra que a linha `Edicao` casou com a tarefa `Edição`, com as duas grafias à vista |
 
 O item 2.7, segunda metade, é a mitigação da armadilha do "contém" (§4.3) — e é a parte do plano que
 mais muda o dia a dia de quem revisa, por isso não fica para depois.
