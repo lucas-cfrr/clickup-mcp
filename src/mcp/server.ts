@@ -17,6 +17,20 @@ import {
 } from './tools/importar_equipes_csv.ts';
 import { comoTexto as membrosComoTexto, membros, SAIDA as SAIDA_MEMBROS } from './tools/membros.ts';
 import {
+  lerTemplateCompleto,
+  listarTemplates,
+  planejar,
+  SAIDA_LER as SAIDA_LER_TEMPLATE,
+  SAIDA_LISTAR as SAIDA_LISTAR_TEMPLATES,
+  SAIDA_PLANEJAR,
+  SAIDA_VALIDAR,
+  textoDeLerTemplate,
+  textoDeListarTemplates,
+  textoDePlanejar,
+  textoDeValidar,
+  validarTemplate,
+} from './tools/templates.ts';
+import {
   deltas,
   lerSeloCompleto,
   listarSelos,
@@ -168,6 +182,114 @@ export function criarServidor(): McpServer {
       responder(async () => {
         const saida = lerSeloCompleto(args.selo);
         return { texto: textoDeLer(saida), estruturado: saida };
+      }),
+  );
+
+  servidor.registerTool(
+    'listar_templates',
+    {
+      title: 'Listar templates',
+      description:
+        'Lista os templates de lista disponíveis, com o nome que a lista vai ter, quantas tarefas ' +
+        'de topo, quais variáveis precisam ser informadas e se o template atribui responsáveis a ' +
+        'partir da grade do selo. Lê os arquivos YAML versionados em git, não o ClickUp.',
+      inputSchema: z.object({}),
+      outputSchema: SAIDA_LISTAR_TEMPLATES,
+    },
+    async () =>
+      responder(async () => {
+        const saida = listarTemplates();
+        return { texto: textoDeListarTemplates(saida), estruturado: saida };
+      }),
+  );
+
+  servidor.registerTool(
+    'ler_template',
+    {
+      title: 'Ler um template',
+      description:
+        'Mostra um template inteiro: o YAML como está no arquivo, o sha256 do texto, as variáveis ' +
+        'a informar e se ele atribui por selo. O comentário de uso no topo do arquivo é parte da ' +
+        'resposta, porque é lá que está escrito para que o template serve.',
+      inputSchema: z.object({
+        template: z
+          .string()
+          .describe('O template: sprint, box-do-mes, conteudo-do-mes, posts-instagram, videos-youtube.'),
+      }),
+      outputSchema: SAIDA_LER_TEMPLATE,
+    },
+    async (args) =>
+      responder(async () => {
+        const saida = lerTemplateCompleto(args.template);
+        return { texto: textoDeLerTemplate(saida), estruturado: saida };
+      }),
+  );
+
+  servidor.registerTool(
+    'validar_template',
+    {
+      title: 'Validar template',
+      description:
+        'Valida um template, ou todos quando nenhum é passado: monta o plano com um valor de ' +
+        'exemplo em cada variável, sem tocar o ClickUp e sem escrever nada. É a mesma validação ' +
+        'que o CI roda sobre templates/*.yaml, então template inválido não chega a ser commitado. ' +
+        'Devolve, por template, as variáveis que ele exige.',
+      inputSchema: z.object({
+        template: z.string().optional().describe('Um template só. Sem isto, valida os cinco.'),
+      }),
+      outputSchema: SAIDA_VALIDAR,
+    },
+    async (args) =>
+      responder(async () => {
+        const saida = validarTemplate(args.template);
+        return { texto: textoDeValidar(saida), estruturado: saida };
+      }),
+  );
+
+  servidor.registerTool(
+    'planejar',
+    {
+      title: 'Planejar uma lista',
+      description:
+        'Monta o plano do que seria criado no ClickUp a partir de um template e de um selo, SEM ' +
+        'criar nada e sem nenhuma requisição à API. Mostra o nome da lista, as datas já calculadas, ' +
+        'cada variável com o valor E a origem dele (argumento, por_selo, selo ou default do ' +
+        'template), e — por tarefa — qual linha da grade do selo casou e quem entrou. O casamento é ' +
+        'por "contém", então revisar essa parte é o ponto. O custo em requisições ainda não é ' +
+        'calculado aqui.',
+      inputSchema: z.object({
+        template: z.string().describe('O template a planejar.'),
+        selo: z
+          .string()
+          .optional()
+          .describe('O selo, por slug ou por nome. Obrigatório nos templates que atribuem por selo.'),
+        vars: z
+          .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
+          .optional()
+          .describe('Variáveis da chamada — a camada de precedência mais forte.'),
+        start: z
+          .string()
+          .optional()
+          .describe('A data base, AAAA-MM-DD. Padrão: hoje. Nos templates de mês inteiro, use o dia 1.'),
+        limite: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe('Quantas tarefas de topo mostrar no texto. Padrão: 15.'),
+      }),
+      outputSchema: SAIDA_PLANEJAR,
+    },
+    async (args) =>
+      responder(async () => {
+        const saida = planejar({
+          template: args.template,
+          selo: args.selo,
+          vars: args.vars,
+          start: args.start,
+          limite: args.limite,
+        });
+        return { texto: textoDePlanejar(saida), estruturado: saida };
       }),
   );
 

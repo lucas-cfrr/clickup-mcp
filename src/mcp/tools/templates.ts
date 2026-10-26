@@ -1,0 +1,317 @@
+import { z } from 'zod';
+import { lerSelos } from '../../core/selos/arquivo.ts';
+import { lerTemplate, lerTodosOsTemplates, slugsDeTemplates } from '../../core/template/arquivo.ts';
+import { deIso, hoje, paraIso } from '../../core/template/datas.ts';
+import { buildPlan, type Plano, type TarefaDoPlano } from '../../core/template/plano.ts';
+import { resolverVariaveis, variaveisNecessarias } from '../../core/template/vars.ts';
+import { ehErroEsperado } from '../../core/erros.ts';
+
+export const SAIDA_LISTAR = z.object({
+  templates: z.array(
+    z.object({
+      template: z.string(),
+      lista: z.string(),
+      tarefas: z.number(),
+      variaveis: z.array(z.string()),
+      por_selo: z.boolean(),
+      sha: z.string(),
+    }),
+  ),
+});
+
+export const SAIDA_LER = z.object({
+  template: z.string(),
+  sha: z.string(),
+  lista: z.string(),
+  variaveis: z.array(z.string()),
+  por_selo: z.boolean(),
+  texto: z.string(),
+});
+
+export const SAIDA_VALIDAR = z.object({
+  validos: z.array(z.object({ template: z.string(), variaveis: z.array(z.string()) })),
+  invalidos: z.array(z.object({ template: z.string(), problema: z.string() })),
+});
+
+const VARIAVEL = z.object({ valor: z.string(), origem: z.string() });
+
+export const SAIDA_PLANEJAR = z.object({
+  template: z.string(),
+  sha: z.string(),
+  selo: z.string().optional(),
+  lista: z.string(),
+  start: z.string(),
+  variaveis: z.record(z.string(), VARIAVEL),
+  total_de_tarefas: z.number(),
+  tarefas_mae: z.number(),
+  subtarefas: z.number(),
+  checklists: z.number(),
+  itens_de_checklist: z.number(),
+  campos: z.number(),
+  statuses: z.number(),
+  primeira_data: z.string().optional(),
+  ultima_data: z.string().optional(),
+  linhas_que_casaram: z.record(z.string(), z.number()),
+  mostrando: z.number(),
+  arvore: z.array(z.string()),
+  avisos: z.array(z.string()),
+});
+
+export type SaidaDeListar = z.infer<typeof SAIDA_LISTAR>;
+export type SaidaDeLer = z.infer<typeof SAIDA_LER>;
+export type SaidaDeValidar = z.infer<typeof SAIDA_VALIDAR>;
+export type SaidaDePlanejar = z.infer<typeof SAIDA_PLANEJAR>;
+
+export function listarTemplates(): SaidaDeListar {
+  return {
+    templates: lerTodosOsTemplates().map((t) => ({
+      template: t.slug,
+      lista: t.template.list.name,
+      tarefas: (t.template.tasks ?? []).length,
+      variaveis: [...variaveisNecessarias(t.template)],
+      por_selo: t.template.assign_by_selo === true || t.template.assign_by_team !== undefined,
+      sha: t.sha.slice(0, 12),
+    })),
+  };
+}
+
+export function textoDeListarTemplates(s: SaidaDeListar): string {
+  const linhas = [`${s.templates.length} template(s):`];
+  for (const t of s.templates) {
+    linhas.push(
+      `  ${t.template.padEnd(17)} lista "${t.lista}" · ${t.tarefas} tarefa(s) no topo · ` +
+        `vars: ${t.variaveis.join(', ') || '(nenhuma)'}${t.por_selo ? ' · atribui por selo' : ''}`,
+    );
+  }
+  return linhas.join('\n');
+}
+
+export function lerTemplateCompleto(ref: string): SaidaDeLer {
+  const t = lerTemplate(ref);
+  return {
+    template: t.slug,
+    sha: t.sha,
+    lista: t.template.list.name,
+    variaveis: [...variaveisNecessarias(t.template)],
+    por_selo: t.template.assign_by_selo === true || t.template.assign_by_team !== undefined,
+    texto: t.texto,
+  };
+}
+
+export function textoDeLerTemplate(s: SaidaDeLer): string {
+  return [
+    `${s.template} — lista "${s.lista}" (sha ${s.sha.slice(0, 12)})`,
+    `Variáveis a informar: ${s.variaveis.join(', ') || '(nenhuma)'}`,
+    s.por_selo ? 'Atribui responsáveis a partir da grade do selo.' : 'Não atribui responsáveis.',
+    '',
+    s.texto.trimEnd(),
+  ].join('\n');
+}
+
+/**
+ * A mesma validação que o CI roda (`check:templates`): monta o plano com
+ * `"exemplo"` em cada variável, **menos `dia` e `n`** — é o que faz uso de
+ * `{{dia}}` fora de uma repetição continuar dando erro.
+ */
+export function validarTemplate(ref?: string): SaidaDeValidar {
+  const slugs = ref ? [lerTemplate(ref).slug] : [...slugsDeTemplates()];
+  const validos: SaidaDeValidar['validos'] = [];
+  const invalidos: SaidaDeValidar['invalidos'] = [];
+
+  for (const slug of slugs) {
+    try {
+      const t = lerTemplate(slug);
+      const variaveis = variaveisNecessarias(t.template);
+      buildPlan({
+        template: t.template,
+        variaveis: Object.fromEntries(variaveis.map((v) => [v, 'exemplo'])),
+        start: hoje(),
+        fonte: { selo: 'exemplo', grade: {} },
+      });
+      validos.push({ template: slug, variaveis: [...variaveis] });
+    } catch (erro) {
+      invalidos.push({ template: slug, problema: ehErroEsperado(erro) ? erro.frase : String(erro) });
+    }
+  }
+  return { validos, invalidos };
+}
+
+export function textoDeValidar(s: SaidaDeValidar): string {
+  const linhas: string[] = [];
+  if (s.invalidos.length === 0) {
+    linhas.push(`${s.validos.length} template(s) válido(s).`);
+  } else {
+    linhas.push(`${s.invalidos.length} template(s) INVÁLIDO(s):`);
+    for (const i of s.invalidos) linhas.push(`  ${i.template}: ${i.problema}`);
+    linhas.push('');
+  }
+  for (const v of s.validos) {
+    linhas.push(`  ${v.template.padEnd(17)} ok · vars: ${v.variaveis.join(', ') || '(nenhuma)'}`);
+  }
+  return linhas.join('\n');
+}
+
+const dia = (ms: number) => {
+  const d = new Date(ms);
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+/** Quantas tarefas em qualquer nível, e quantos checklists e itens. */
+function contar(tarefas: readonly TarefaDoPlano[]): {
+  total: number;
+  subtarefas: number;
+  checklists: number;
+  itens: number;
+  datas: number[];
+} {
+  let total = 0;
+  let subtarefas = 0;
+  let checklists = 0;
+  let itens = 0;
+  const datas: number[] = [];
+  const andar = (lista: readonly TarefaDoPlano[], profundidade: number): void => {
+    for (const t of lista) {
+      total += 1;
+      if (profundidade > 0) subtarefas += 1;
+      checklists += t.checklists.length;
+      for (const c of t.checklists) {
+        itens += ((c as { items?: unknown[] }).items ?? []).length;
+      }
+      for (const chave of ['due_date', 'start_date'] as const) {
+        const v = t.corpo[chave];
+        if (typeof v === 'number') datas.push(v);
+      }
+      andar(t.subtasks, profundidade + 1);
+    }
+  };
+  andar(tarefas, 0);
+  return { total, subtarefas, checklists, itens, datas };
+}
+
+/**
+ * A árvore em texto, com **qual linha do selo casou** por tarefa. É a mitigação
+ * da armadilha do "contém" (§4.3) e a parte que mais muda o dia de quem revisa:
+ * casamento indesejado passa a ser visível aqui, em vez de aparecer na
+ * notificação de alguém.
+ */
+function arvoreEmTexto(tarefas: readonly TarefaDoPlano[], limite: number): string[] {
+  const linhas: string[] = [];
+  const andar = (lista: readonly TarefaDoPlano[], recuo: string): void => {
+    for (const t of lista) {
+      const datas: string[] = [];
+      if (typeof t.corpo['start_date'] === 'number') datas.push(`começa ${dia(t.corpo['start_date'])}`);
+      if (typeof t.corpo['due_date'] === 'number') datas.push(`vence ${dia(t.corpo['due_date'])}`);
+      const quem = t.atribuicao
+        ? ` · linha ${t.atribuicao.linhas.join('+')} → ${t.atribuicao.pessoas.map((p) => p.nome).join(', ') || '(ninguém)'}`
+        : '';
+      linhas.push(
+        `${recuo}${String(t.corpo['name'])}${datas.length > 0 ? ` — ${datas.join(', ')}` : ''}${quem}`,
+      );
+      andar(t.subtasks, `${recuo}  `);
+    }
+  };
+  andar(tarefas.slice(0, limite), '  ');
+  return linhas;
+}
+
+export function planejar(opcoes: {
+  readonly template: string;
+  readonly selo?: string | undefined;
+  readonly vars?: Readonly<Record<string, string | number | boolean>> | undefined;
+  readonly start?: string | undefined;
+  readonly limite?: number | undefined;
+}): SaidaDePlanejar {
+  const t = lerTemplate(opcoes.template);
+  const selos = lerSelos();
+
+  const argumentos = { ...opcoes.vars, ...(opcoes.selo === undefined ? {} : { selo: opcoes.selo }) };
+  const resolucao = resolverVariaveis({ template: t.template, argumentos, selos });
+  const start = opcoes.start === undefined ? hoje() : deIso(opcoes.start);
+
+  const grade = resolucao.selo ? selos[resolucao.selo.slug]?.grade : undefined;
+  const plano: Plano = buildPlan({
+    template: t.template,
+    variaveis: Object.fromEntries(Object.entries(resolucao.valores).map(([k, v]) => [k, v.valor])),
+    start,
+    ...(resolucao.selo && grade ? { fonte: { selo: resolucao.selo.slug, grade } } : {}),
+  });
+
+  const c = contar(plano.tasks);
+  const linhasQueCasaram: Record<string, number> = {};
+  const somar = (lista: readonly TarefaDoPlano[]): void => {
+    for (const t2 of lista) {
+      for (const linha of t2.atribuicao?.linhas ?? []) {
+        linhasQueCasaram[linha] = (linhasQueCasaram[linha] ?? 0) + 1;
+      }
+      somar(t2.subtasks);
+    }
+  };
+  somar(plano.tasks);
+
+  const limite = opcoes.limite ?? 15;
+  const ordenadas = [...c.datas].sort((a, b) => a - b);
+
+  return {
+    template: t.slug,
+    sha: t.sha.slice(0, 12),
+    ...(resolucao.selo === undefined ? {} : { selo: resolucao.selo.slug }),
+    lista: String(plano.list['name']),
+    start: paraIso(start),
+    variaveis: Object.fromEntries(
+      Object.entries(resolucao.valores).map(([k, v]) => [k, { valor: v.valor, origem: v.origem }]),
+    ),
+    total_de_tarefas: c.total,
+    tarefas_mae: plano.tasks.length,
+    subtarefas: c.subtarefas,
+    checklists: c.checklists,
+    itens_de_checklist: c.itens,
+    campos: plano.custom_fields?.length ?? 0,
+    statuses: plano.statuses?.length ?? 0,
+    ...(ordenadas[0] === undefined ? {} : { primeira_data: paraIso(doMs(ordenadas[0])) }),
+    ...(ordenadas.at(-1) === undefined ? {} : { ultima_data: paraIso(doMs(ordenadas.at(-1) as number)) }),
+    linhas_que_casaram: linhasQueCasaram,
+    mostrando: Math.min(limite, plano.tasks.length),
+    arvore: arvoreEmTexto(plano.tasks, limite),
+    avisos: [...plano.avisos],
+  };
+}
+
+function doMs(ms: number): { ano: number; mes: number; dia: number } {
+  const d = new Date(ms);
+  return { ano: d.getFullYear(), mes: d.getMonth() + 1, dia: d.getDate() };
+}
+
+export function textoDePlanejar(s: SaidaDePlanejar): string {
+  const linhas = [
+    `${s.template}${s.selo ? ` × ${s.selo}` : ''} → lista "${s.lista}" (start ${s.start}, sha ${s.sha})`,
+    `${s.total_de_tarefas} tarefas (${s.tarefas_mae} no topo + ${s.subtarefas} subtarefa(s))` +
+      `${s.campos > 0 ? `, ${s.campos} campo(s)` : ''}${s.statuses > 0 ? `, ${s.statuses} status` : ''}` +
+      `${s.checklists > 0 ? `, ${s.checklists} checklist(s) com ${s.itens_de_checklist} item(ns)` : ''}.`,
+  ];
+  if (s.primeira_data) linhas.push(`Datas de ${s.primeira_data} a ${s.ultima_data}.`);
+  // O custo e a estimativa são a tarefa 3a.4: dizer que faltam é melhor que
+  // deixar quem lê supor que este plano é de graça.
+  linhas.push('O custo em requisições e a estimativa de tempo entram na tarefa 3a.4.', '');
+
+  linhas.push('Variáveis:');
+  for (const [nome, v] of Object.entries(s.variaveis)) {
+    linhas.push(`  ${nome.padEnd(10)} ${v.valor.padEnd(14)} (${v.origem})`);
+  }
+
+  if (Object.keys(s.linhas_que_casaram).length > 0) {
+    linhas.push(
+      '',
+      'Linhas do selo que casaram: ' +
+        Object.entries(s.linhas_que_casaram)
+          .map(([l, n]) => `${l} em ${n} tarefa(s)`)
+          .join(', '),
+    );
+  }
+
+  linhas.push('', `Tarefas (mostrando ${s.mostrando} de ${s.tarefas_mae} no topo):`, ...s.arvore);
+  if (s.mostrando < s.tarefas_mae) {
+    linhas.push(`  … e ${s.tarefas_mae - s.mostrando} outra(s). Use \`limite\` para ver mais.`);
+  }
+  if (s.avisos.length > 0) linhas.push('', ...s.avisos.map((a) => `aviso: ${a}`));
+  return linhas.join('\n');
+}

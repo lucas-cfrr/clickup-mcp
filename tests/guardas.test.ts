@@ -1,7 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 /**
  * Meta-teste: as guardas de §9.3 reprovam de verdade quando a violação é
@@ -32,27 +33,45 @@ function rodar(script: string): { ok: boolean; saida: string } {
  * quando passa (o `stdout` pertence ao protocolo, §12), e `execFileSync` só
  * devolve o stderr no caminho de erro.
  */
-function rodarTs(script: string): { ok: boolean; saida: string } {
+function rodarTs(script: string, raiz?: string): { ok: boolean; saida: string } {
   const r = spawnSync('node', ['--experimental-strip-types', join('scripts', script)], {
     cwd: RAIZ,
     encoding: 'utf8',
+    ...(raiz === undefined ? {} : { env: { ...process.env, CLICKUP_MCP_RAIZ: raiz } }),
   });
   return { ok: r.status === 0, saida: `${r.stderr ?? ''}${r.stdout ?? ''}` };
 }
 
 describe('a guarda de template (§5.1)', () => {
-  const PLANTADO = join(RAIZ, 'templates', 'zz-plantado.yaml');
-  afterEach(() => rmSync(PLANTADO, { force: true }));
+  /**
+   * A violação é plantada numa RAIZ TEMPORÁRIA, não em `templates/` deste repo.
+   * O motivo é concreto e foi um defeito antes de ser comentário: os arquivos de
+   * teste rodam em paralelo, e um `zz-plantado.yaml` em `templates/` reprovava o
+   * `listar_templates` de outro arquivo no meio da execução. `CLICKUP_MCP_RAIZ`
+   * existe exatamente para isto — e cobre `selos/` e `templates/` juntos.
+   */
+  let raiz: string;
 
-  it('passa nos 5 templates e no cadastro como estão', () => {
+  beforeEach(() => {
+    raiz = mkdtempSync(join(tmpdir(), 'clickup-mcp-guarda-'));
+    cpSync(join(RAIZ, 'templates'), join(raiz, 'templates'), { recursive: true });
+    cpSync(join(RAIZ, 'selos'), join(raiz, 'selos'), { recursive: true });
+    cpSync(join(RAIZ, 'schema'), join(raiz, 'schema'), { recursive: true });
+  });
+
+  afterEach(() => rmSync(raiz, { recursive: true, force: true }));
+
+  const plantar = (conteudo: string) => writeFileSync(join(raiz, 'templates', 'zz-plantado.yaml'), conteudo);
+
+  it('passa nos 5 templates e no cadastro deste repo, sem raiz temporária', () => {
     const r = rodarTs('check-templates.mts');
     expect(r.ok, r.saida).toBe(true);
     expect(r.saida).toMatch(/5 template\(s\) montam plano/);
   });
 
   it('reprova template sem a seção list', () => {
-    writeFileSync(PLANTADO, 'tasks:\n  - name: T\n');
-    const r = rodarTs('check-templates.mts');
+    plantar('tasks:\n  - name: T\n');
+    const r = rodarTs('check-templates.mts', raiz);
     expect(r.ok).toBe(false);
     expect(r.saida).toMatch(/zz-plantado/);
     expect(r.saida).toMatch(/seção 'list'/);
@@ -61,15 +80,15 @@ describe('a guarda de template (§5.1)', () => {
   it('reprova {{dia}} FORA de uma tarefa com repeat — é o ponto do "exemplo" em cada variável', () => {
     // `dia` e `n` não são preenchidas de propósito: é isso que faz uso fora de
     // `repeat` continuar dando erro, em vez de passar com valor inventado.
-    writeFileSync(PLANTADO, 'list:\n  name: Lista\ntasks:\n  - name: Post do dia {{dia}}\n');
-    const r = rodarTs('check-templates.mts');
+    plantar('list:\n  name: Lista\ntasks:\n  - name: Post do dia {{dia}}\n');
+    const r = rodarTs('check-templates.mts', raiz);
     expect(r.ok).toBe(false);
     expect(r.saida).toMatch(/variável 'dia' não informada/);
   });
 
   it('reprova statuses sem closed', () => {
-    writeFileSync(PLANTADO, 'list:\n  name: L\nstatuses:\n  - {name: a, type: open}\n');
-    const r = rodarTs('check-templates.mts');
+    plantar('list:\n  name: L\nstatuses:\n  - {name: a, type: open}\n');
+    const r = rodarTs('check-templates.mts', raiz);
     expect(r.ok).toBe(false);
     expect(r.saida).toMatch(/ao menos um 'closed'/);
   });
