@@ -1,0 +1,79 @@
+# A grade de tarefas × executores, um bloco por selo (§4.1 do docs/ESCOPO-V3.md).
+#
+# Editável à mão ou pelos deltas de §4.4 (`adicionar_tarefa_ao_selo`,
+# `remover_tarefa_do_selo`, `atribuir_pessoa`, `desatribuir_pessoa`). Cada delta
+# termina em UM commit; o `push` é seu, não da ferramenta. A grade só é a mesma
+# para todos depois do `git pull`.
+#
+# Por pessoa:
+#   id      — o id do ClickUp, e a AUTORIDADE: é o que vai na criação da tarefa
+#   nome     — o `username` de hoje; `conferir_selos` avisa quando ele muda
+#   rotulo   — o que estava escrito no cadastro de origem (ex.: `Emily` para
+#              `Emily Lima`). Ausente, vale o `nome`
+#
+# Duas armadilhas, as duas de propósito:
+#
+#   - O nome da linha casa por "CONTÉM": `Copy` casa com `Copy`, `Copywriting` e
+#     `Copy Combo`; `Design` casa com `Design` e `Redesign`. Os 5 templates
+#     dependem disso. Por isso linha com menos de 3 caracteres é recusada, e o
+#     plano mostra, por tarefa, qual linha casou.
+#   - Linha sem ninguém FICA, com célula vazia. Apagar a linha faz "sem
+#     responsável" acontecer por acidente.
+#
+# As células nascem vazias: quem as preenche é `importar_equipes_csv` (tarefa 1.5),
+# a partir do `equipes.csv` do clickup-cli, resolvendo cada nome contra os membros
+# do workspace.
+
+realpolitik:
+  nome: RealPolitik
+  grade:
+    Copy: []
+    Web: []
+    Design: []
+    Edicao: []
+    Postagem: []
+    Roteiro: []
+
+logos:
+  nome: Logos
+  grade:
+    Copy: []
+    Web: []
+    Design: []
+    Edicao: []
+    Postagem: []
+    Roteiro: []
+
+timeless:
+  nome: Timeless
+  grade:
+    Copy: []
+    Web: []
+    Design: []
+    Edicao: []
+    Postagem: []
+    Roteiro: []
+
+psicologia:
+  nome: Psicologia
+  grade:
+    Copy: []
+    Web: []
+    Design: []
+    Edicao: []
+    Postagem: []
+    Roteiro: []
+
+teste:
+  nome: Teste
+  # O único space conferido contra a API (23/10/2026): "Teste Lucas", e o padrão
+  # da allowlist de escrita. Os outros quatro ficam sem `space_padrao` até saírem
+  # do `arvore` (fase 3a) — id de space chutado criaria lista no lugar errado.
+  space_padrao: '90177957205'
+  grade:
+    Copy: []
+    Web: []
+    Design: []
+    Edicao: []
+    Postagem: []
+    Roteiro: []
