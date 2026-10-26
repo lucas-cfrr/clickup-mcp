@@ -1,18 +1,19 @@
 # Plano de implementação — `clickup-mcp` v3
 
 23/10/2026 · deriva do [`ESCOPO-V3.md`](docs/ESCOPO-V3.md) e **não o re-decide**. Onde este plano
-discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **dez** pontos, todos
-achados de inspeção do código real (`clickup-cli`) ou da implementação das fases 0, 1 e 2, não opinião.
+discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **onze** pontos, todos
+achados de inspeção do código real (`clickup-cli`) ou da implementação das fases 0 a 3a, não opinião.
 
 **Fase 0 encerrada em 26/10/2026, por decisão**, com o código completo (44 testes verdes, CI verde,
 as quatro guardas reprovando violação plantada). **F2 e F3 do §3.1 ficaram abertos de propósito** — o
 F2 (teste de dez minutos) só adia a fase 4, e o F3 é decisão de repo, não código. A fase 0 rendeu
 três achados: **▲6**, **▲7** e **▲8**.
 
-**Fase 1 FECHADA em 26/10/2026**, e **fase 2 FECHADA em 26/10/2026.** **262 testes verdes**, seis
-guardas, **quatorze ferramentas**. O marco da fase 2 é a **paridade com os 21 golden files**, nos dois
-níveis do ▲1 — e o teste foi submetido a mutação para provar que tem dentes. A fase 1 rendeu o **▲9**;
-a fase 2, o **▲10**. A próxima é a **3a** (ler o ClickUp e saber o custo).
+**Fases 1, 2 e 3a FECHADAS em 26/10/2026.** **320 testes verdes**, seis guardas, **quinze
+ferramentas** — e **nada escreve no ClickUp ainda**, por desenho. Marcos: a **paridade com os 21
+golden files** (fase 2, com mutação para provar que tem dentes) e o **custo conferido contra um
+simulador de chamadas** em 5 templates × 3 meses (fase 3a). A fase 1 rendeu o **▲9**; a 2, o **▲10**;
+a 3a, o **▲11**. A próxima é a **3b** (aplicar), a primeira que escreve.
 
 **Revisado em 23/10/2026:** o **B1 foi decidido por inteiro** — repo privado
 `lucas-cfrr/clickup-mcp`, **repo único**, e o `master` com **checks obrigatórios no PR sem travar
@@ -213,6 +214,18 @@ aborta com frase — porque `template`, `template_sha`, `selo`, `vars`, `plan_ha
 É mais forte que o `sem_update` do escopo e mais honesto que não ter gatilho nenhum. Testado em
 `tests/schema.test.ts`.
 
+### ▲11 — O balde conta por **tentativa**, não por chamada lógica
+
+O `cota.py` consome uma ficha por `request` e **não conta as repetições internas** — está escrito lá
+em voz alta ("as novas tentativas internas não contam"). Faz sentido no serviço Python, onde a
+repetição é rara e o balde protege uma cota compartilhada com folga.
+
+**Aqui cada tentativa consome ficha**, porque cada tentativa é uma requisição de verdade no teto do
+ClickUp. Numa sequência de 5xx — exatamente quando o retry dispara — não contá-las é como o balde
+deixa de proteger no momento em que ele mais precisaria. E o custo disso é **zero na prática**: o
+recuo exponencial espera 1 s, 2 s e 4 s, e nesse tempo o balde repõe mais fichas do que as
+tentativas gastaram. O teste mede isso: três tentativas deixam o balde em 20 de 21, não em 18.
+
 ### ▲10 — O nó do plano separa o corpo da API do metadado
 
 No Python o nó do plano é **um dicionário só**, misturando o corpo que vai para a API com `subtasks`,
@@ -375,12 +388,12 @@ Entrega: o cliente HTTP, o balde persistido e `planejar` com custo. **Nada escre
 
 | # | Tarefa | Pronto quando |
 |---|---|---|
-| 3a.1 | `core/clickup/client.ts`: `fetch` nativo, **ponto único**, `Authorization` **sem `Bearer`**, retry 3× em rede e 5xx, 429 esperando até `X-RateLimit-Reset` **clampado 1–60 s**, paginação por `last_page` | Testes com cliente falso e relógio falso; 429 espera até o `Reset` |
-| 3a.2 | `core/clickup/balde.ts`: ~85/min sustentados, rajada de 1/4 do ritmo (porte do `cota.py`), **estado persistido na tabela `balde`**, e `X-RateLimit-Remaining` **rebaixando** a conta local | Balde **sobrevive a reinício do processo**; header menor que a conta local rebaixa |
-| 3a.3 | `arvore` (cache curto) e `membros` ligados no cliente de verdade | Respondem com ids pelo token da pessoa |
-| 3a.4 | `core/plano/custo.ts` pela fórmula conferida de **▲6** (tarefas em qualquer nível + 1 por lista + 1 se houver `statuses` + **1 pelo GET de campos**, uma vez + 1 por campo criado + 1 por checklist + 1 por item); `estimativa` a 85/min; `planejar` com o bloco de custo **como primeiro campo do texto** | **A conta bate com o número de chamadas que o cliente falso recebeu, no mês do teste** — com fevereiro, um mês de 30 dias e um de 31 entre os casos (▲6: as constantes do §8.1 valem só para 31 dias / 5 ocorrências) |
-| 3a.5 | `plan_hash` (plano canônico + impressão digital do token) e a allowlist de destino (`CLICKUP_WRITE_SCOPE`, **padrão = só `90177957205`**) | Hash muda com o token; destino fora da lista é recusado com frase |
-| 3a.6 | O teste de **teto de resposta** de §3.6, já aqui | `planejar` de `posts-instagram` inteiro cabe no orçamento do host mais restrito (o teste **mede caracteres** e falha acima) |
+| 3a.1 | **FEITA**. Três decisões: **`GET` e `PUT` repetem, `POST` de criação não** (§8.8) — repetir um `POST` que talvez tenha funcionado é como se cria tarefa duplicada, e o ClickUp não tem transação para desfazer; o **429 espera até o `Reset`, clampado 1–60 s** (sem o teto, um `Reset` absurdo pendura o processo; sem o piso, a repetição toma outro 429); e o **balde é consumido por tentativa, não por chamada lógica** (**▲11**) | ✔ 24 testes com cliente falso e **relógio falso** — sem ele, três tentativas levam 7 s de verdade e estouram o limite do vitest · ✔ 429 espera até o `Reset`, e os dois clamps têm caso |
+| 3a.2 | **FEITA**, com uma mudança que o MCP local obriga: o relógio é **de parede**, não monotônico — é o único que sobrevive a reinício. O preço é poder pular (NTP), e por isso tempo negativo não repõe nada | ✔ o balde **sobrevive a reinício**: outro balde no mesmo banco vê a rajada gasta · ✔ `Remaining` menor rebaixa; **maior não levanta** (a conta local é o piso) · ✔ **só o 429 cria barreira de reset** — e isto foi um defeito antes de ser teste: o ClickUp manda `X-RateLimit-Reset` em TODA resposta, e tratá-lo como ordem de esperar faria o balde dormir até o fim do minuto depois de cada chamada bem-sucedida |
+| 3a.3 | **FEITA**, e **rasa de propósito**: sem `space`, 2 requisições; com `space`, 3, porque a resposta de `/space/{id}/folder` já traz as listas de cada pasta. A árvore completa de um workspace com 27 spaces custaria ~55 requisições — mais da metade da cota de um minuto para encher a tela de quem queria um id. Cache curto **em memória**, não em tabela | ✔ conferido no real: **BARCA tem 27 spaces, em 2 requisições**, e o balde persistiu o gasto · ✔ `membros` e o cliente das ferramentas agora vêm **com balde ligado** |
+| 3a.4 | **FEITA**, e o critério do ▲6 foi cumprido por um **simulador de chamadas** no teste: ele percorre o plano e faz, num cliente falso, a mesma sequência do `apply_plan`, e a conta tem de bater com o número de chamadas recebidas — **5 templates × 3 meses** (fevereiro, 30 e 31 dias). Quando a 3b.2 existir, o simulador passa a ser a **especificação** contra a qual ela é conferida | ✔ nov/2026 dá 8/13/21/**23**/**125**, e `posts-instagram` em **janeiro** dá exatamente os **129** do §8.1 — porque o escopo contou um mês de 31 dias. A fórmula estava certa; as constantes eram de um mês específico |
+| 3a.5 | **FEITA**. O que entra no hash: a **impressão digital do token** entra (é o que faz `aplicar` recusar hash de outra pessoa) e **`nome`/`rotulo` das pessoas não**, só os ids — se alguém muda o `username` no ClickUp, o que vai ser criado é idêntico, e invalidar o plano por isso seria obrigar a replanejar por uma mudança que não muda nada | ✔ hash muda com o token e com o plano, e **não muda** quando só um nome muda · ✔ destino fora da lista recusado com a frase que diz o que está permitido e onde mudar · ✔ o destino é conferido **já no `planejar`**: descobrir que o space não é permitido depois de revisar 124 tarefas é descobrir tarde |
+| 3a.6 | **FEITA**. O teste **mede caracteres** (texto + `structuredContent`) contra o host mais restrito — Claude Code, 80 mil | ✔ o `planejar` de `posts-instagram` inteiro cabe **com folga de uma ordem de grandeza**, inclusive com a árvore das 120 tarefas. O `limite` de 15 não existe por causa deste template; existe para o padrão não depender do tamanho do template de cada um |
 
 Pôr 3a.6 nesta fase, e não na 4, é de propósito: `posts-instagram` é 124 tarefas, e descobrir que o
 plano não cabe no Claude Code **depois** de escrever o app é descobrir tarde.
