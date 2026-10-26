@@ -55,3 +55,17 @@ export function emTransacao<T>(db: DatabaseSync, fn: () => T): T {
 export function agora(): string {
   return new Date().toISOString();
 }
+
+/**
+ * O banco deste processo, aberto **na primeira vez que alguém precisa** e não no
+ * boot. A diferença importa: listar ferramentas, responder `initialize` ou rodar
+ * `meu_acesso` não deve criar arquivo nenhum em `~/.local/share` — um servidor
+ * stdio é ligado e morto o tempo todo pelo host (§2.4), inclusive só para o host
+ * descobrir o que ele oferece.
+ */
+let bancoAberto: DatabaseSync | undefined;
+
+export function bancoDoServidor(): DatabaseSync {
+  bancoAberto ??= abrirBanco();
+  return bancoAberto;
+}

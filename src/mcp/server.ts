@@ -1,11 +1,20 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
+import { type ClienteClickUp, criarCliente } from '../core/clickup/client.ts';
 import { ehErroEsperado } from '../core/erros.ts';
-import { escopoDeEscrita, lerToken } from '../lib/config.ts';
+import { gitDosSelos } from '../core/selos/git.ts';
+import { escopoDeEscrita, lerToken, raizDoRepo } from '../lib/config.ts';
+import { bancoDoServidor } from '../lib/db.ts';
 import { identificarHost } from '../lib/host.ts';
 import { logger } from '../lib/logger.ts';
 import { CAPACIDADES } from './capacidades.ts';
+import {
+  comoTexto as importarComoTexto,
+  importar,
+  SAIDA as SAIDA_IMPORTAR,
+} from './tools/importar_equipes_csv.ts';
+import { comoTexto as membrosComoTexto, membros, SAIDA as SAIDA_MEMBROS } from './tools/membros.ts';
 import { comoTexto, meuAcesso, SAIDA as SAIDA_MEU_ACESSO } from './tools/meu_acesso.ts';
 
 const VERSAO = '0.1.0';
@@ -34,7 +43,110 @@ export function criarServidor(): McpServer {
     },
   );
 
+  servidor.registerTool(
+    'membros',
+    {
+      title: 'Membros do workspace',
+      description:
+        'Lista as pessoas do workspace do ClickUp com id, nome e e-mail — é a fonte dos ids que o ' +
+        'cadastro de selo guarda. Responde do cache local, sem tocar a API; passe `atualizar: true` ' +
+        'para reler do ClickUp antes (custa uma requisição e não escreve nada). Use `procurar` para ' +
+        'filtrar por parte do nome. Quem saiu do workspace não é apagado: aparece com ' +
+        '`ausente_desde` quando `incluir_ausentes` é verdadeiro. Não cria, não altera e não apaga nada.',
+      inputSchema: z.object({
+        atualizar: z
+          .boolean()
+          .optional()
+          .describe('Relê o workspace no ClickUp antes de responder. Uma requisição, nenhuma escrita.'),
+        procurar: z
+          .string()
+          .optional()
+          .describe('Filtra por parte do nome ou do e-mail, sem acento e sem maiúscula.'),
+        incluir_ausentes: z
+          .boolean()
+          .optional()
+          .describe('Inclui quem saiu do workspace, com a data em que foi visto por último.'),
+      }),
+      outputSchema: SAIDA_MEMBROS,
+    },
+    async (args) =>
+      responder(async () => {
+        const saida = await membros({
+          db: bancoDoServidor(),
+          cliente: clienteDoToken(),
+          atualizar: args.atualizar ?? false,
+          procurar: args.procurar,
+          incluirAusentes: args.incluir_ausentes ?? false,
+        });
+        return { texto: membrosComoTexto(saida), estruturado: saida };
+      }),
+  );
+
+  servidor.registerTool(
+    'importar_equipes_csv',
+    {
+      title: 'Importar equipes.csv',
+      description:
+        'Carrega a grade de tarefas × executores a partir do `equipes.csv` do clickup-cli: resolve ' +
+        'cada nome escrito na planilha contra os membros do workspace e grava id, nome e o rótulo ' +
+        'de origem no cadastro de selo. É uma migração que se faz UMA vez. Por padrão só mostra o ' +
+        'que faria, sem escrever nada; com `aplicar: true` escreve e termina em um commit (o `push` ' +
+        'é da pessoa, nunca da ferramenta). Falha com a lista completa de nomes ambíguos ou não ' +
+        'encontrados, antes de escrever qualquer coisa. Não toca no ClickUp.',
+      inputSchema: z.object({
+        caminho: z
+          .string()
+          .describe('Caminho do equipes.csv — por exemplo ../clickup-cli/templates/equipes.csv'),
+        aplicar: z
+          .boolean()
+          .optional()
+          .describe('Falso (padrão) só mostra a prévia. Verdadeiro escreve o cadastro e commita.'),
+        coluna_chave: z
+          .string()
+          .optional()
+          .describe("A coluna das funções no CSV. Padrão: a primeira ('Tarefas' no arquivo de hoje)."),
+      }),
+      outputSchema: SAIDA_IMPORTAR,
+    },
+    async (args) =>
+      responder(async () => {
+        const saida = importar({
+          db: bancoDoServidor(),
+          git: gitDosSelos(raizDoRepo()),
+          caminhoDoCsv: args.caminho,
+          aplicar: args.aplicar ?? false,
+          colunaChave: args.coluna_chave,
+        });
+        return { texto: importarComoTexto(saida), estruturado: saida };
+      }),
+  );
+
   return servidor;
+}
+
+/** O cliente do token desta máquina, ou `undefined` quando não há token (§2.3). */
+function clienteDoToken(): ClienteClickUp | undefined {
+  const token = lerToken();
+  return token ? criarCliente({ token: token.valor }) : undefined;
+}
+
+/**
+ * Erro esperado vira **resposta de ferramenta com `isError`**, não exceção de
+ * protocolo: o modelo precisa LER a frase para consertar o cadastro, e um erro
+ * JSON-RPC chega ao host como falha de chamada, que é onde a mensagem se perde.
+ * Erro inesperado continua subindo — ele é bug, e bug não deve virar conselho.
+ */
+async function responder(
+  fn: () => Promise<{ texto: string; estruturado: unknown }>,
+): Promise<{ content: { type: 'text'; text: string }[]; structuredContent?: object; isError?: boolean }> {
+  try {
+    const r = await fn();
+    return { content: [{ type: 'text', text: r.texto }], structuredContent: r.estruturado as object };
+  } catch (erro) {
+    if (!ehErroEsperado(erro)) throw erro;
+    logger.warn({ frase: erro.message }, 'ferramenta recusou com erro esperado');
+    return { content: [{ type: 'text', text: erro.frase }], isError: true };
+  }
 }
 
 /**
