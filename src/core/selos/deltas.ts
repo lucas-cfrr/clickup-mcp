@@ -1,0 +1,300 @@
+/**
+ * Tarefa 1.6: os quatro deltas do §4.4.
+ *
+ * **Por que delta e não "atualizar selo".** Um modelo que recebe o objeto inteiro
+ * reenvia o que ele *acha* que havia, e a linha que ele não conhecia some sem
+ * erro nenhum. Delta não tem esse modo de falha — é a razão pela qual estas
+ * quatro funções são pequenas e chatas em vez de uma só, genérica.
+ *
+ * Três comportamentos que são decisão, não acidente:
+ *
+ * - **Pedir o que já está lá não é erro**: devolve `mudou: false`, sem commit.
+ *   Delta idempotente é o que permite o app `selo_grade` clicar duas vezes.
+ * - **Atribuir em linha que não existe RECUSA**, listando as linhas. O casamento
+ *   é por "contém" (§4.3): aceitar `Copyx` criaria uma linha que nunca casa com
+ *   tarefa nenhuma, e o sintoma apareceria só no plano de alguém.
+ * - **Atribuir quem saiu do workspace RECUSA**, com a data em que a pessoa foi
+ *   vista por último. O cadastro guarda id, e id morto é atribuição
+ *   silenciosamente ignorada pela API (§4.3).
+ */
+import { editarSeloComCommit, escreverCelula, lerSelo, noDePessoa } from './arquivo.ts';
+import type { GitSelos } from './git.ts';
+import { ErroEsperado } from '../erros.ts';
+import { type CandidatoAMembro, normalizar, resolverUsuarios } from './nomes.ts';
+import type { Pessoa } from './schema.ts';
+
+/** O que os deltas precisam saber de um membro do cache. */
+export type MembroDoCache = CandidatoAMembro & {
+  readonly ausenteDesde?: string | undefined;
+  readonly vistoEm?: string | undefined;
+};
+
+export interface ResultadoDoDelta {
+  readonly mudou: boolean;
+  readonly commit: string | undefined;
+  /** A mensagem gerada — a mesma do commit, mesmo quando nada mudou. */
+  readonly mensagem: string;
+  /** O que aconteceu, em uma frase, para a resposta da ferramenta. */
+  readonly detalhe: string;
+  readonly selo: string;
+  readonly linha: string;
+}
+
+interface Comum {
+  readonly selo: string;
+  readonly linha: string;
+  readonly git: GitSelos;
+  readonly caminho?: string | undefined;
+}
+
+/** Acha a linha da grade **sem diferenciar acento e maiúscula**, como o selo. */
+function acharLinha(
+  grade: Readonly<Record<string, readonly Pessoa[]>>,
+  procurada: string,
+): string | undefined {
+  const alvo = normalizar(procurada);
+  return Object.keys(grade).find((l) => normalizar(l) === alvo);
+}
+
+function exigirLinha(
+  grade: Readonly<Record<string, readonly Pessoa[]>>,
+  procurada: string,
+  selo: string,
+): string {
+  const achada = acharLinha(grade, procurada);
+  if (achada === undefined) {
+    throw new ErroEsperado(
+      `o selo '${selo}' não tem a linha '${procurada}'.`,
+      `As linhas são: ${Object.keys(grade).join(', ')}. Para criar uma, use ` +
+        '`adicionar_tarefa_ao_selo` — o casamento com o nome da tarefa é por "contém", então uma ' +
+        'linha errada nunca casaria com nada.',
+    );
+  }
+  return achada;
+}
+
+export function adicionarTarefaAoSelo(opcoes: Comum): ResultadoDoDelta {
+  const { slug, selo } = lerSelo(opcoes.selo, opcoes.caminho);
+  const existente = acharLinha(selo.grade, opcoes.linha);
+  const mensagem = `selo(${slug}): + linha ${opcoes.linha}`;
+
+  if (existente !== undefined) {
+    return {
+      mudou: false,
+      commit: undefined,
+      mensagem,
+      detalhe: `a linha '${existente}' já existe no selo '${slug}' e nada foi mudado.`,
+      selo: slug,
+      linha: existente,
+    };
+  }
+
+  const r = aplicar(opcoes, mensagem, (documento) => {
+    // Nasce vazia: linha sem ninguém FICA (§4.3), e quem atribui é outro delta.
+    escreverCelula(documento, slug, opcoes.linha, []);
+    return true;
+  });
+
+  return {
+    ...r,
+    mensagem,
+    detalhe: `a linha '${opcoes.linha}' nasceu vazia no selo '${slug}'.`,
+    selo: slug,
+    linha: opcoes.linha,
+  };
+}
+
+export function removerTarefaDoSelo(opcoes: Comum): ResultadoDoDelta {
+  const { slug, selo } = lerSelo(opcoes.selo, opcoes.caminho);
+  const existente = acharLinha(selo.grade, opcoes.linha);
+
+  if (existente === undefined) {
+    return {
+      mudou: false,
+      commit: undefined,
+      mensagem: `selo(${slug}): - linha ${opcoes.linha}`,
+      detalhe:
+        `o selo '${slug}' não tem a linha '${opcoes.linha}', então não havia o que remover. ` +
+        `As linhas são: ${Object.keys(selo.grade).join(', ')}.`,
+      selo: slug,
+      linha: opcoes.linha,
+    };
+  }
+
+  const pessoas = selo.grade[existente] ?? [];
+  // Quantas pessoas saem com a linha vai na mensagem: o git guarda o histórico,
+  // mas é na mensagem que alguém lê o que a remoção levou.
+  const comPessoas = pessoas.length > 0 ? ` (${pessoas.length} pessoa(s) saíram com ela)` : '';
+  const mensagem = `selo(${slug}): - linha ${existente}${comPessoas}`;
+
+  const r = aplicar(opcoes, mensagem, (documento) => {
+    documento.deleteIn([slug, 'grade', existente]);
+    return true;
+  });
+
+  return {
+    ...r,
+    mensagem,
+    detalhe: `a linha '${existente}' saiu do selo '${slug}'${comPessoas}.`,
+    selo: slug,
+    linha: existente,
+  };
+}
+
+export function atribuirPessoa(
+  opcoes: Comum & { readonly pessoa: string; readonly membros: readonly MembroDoCache[] },
+): ResultadoDoDelta {
+  const { slug, selo } = lerSelo(opcoes.selo, opcoes.caminho);
+  const linha = exigirLinha(selo.grade, opcoes.linha, slug);
+  const membro = resolverPessoa(opcoes.pessoa, opcoes.membros);
+
+  const atuais = selo.grade[linha] ?? [];
+
+  // Quem atribuiu por id não digitou rótulo nenhum: guardar `'101321611'` como
+  // `rotulo` seria inventar um texto de origem que não existe, e a projeção
+  // `id → rotulo` do ▲1 passaria a devolver um número para a paridade.
+  const texto = opcoes.pessoa.trim();
+  const porId = /^\d+$/.test(texto);
+  const comoChamar = porId ? membro.username : texto;
+  const mensagem = `selo(${slug}): + ${comoChamar} em ${linha}`;
+
+  const ja = atuais.find((p) => p.id === membro.id);
+  if (ja !== undefined) {
+    return {
+      mudou: false,
+      commit: undefined,
+      mensagem,
+      detalhe: `${ja.nome} (id ${ja.id}) já está em ${linha} do selo '${slug}' e nada foi mudado.`,
+      selo: slug,
+      linha,
+    };
+  }
+
+  const nova: Pessoa =
+    porId || membro.username === texto
+      ? { id: membro.id, nome: membro.username }
+      : { id: membro.id, nome: membro.username, rotulo: texto };
+
+  const r = aplicar(opcoes, mensagem, (documento) => {
+    if (atuais.length === 0) escreverCelula(documento, slug, linha, [nova]);
+    // `addIn` acrescenta UM item e preserva os outros — inclusive comentário
+    // pendurado numa pessoa específica, que reescrever a célula perderia.
+    else documento.addIn([slug, 'grade', linha], noDePessoa(documento, nova));
+    return true;
+  });
+
+  return {
+    ...r,
+    mensagem,
+    detalhe:
+      `${membro.username} (id ${membro.id}) entrou em ${linha} do selo '${slug}'` +
+      (nova.rotulo ? `, com o rótulo '${nova.rotulo}'.` : '.'),
+    selo: slug,
+    linha,
+  };
+}
+
+export function desatribuirPessoa(
+  opcoes: Comum & { readonly pessoa: string; readonly membros: readonly MembroDoCache[] },
+): ResultadoDoDelta {
+  const { slug, selo } = lerSelo(opcoes.selo, opcoes.caminho);
+  const linha = exigirLinha(selo.grade, opcoes.linha, slug);
+  const atuais = selo.grade[linha] ?? [];
+  const mensagem = `selo(${slug}): - ${opcoes.pessoa.trim()} de ${linha}`;
+
+  // Sair da célula NÃO exige que a pessoa ainda esteja no workspace: tirar quem
+  // saiu da empresa é justamente o caso mais comum, e exigir resolução pelo
+  // cache travaria a correção que `conferir_selos` manda fazer.
+  const indice = acharNaCelula(atuais, opcoes.pessoa, opcoes.membros);
+  if (indice === -1) {
+    return {
+      mudou: false,
+      commit: undefined,
+      mensagem,
+      detalhe:
+        `não há '${opcoes.pessoa}' em ${linha} do selo '${slug}'. Quem está lá: ` +
+        `${atuais.length > 0 ? atuais.map((p) => `${p.nome} (id ${p.id})`).join(', ') : '(ninguém)'}.`,
+      selo: slug,
+      linha,
+    };
+  }
+
+  const saindo = atuais[indice] as Pessoa;
+  const r = aplicar(opcoes, mensagem, (documento) => {
+    if (atuais.length === 1) escreverCelula(documento, slug, linha, []);
+    else documento.deleteIn([slug, 'grade', linha, indice]);
+    return true;
+  });
+
+  return {
+    ...r,
+    mensagem,
+    detalhe: `${saindo.nome} (id ${saindo.id}) saiu de ${linha} do selo '${slug}'.`,
+    selo: slug,
+    linha,
+  };
+}
+
+/** Por id (só dígitos) ou por nome, com a ambiguidade falhando **na hora** (§4.2). */
+function resolverPessoa(pessoa: string, membros: readonly MembroDoCache[]): MembroDoCache {
+  const texto = pessoa.trim();
+  if (/^\d+$/.test(texto)) {
+    const id = Number(texto);
+    const achado = membros.find((m) => m.id === id);
+    if (achado === undefined) {
+      throw new ErroEsperado(
+        `o id ${id} não está no cache de membros.`,
+        'Rode `membros` com `atualizar: true` e tente de novo. Se o id continuar ausente, a pessoa ' +
+          'não está mais no workspace.',
+      );
+    }
+    return exigirPresente(achado);
+  }
+
+  const resolvidos = resolverUsuarios(membros, [texto]);
+  return exigirPresente((resolvidos[0] as { membro: MembroDoCache }).membro);
+}
+
+function exigirPresente(membro: MembroDoCache): MembroDoCache {
+  if (membro.ausenteDesde !== undefined) {
+    const dia = membro.vistoEm?.slice(0, 10) ?? membro.ausenteDesde.slice(0, 10);
+    throw new ErroEsperado(
+      `${membro.username} (id ${membro.id}) não está mais no workspace — visto por último em ${dia}.`,
+      'Atribuir um id que saiu dá tarefa sem responsável: a API do ClickUp ignora a atribuição em ' +
+        'silêncio. Use `conferir_selos` para ver a deriva do cadastro inteiro.',
+    );
+  }
+  return membro;
+}
+
+/**
+ * Acha a pessoa dentro da célula: por id, pelo `nome` ou pelo `rotulo` guardado,
+ * e só então pelo cache. É o que faz `desatribuir_pessoa` funcionar com o texto
+ * que a pessoa vê no arquivo, que às vezes é o rótulo e não o nome de hoje.
+ */
+function acharNaCelula(atuais: readonly Pessoa[], pessoa: string, membros: readonly MembroDoCache[]): number {
+  const texto = pessoa.trim();
+  if (/^\d+$/.test(texto)) return atuais.findIndex((p) => p.id === Number(texto));
+
+  const alvo = normalizar(texto);
+  const direto = atuais.findIndex(
+    (p) => normalizar(p.nome) === alvo || (p.rotulo !== undefined && normalizar(p.rotulo) === alvo),
+  );
+  if (direto !== -1) return direto;
+
+  const membro = membros.find((m) => normalizar(m.username) === alvo);
+  return membro ? atuais.findIndex((p) => p.id === membro.id) : -1;
+}
+
+function aplicar(
+  opcoes: Comum,
+  mensagem: string,
+  mutacao: Parameters<typeof editarSeloComCommit>[0]['mutacao'],
+): { mudou: boolean; commit: string | undefined } {
+  return editarSeloComCommit({
+    git: opcoes.git,
+    mensagem,
+    mutacao,
+    ...(opcoes.caminho === undefined ? {} : { caminho: opcoes.caminho }),
+  });
+}

@@ -13,9 +13,8 @@
  *    sequência em bloco. É o §4.1 pedindo diff legível: tirar o Kevin do Copy do
  *    Logos tem de ser **uma linha** num diff.
  */
-import type { Document } from 'yaml';
 import { ErroEsperado } from '../erros.ts';
-import { editarSeloComCommit, lerSelos } from './arquivo.ts';
+import { editarSeloComCommit, escreverCelula, lerSelos } from './arquivo.ts';
 import { lerTabelaDeEquipes } from './csv.ts';
 import type { GitSelos } from './git.ts';
 import { type CandidatoAMembro, normalizar, resolverUsuarios } from './nomes.ts';
@@ -137,19 +136,10 @@ export function importarEquipesCsv<M extends CandidatoAMembro>(opcoes: {
     mensagem: mensagemDoCommit,
     ...(opcoes.caminho === undefined ? {} : { caminho: opcoes.caminho }),
     mutacao: (documento) => {
-      for (const celula of celulas) escreverCelula(documento, celula);
+      for (const c of celulas) escreverCelula(documento, c.selo, c.linha, c.pessoas);
       return celulas.length > 0;
     },
   });
 
   return { ...base, aplicado: r.mudou, commit: r.commit };
-}
-
-function escreverCelula(documento: Document, celula: CelulaImportada): void {
-  const no = documento.createNode(celula.pessoas.map((p) => ({ ...p })));
-  // Sequência em bloco (uma pessoa por linha) com o mapa de cada pessoa em
-  // estilo compacto: é o formato que faz o diff de uma remoção ser uma linha.
-  if (celula.pessoas.length === 0) no.flow = true;
-  else for (const item of no.items) (item as { flow?: boolean }).flow = true;
-  documento.setIn([celula.selo, 'grade', celula.linha], no);
 }

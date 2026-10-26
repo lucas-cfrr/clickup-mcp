@@ -20,7 +20,7 @@ import { raizDoRepo } from '../../lib/config.ts';
 import { ErroEsperado } from '../erros.ts';
 import type { GitSelos } from './git.ts';
 import { normalizar } from './nomes.ts';
-import { type ArquivoDeSelos, type Selo, validarSelos } from './schema.ts';
+import { type ArquivoDeSelos, type Pessoa, type Selo, validarSelos } from './schema.ts';
 
 /** Repo único (B1b): o cadastro mora neste repo, não num diretório configurável. */
 export function caminhoDoArquivoDeSelos(raiz: string = raizDoRepo()): string {
@@ -166,4 +166,32 @@ export function editarSeloComCommit(edicao: {
   if (!editarArquivoDeSelos(edicao.mutacao, caminho)) return { mudou: false, commit: undefined };
 
   return { mudou: true, commit: edicao.git.commitar(edicao.mensagem) };
+}
+
+/**
+ * Escreve uma célula inteira: **sequência em bloco de mapas compactos**, uma
+ * pessoa por linha. Vive aqui, e não em quem chama, porque a importação e os
+ * quatro deltas precisam do MESMO formato — duas implementações divergiriam, e
+ * o diff de uma remoção deixaria de ser uma linha num dos dois caminhos (§4.1).
+ *
+ * Célula vazia sai como `[]` em estilo compacto: a linha FICA, com a célula
+ * vazia (§4.3), e um bloco vazio seria YAML esquisito.
+ */
+export function escreverCelula(
+  documento: Document,
+  selo: string,
+  linha: string,
+  pessoas: readonly Pessoa[],
+): void {
+  const no = documento.createNode(pessoas.map((p) => ({ ...p })));
+  if (pessoas.length === 0) no.flow = true;
+  else for (const item of no.items) (item as { flow?: boolean }).flow = true;
+  documento.setIn([selo, 'grade', linha], no);
+}
+
+/** Uma pessoa como item de célula, no mesmo estilo compacto. */
+export function noDePessoa(documento: Document, pessoa: Pessoa): unknown {
+  const no = documento.createNode({ ...pessoa });
+  (no as { flow?: boolean }).flow = true;
+  return no;
 }

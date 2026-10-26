@@ -15,6 +15,17 @@ import {
   SAIDA as SAIDA_IMPORTAR,
 } from './tools/importar_equipes_csv.ts';
 import { comoTexto as membrosComoTexto, membros, SAIDA as SAIDA_MEMBROS } from './tools/membros.ts';
+import {
+  deltas,
+  lerSeloCompleto,
+  listarSelos,
+  SAIDA_DELTA,
+  SAIDA_LER,
+  SAIDA_LISTAR,
+  textoDeLer,
+  textoDeListar,
+  textoDoDelta,
+} from './tools/selos.ts';
 import { comoTexto, meuAcesso, SAIDA as SAIDA_MEU_ACESSO } from './tools/meu_acesso.ts';
 
 const VERSAO = '0.1.0';
@@ -120,6 +131,129 @@ export function criarServidor(): McpServer {
         return { texto: importarComoTexto(saida), estruturado: saida };
       }),
   );
+
+  servidor.registerTool(
+    'listar_selos',
+    {
+      title: 'Listar selos',
+      description:
+        'Lista os selos cadastrados com quantas linhas de tarefa e quantas pessoas cada um tem, e ' +
+        'quais linhas estão sem ninguém. Lê o arquivo versionado em git, não o ClickUp. Use para ' +
+        'saber qual selo passar para `planejar` ou para os deltas de grade.',
+      inputSchema: z.object({}),
+      outputSchema: SAIDA_LISTAR,
+    },
+    async () =>
+      responder(async () => {
+        const saida = listarSelos();
+        return { texto: textoDeListar(saida), estruturado: saida };
+      }),
+  );
+
+  servidor.registerTool(
+    'ler_selo',
+    {
+      title: 'Ler um selo',
+      description:
+        'Mostra a grade de um selo inteiro: cada linha de tarefa com as pessoas, o id de cada uma e ' +
+        'o rótulo de origem quando ele difere do nome de hoje no ClickUp. O selo é achado sem ' +
+        'diferenciar acento e maiúscula. Lê o arquivo versionado em git, não o ClickUp.',
+      inputSchema: z.object({
+        selo: z.string().describe('O selo: logos, realpolitik, timeless, psicologia ou teste.'),
+      }),
+      outputSchema: SAIDA_LER,
+    },
+    async (args) =>
+      responder(async () => {
+        const saida = lerSeloCompleto(args.selo);
+        return { texto: textoDeLer(saida), estruturado: saida };
+      }),
+  );
+
+  // Os quatro deltas do §4.4. São quatro ferramentas pequenas em vez de uma
+  // "atualizar selo" porque um modelo que recebe o objeto inteiro reenvia o que
+  // ele ACHA que havia, e a linha que ele não conhecia some sem erro nenhum.
+  const ALVO = {
+    selo: z.string().describe('O selo, achado sem diferenciar acento e maiúscula.'),
+    linha: z.string().describe('A linha de tarefa: Copy, Web, Design, Edicao, Postagem, Roteiro…'),
+  };
+  const ALVO_COM_PESSOA = {
+    ...ALVO,
+    pessoa: z.string().describe('Nome (mesmo parcial), rótulo guardado ou id do ClickUp.'),
+  };
+
+  const DELTAS = [
+    {
+      nome: 'adicionar_tarefa_ao_selo',
+      title: 'Adicionar linha de tarefa ao selo',
+      description:
+        'Cria uma linha de tarefa no selo, vazia e sem ninguém atribuído. O nome da linha casa com ' +
+        'o nome da tarefa por "contém" (`Copy` pega `Copy`, `Copywriting` e `Copy Combo`), por isso ' +
+        'nome com menos de 3 caracteres é recusado. Termina em um commit; o `git push` é da pessoa. ' +
+        'Pedir uma linha que já existe não é erro: nada muda.',
+      entrada: z.object(ALVO),
+      fn: deltas.adicionarTarefa,
+    },
+    {
+      nome: 'remover_tarefa_do_selo',
+      title: 'Remover linha de tarefa do selo',
+      description:
+        'Remove uma linha de tarefa do selo, com quem estiver nela. Quantas pessoas saíram com a ' +
+        'linha vai na mensagem do commit. Termina em um commit; o `git push` é da pessoa. Para ' +
+        'deixar a linha existindo mas sem ninguém, use `desatribuir_pessoa` — linha sem ninguém ' +
+        'fica, de propósito.',
+      entrada: z.object(ALVO),
+      fn: deltas.removerTarefa,
+    },
+    {
+      nome: 'atribuir_pessoa',
+      title: 'Atribuir pessoa a uma linha do selo',
+      description:
+        'Põe uma pessoa numa linha de tarefa do selo. Aceita o nome (mesmo parcial: `Gabriela Leal` ' +
+        'acha `Gabriela de Moraes Leal`) ou o id do ClickUp, e resolve contra o cache de membros — ' +
+        'nome ambíguo falha na hora, dizendo as opções. Grava id, nome de hoje e o texto que você ' +
+        'digitou como rótulo. Recusa quem não está mais no workspace, e recusa linha que não ' +
+        'existe. Termina em um commit; o `git push` é da pessoa.',
+      entrada: z.object(ALVO_COM_PESSOA),
+      fn: deltas.atribuir,
+    },
+    {
+      nome: 'desatribuir_pessoa',
+      title: 'Tirar pessoa de uma linha do selo',
+      description:
+        'Tira uma pessoa de uma linha de tarefa do selo. Aceita o nome, o rótulo guardado ou o id. ' +
+        'Funciona inclusive para quem já saiu do workspace — é o caso mais comum, e é o que ' +
+        '`conferir_selos` manda corrigir. A linha continua existindo, vazia. Termina em um commit; ' +
+        'o `git push` é da pessoa.',
+      entrada: z.object(ALVO_COM_PESSOA),
+      fn: deltas.desatribuir,
+    },
+  ] as const;
+
+  for (const d of DELTAS) {
+    servidor.registerTool(
+      d.nome,
+      {
+        title: d.title,
+        description: d.description,
+        inputSchema: d.entrada,
+        outputSchema: SAIDA_DELTA,
+      },
+      // O `as` existe porque as quatro entradas não têm a MESMA forma (duas
+      // levam `pessoa`), e o laço vê a união dos dois esquemas.
+      async (bruto: unknown) =>
+        responder(async () => {
+          const args = bruto as { selo: string; linha: string; pessoa?: string };
+          const saida = d.fn(
+            { db: bancoDoServidor(), git: gitDosSelos(raizDoRepo()) },
+            args.selo,
+            args.linha,
+            args.pessoa ?? '',
+          );
+          return { texto: textoDoDelta(saida), estruturado: saida };
+        }),
+    );
+  }
 
   return servidor;
 }
