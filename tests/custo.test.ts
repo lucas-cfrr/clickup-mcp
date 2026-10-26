@@ -3,6 +3,7 @@ import { limparCacheDaArvore, lerArvore } from '../src/core/clickup/arvore.ts';
 import { comoDuracao, custoDoPlano } from '../src/core/plano/custo.ts';
 import { exigirDestinoPermitido, parsearDestino } from '../src/core/plano/destino.ts';
 import { canonico, planHash } from '../src/core/plano/hash.ts';
+import { enumerarNos } from '../src/core/plano/node_id.ts';
 import { ErroEsperado } from '../src/core/erros.ts';
 import { lerSelos } from '../src/core/selos/arquivo.ts';
 import { lerTemplate } from '../src/core/template/arquivo.ts';
@@ -104,6 +105,28 @@ describe('custo do plano (3a.4)', () => {
     // 23 e 125, NÃO os ~28 e ~129 do §8.1: nov/2026 tem 4 quintas e 30 dias.
     expect(req('videos-youtube')).toBe(23);
     expect(req('posts-instagram')).toBe(125);
+  });
+
+  /**
+   * "Requisições previstas" tem **dois** cálculos no produto: `custoDoPlano`, que
+   * o `planejar` e o `aplicar` imprimem, e `enumerarNos().length`, que o
+   * `status_execucao` usa como denominador do progresso. Eles coincidem por
+   * construção — e nada afirmava isso.
+   *
+   * Sem esta guarda, acrescentar uma escrita a um só dos dois faz a barra de
+   * progresso mentir em silêncio: `status_execucao` passa a dizer 124/125 para
+   * sempre, ou a dar por concluída uma execução que ainda tem escrita por fazer.
+   * Divergência de número não quebra teste nenhum, o que é exatamente o motivo
+   * de ela precisar de um.
+   */
+  it('as duas contagens de previstas são a mesma, nos cinco templates', () => {
+    for (const slug of ['sprint', 'conteudo-do-mes', 'box-do-mes', 'videos-youtube', 'posts-instagram']) {
+      // Dois meses de forma diferente: 30 dias com 4 quintas, e 31 com 5.
+      for (const inicio of ['2026-11-01', '2027-01-01']) {
+        const p = plano(slug, inicio);
+        expect(custoDoPlano(p).requisicoes, `${slug} em ${inicio}`).toBe(enumerarNos(p).length);
+      }
+    }
   });
 
   it('o mês muda a conta, e é por isso que o critério não pode ser constante', () => {
