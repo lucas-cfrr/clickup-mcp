@@ -361,7 +361,13 @@ export function criarServidor(): McpServer {
         'Responde do cache de membros, sem tocar a API; para conferir contra o workspace de agora, ' +
         'rode `membros` com `atualizar: true` primeiro. Não conserta nada — a correção é delta.',
       inputSchema: z.object({
-        selo: z.string().optional().describe('Confere um selo só. Sem isto, confere todos.'),
+        selo: z
+          .string()
+          .optional()
+          .describe(
+            'Confere um selo só, por slug ou por nome, sem diferenciar acento e maiúscula. ' +
+              'Sem isto, confere todos.',
+          ),
       }),
       outputSchema: SAIDA_CONFERIR,
     },

@@ -19,7 +19,7 @@
  */
 import { ErroDeValidacao, ErroEsperado } from '../erros.ts';
 import { normalizar } from '../selos/nomes.ts';
-import type { ArquivoDeSelos } from '../selos/schema.ts';
+import { acharSelo, type ArquivoDeSelos } from '../selos/schema.ts';
 import { deIso, hoje, paraIso } from './datas.ts';
 import type { Template } from './parse.ts';
 import { nomesDeVariaveis } from './placeholders.ts';
@@ -171,15 +171,6 @@ function resolverSelo(
   }
 
   return achado;
-}
-
-/** Acha por slug **ou** por nome, sem diferenciar acento e maiúscula. */
-function acharSelo(selos: ArquivoDeSelos, pedido: string): { slug: string; nome: string } | undefined {
-  const alvo = normalizar(pedido);
-  for (const [slug, selo] of Object.entries(selos)) {
-    if (normalizar(slug) === alvo || normalizar(selo.nome) === alvo) return { slug, nome: selo.nome };
-  }
-  return undefined;
 }
 
 function validarTipo(

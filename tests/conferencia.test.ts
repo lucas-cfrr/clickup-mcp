@@ -113,6 +113,43 @@ describe('conferir_selos (1.7)', () => {
     expect(c.desaparecidos.map((d) => d.pessoa.id)).toEqual([777]);
   });
 
+  /**
+   * O selo era comparado com a chave do arquivo, **exata** — enquanto `ler_selo`,
+   * `planejar` e os quatro deltas todos acham o selo sem diferenciar acento e
+   * maiúscula. `conferir_selos(selo: 'Logos')`, a mesma grafia que o `planejar`
+   * aceita, conferia ZERO pessoa e respondia `em_ordem: true`: um "está tudo
+   * certo" falso, na única ferramenta que existe para avisar de deriva.
+   */
+  it('o selo é achado por slug, por nome e sem diferenciar maiúscula', () => {
+    for (const pedido of ['teste', 'Teste', 'TESTE']) {
+      const c = conferir1(pedido);
+      expect(c.pessoasConferidas, pedido).toBe(1);
+      expect(
+        c.desaparecidos.map((d) => d.pessoa.id),
+        pedido,
+      ).toEqual([777]);
+    }
+
+    // Pelo `nome` do cadastro, que é o que o template recebe em {{selo}}.
+    const porNome = conferir1('Logos');
+    expect(porNome.pessoasConferidas).toBe(3);
+    expect(porNome.linhasVazias).toEqual([{ selo: 'logos', linha: 'Edicao' }]);
+  });
+
+  it('selo que não existe RECUSA, em vez de devolver relatório vazio', () => {
+    let erro: Error | undefined;
+    try {
+      conferir1('nao-existe');
+    } catch (e) {
+      erro = e as Error;
+    }
+    // Relatório vazio pareceria cadastro limpo — o oposto do que se perguntou.
+    expect(erro).toBeInstanceOf(ErroEsperado);
+    expect((erro as ErroEsperado).frase).toContain("não existe selo 'nao-existe'");
+    expect((erro as ErroEsperado).frase).toContain('logos, teste');
+    expect((erro as ErroEsperado).frase).toContain('Logos, Teste');
+  });
+
   it('cache vazio é RECUSA, não um cadastro inteiro reportado como morto', () => {
     let erro: Error | undefined;
     try {

@@ -51,6 +51,26 @@ export type Pessoa = z.infer<typeof PessoaSchema>;
 export type Selo = z.infer<typeof SeloSchema>;
 export type ArquivoDeSelos = z.infer<typeof ArquivoSchema>;
 
+export interface SeloAchado {
+  readonly slug: string;
+  readonly nome: string;
+}
+
+/**
+ * Acha um selo por **slug ou por nome**, sem diferenciar acento e maiúscula
+ * (§4.3). É a busca única: `planejar` aceita `logos`, `Logos` e `RealPolitik`,
+ * e qualquer ferramenta que compare o texto pedido com a chave do arquivo
+ * acabaria mais estrita que o resto do produto — em silêncio, porque não achar
+ * um selo por grafia não parece erro, parece "não tem nada lá".
+ */
+export function acharSelo(selos: ArquivoDeSelos, pedido: string): SeloAchado | undefined {
+  const alvo = normalizar(pedido);
+  for (const [slug, selo] of Object.entries(selos)) {
+    if (normalizar(slug) === alvo || normalizar(selo.nome) === alvo) return { slug, nome: selo.nome };
+  }
+  return undefined;
+}
+
 /** O rótulo de origem, com o `nome` de hoje como queda (▲1). */
 export function rotuloDe(pessoa: Pessoa): string {
   return pessoa.rotulo ?? pessoa.nome;
