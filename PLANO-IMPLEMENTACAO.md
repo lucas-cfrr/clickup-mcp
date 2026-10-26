@@ -1,19 +1,20 @@
 # Plano de implementação — `clickup-mcp` v3
 
 23/10/2026 · deriva do [`ESCOPO-V3.md`](docs/ESCOPO-V3.md) e **não o re-decide**. Onde este plano
-discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **onze** pontos, todos
-achados de inspeção do código real (`clickup-cli`) ou da implementação das fases 0 a 3a, não opinião.
+discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **doze** pontos, todos
+achados de inspeção do código real (`clickup-cli`) ou da implementação das fases 0 a 3b, não opinião.
 
 **Fase 0 encerrada em 26/10/2026, por decisão**, com o código completo (44 testes verdes, CI verde,
 as quatro guardas reprovando violação plantada). **F2 e F3 do §3.1 ficaram abertos de propósito** — o
 F2 (teste de dez minutos) só adia a fase 4, e o F3 é decisão de repo, não código. A fase 0 rendeu
 três achados: **▲6**, **▲7** e **▲8**.
 
-**Fases 1, 2 e 3a FECHADAS em 26/10/2026.** **320 testes verdes**, seis guardas, **quinze
-ferramentas** — e **nada escreve no ClickUp ainda**, por desenho. Marcos: a **paridade com os 21
-golden files** (fase 2, com mutação para provar que tem dentes) e o **custo conferido contra um
-simulador de chamadas** em 5 templates × 3 meses (fase 3a). A fase 1 rendeu o **▲9**; a 2, o **▲10**;
-a 3a, o **▲11**. A próxima é a **3b** (aplicar), a primeira que escreve.
+**Fases 1, 2, 3a e 3b FECHADAS em 26/10/2026.** **366 testes** (363 + 3 atrás da flag de integração),
+seis guardas, **vinte ferramentas** e **três recursos** — e agora **uma ferramenta escreve**. Marcos: a
+**paridade com os 21 golden files** (fase 2), o **custo conferido contra um simulador de chamadas**
+(3a), **matar no meio de um `posts-instagram` e retomar sem duplicar** (3b.5) e a **integração real**
+rodada no space de testes, criando e apagando (3b.8). As fases renderam os **▲9** a **▲12**. Só falta
+a **fase 4** (as dashes), que **depende do F2** — o teste de dez minutos.
 
 **Revisado em 23/10/2026:** o **B1 foi decidido por inteiro** — repo privado
 `lucas-cfrr/clickup-mcp`, **repo único**, e o `master` com **checks obrigatórios no PR sem travar
@@ -214,6 +215,18 @@ aborta com frase — porque `template`, `template_sha`, `selo`, `vars`, `plan_ha
 É mais forte que o `sem_update` do escopo e mais honesto que não ter gatilho nenhum. Testado em
 `tests/schema.test.ts`.
 
+### ▲12 — A "fila" do §8.6 é **recusa com informação**, não espera
+
+O §8.6 pede "uma execução ativa, com a seguinte **na fila** e dizendo o que está esperando". A
+palavra "fila" sugere que a segunda espera e então roda. **Num servidor stdio isso não existe:**
+esperar dois minutos dentro de uma chamada de ferramenta estoura o tempo do host, e não há daemon
+para disparar a segunda quando a primeira terminar — o processo só vive enquanto o host vive (§2.4).
+
+**Então a segunda execução não começa e recusa dizendo atrás de quem está e quanto falta** — que é,
+literalmente, a frase que o §8.6 pedia ("atrás de uma execução de ~2min"). O que se perde é o
+disparo automático; o que se ganha é que a recusa chega em milissegundos, com o `execucao_id` da
+outra para acompanhar. Quem quiser a segunda chama de novo quando a primeira terminar.
+
 ### ▲11 — O balde conta por **tentativa**, não por chamada lógica
 
 O `cota.py` consome uma ficha por `request` e **não conta as repetições internas** — está escrito lá
@@ -406,14 +419,14 @@ Entrega: criação real, assíncrona, retomável, registrada.
 
 | # | Tarefa | Pronto quando |
 |---|---|---|
-| 3b.1 | `core/plano/node_id.ts`: `list/task[12]/sub[2]`, estável entre dois `buildPlan` do mesmo plano | Teste: replanejar dá os mesmos `node_id` |
-| 3b.2 | `core/aplicar.ts`: nível a nível, `Promise.all` por nível, semáforo `min(trabalhadores, fichas)`, `_ensure_fields` por nome normalizado, `statuses` por `PUT override_statuses` **antes** das tarefas | Ordem de criação igual à do `apply_plan`; campo herdado é reusado, não duplicado |
-| 3b.3 | Registro: `execucoes` + `execucao_itens` por **escrita**, com `node_id`, `clickup_id`, `estado ∈ ok/erro/incerto`. `POST` que falhou por tempo ou 5xx → **`incerto`**, nunca repetido cegamente | Registro gravado **inclusive em falha parcial**, com os ids criados |
-| 3b.4 | `aplicar` devolvendo `execucao_id` **na hora** + execução em segundo plano no processo; `status_execucao` contando **requisições**; fila de uma execução ativa (trava no SQLite, válida entre dois processos) e a frase "atrás de uma execução de ~2min" | Segunda execução **entra na fila** em vez de concorrer |
-| 3b.5 | `retomar_execucao`: replaneja, pula nó com `clickup_id`, reconcilia `incerto` com **uma** leitura da lista | **Matar o processo no meio de um `posts-instagram` e retomar não duplica nenhuma tarefa** |
-| 3b.6 | `minhas_execucoes`, `manutencao` (`VACUUM INTO` datado, retenção de `chamadas` 90 dias, resumo), `chamadas` gravada por invocação de ferramenta, `resources` de §10.2 (**com ferramenta equivalente para cada um**) | Backup no primeiro boot do dia; todo recurso tem ferramenta |
-| 3b.7 | Guardrails fechados: sem token a escrita recusa **com a frase que diz onde pôr o token**; `aplicar` sem `plan_hash` recusa; hash de outro token recusa; nenhum `pk_` no registro nem no log | Os testes de guardrail de §12 verdes |
-| 3b.8 | Integração real **atrás de flag**, só em `90177957205`, apagando o que criar — incluindo o contrato dos dois endpoints não documentados | Uma lista real criada e apagada |
+| 3b.1 | **FEITA**. Os ids são **posicionais, não por nome**, e isso é o ponto: o `box-do-mes` usa âncoras que repetem subtarefas com o MESMO nome em tarefas diferentes (`LP Box/Copy` e `LP Combo/Copy`), e id por nome faria a retomada confundir as duas | ✔ replanejar dá os mesmos `node_id`; os 23 nós do `videos-youtube` são únicos; a ordem enumerada é a de criação, nível a nível |
+| 3b.2 | **FEITA**. A ordem é a do `apply_plan`, e cada passo tem razão — os `statuses` **antes** das tarefas é o que faz as 120 nascerem no primeiro status `open` em vez de no herdado | ✔ ordem de criação igual à do `apply_plan` · ✔ campo herdado é **reusado por nome normalizado**, não duplicado; tipo diferente e rótulo faltando **recusam**, porque a API não edita opções de campo · ✔ o semáforo limita as requisições em voo |
+| 3b.3 | **FEITA**. `POST` que falha por rede ou 5xx é **`incerto`**; 4xx é `erro`, porque recusa não criou nada | ✔ registro gravado **inclusive em falha parcial**, com os ids do que deu certo · ✔ subtarefa de mãe que falhou fica registrada como erro, para a retomada saber que ela ainda não existe |
+| 3b.4 | **FEITA**. A trava é **tabela e não variável**, porque duas janelas do host são dois processos com o mesmo token — e sabe reconhecer trava **órfã** pelo pid, senão um processo morto travaria o produto para sempre. A "fila" do §8.6 é realizada como **recusa-com-informação** (**▲12**) | ✔ a segunda execução **não** começa, e a resposta diz atrás de quem está e quanto falta · ✔ `status_execucao` conta requisições e **não gasta ficha** |
+| 3b.5 | **FEITA, com a prova que o plano exigia.** O teste mata na 40ª tarefa de um `posts-instagram`, renasce com cliente novo (mas o ClickUp lembra o que existe), reconcilia com **uma** leitura da lista e termina as 125 escritas | ✔ **zero** chaves `(mãe, nome)` repetidas e **zero** nós com dois `ok`. A chave inclui a mãe de propósito: sem ela, `Copy` de `LP Box` e `Copy` de `LP Combo` seriam a mesma coisa · ✔ retomar com o plano mudado **recusa**, em vez de criar uma mistura dos dois |
+| 3b.6 | **FEITA**. `VACUUM INTO` datado (`cp` com WAL ativo produz arquivo que pode não abrir), retenção de `chamadas` em 90 dias como **única exceção declarada** ao append-only, `chamadas` gravada por invocação dentro do `responder`, e os três recursos do §10.2 — o de execuções **agregado**, nunca linha crua | ✔ backup no primeiro boot do dia, e **só se o banco já existir** · ✔ a chamada de 2020 é apagada e a **procedência** de 2020 fica · ✔ **respondida a ressalva do §10.2**: o `ResourceTemplate` existe no `server` 2.3.1, e os dois templates de recurso aparecem no `resources/templates/list` |
+| 3b.7 | **FEITA**, mais o `confirmar: true` do §10.1, que eu não tinha: o hash prova que o plano é o revisado, a confirmação prova que **alguém quis criar** — um modelo que encadeia `planejar` → `aplicar` sozinho tem o hash, e não tem a intenção de quem pediu | ✔ o teste de segredo varre **toda coluna de toda tabela** procurando a **forma** de um token, não a substring `pk_` (que casaria com a impressão digital, guardada de propósito) · ✔ um segundo teste sobe o servidor em processo filho com token de verdade e afirma que nada com a forma de token sai em `stderr`, **nem em nível `debug`** |
+| 3b.8 | **FEITA, e rodada.** Atrás de `CLICKUP_INTEGRACAO=1`, só no space `90177957205`, apagando o que cria | ✔ um `sprint` de verdade criado com as 8 escritas, o contrato dos **dois endpoints não documentados** reconferido, e a árvore do space confirmando que **nada ficou para trás** · ✔ **e ela pegou o defeito que nenhum cliente falso pegaria**: o ClickUp responde `{checklist:{id}}`, não `{id}`, e a execução real criava o checklist e pulava os dois itens dele **em silêncio**, terminando "concluída" com 6 escritas em vez de 8 |
 
 ---
 
