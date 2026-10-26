@@ -27,42 +27,67 @@
 realpolitik:
   nome: RealPolitik
   grade:
-    Copy: []
-    Web: []
-    Design: []
-    Edicao: []
-    Postagem: []
-    Roteiro: []
+    Copy:
+      - { id: 101321615, nome: Gustavo Sanches Moreira Osório, rotulo: Gustavo Sanches }
+    Web:
+      - { id: 101321642, nome: Miguel Moraes, rotulo: Miguel Morae }
+    Design:
+      - { id: 101372635, nome: Gabriela de Moraes Leal, rotulo: Gabriela Leal }
+      - { id: 101321593, nome: Gabriel Ribeiro }
+    Edicao:
+      - { id: 101321608, nome: Caue Demarchi, rotulo: Caue }
+    Postagem:
+      - { id: 308646478, nome: Emily Lima }
+    Roteiro:
+      - { id: 101373735, nome: Beatriz Lopes }
 
 logos:
   nome: Logos
   grade:
-    Copy: []
-    Web: []
-    Design: []
-    Edicao: []
-    Postagem: []
-    Roteiro: []
+    Copy:
+      - { id: 101321611, nome: Kevin Camargo, rotulo: Kevin }
+    Web:
+      - { id: 101322999, nome: Matheus Isidoro, rotulo: Isidoro }
+    Design:
+      - { id: 101375503, nome: João Pedro Tavares de Lima, rotulo: Joao Pedro }
+    Edicao:
+      - { id: 101321630, nome: Artur Bruno }
+    Postagem:
+      - { id: 308646478, nome: Emily Lima, rotulo: Emily }
+    Roteiro:
+      - { id: 101373735, nome: Beatriz Lopes }
 
 timeless:
   nome: Timeless
   grade:
-    Copy: []
-    Web: []
-    Design: []
-    Edicao: []
-    Postagem: []
-    Roteiro: []
+    Copy:
+      - { id: 101372808, nome: Arthur Dullius, rotulo: Arthur }
+    Web:
+      - { id: 101322999, nome: Matheus Isidoro, rotulo: Isidoro }
+    Design:
+      - { id: 101321631, nome: Vinícius Amorim, rotulo: Vinicius Amorim }
+    Edicao:
+      - { id: 101321646, nome: Caique Alessandro, rotulo: Caique }
+    Postagem:
+      - { id: 101321638, nome: Mariana Taveira Schutt, rotulo: Mariana Taveira }
+    Roteiro:
+      - { id: 101373735, nome: Beatriz Lopes }
 
 psicologia:
   nome: Psicologia
   grade:
-    Copy: []
-    Web: []
-    Design: []
-    Edicao: []
-    Postagem: []
-    Roteiro: []
+    Copy:
+      - { id: 101321615, nome: Gustavo Sanches Moreira Osório, rotulo: Gustavo Sanches }
+    Web:
+      - { id: 101321644, nome: Caio Saulnier, rotulo: Caio }
+    Design:
+      - { id: 101321628, nome: Pollyana Santoro, rotulo: Pollyana }
+    Edicao:
+      - { id: 101321608, nome: Caue Demarchi, rotulo: Caue }
+    Postagem:
+      - { id: 101321590, nome: Isabella Perini }
+    Roteiro:
+      - { id: 101373735, nome: Beatriz Lopes }
 
 teste:
   nome: Teste
@@ -71,9 +96,15 @@ teste:
   # do `arvore` (fase 3a) — id de space chutado criaria lista no lugar errado.
   space_padrao: '90177957205'
   grade:
-    Copy: []
-    Web: []
-    Design: []
-    Edicao: []
-    Postagem: []
-    Roteiro: []
+    Copy:
+      - { id: 101384092, nome: Lucas Ferreira }
+    Web:
+      - { id: 101384092, nome: Lucas Ferreira }
+    Design:
+      - { id: 101384092, nome: Lucas Ferreira }
+    Edicao:
+      - { id: 101384092, nome: Lucas Ferreira }
+    Postagem:
+      - { id: 101384092, nome: Lucas Ferreira }
+    Roteiro:
+      - { id: 101384092, nome: Lucas Ferreira }
