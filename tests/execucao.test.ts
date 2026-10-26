@@ -170,13 +170,14 @@ describe('aplicar assíncrono e status (3b.4)', () => {
 
   it('devolve o execucao_id NA HORA, e o trabalho roda depois', async () => {
     const { cliente } = clickUpFalso();
-    const s = aplicar(contexto(cliente), {
+    const s = await aplicar(contexto(cliente), {
       template: 'videos-youtube',
       selo: 'logos',
       start: START,
       destino: DESTINO,
       plan_hash: hashDe('videos-youtube', 'logos'),
       confirmar: true,
+      aguardar_segundos: 0,
     });
 
     expect(s.iniciada).toBe(true);
@@ -186,15 +187,15 @@ describe('aplicar assíncrono e status (3b.4)', () => {
 
     // Antes de esperar, nada foi criado além do que já começou.
     await Promise.all(trabalhos);
-    const depois = statusExecucao(contexto(cliente), 1);
+    const depois = await statusExecucao(contexto(cliente), 1, 0);
     expect(depois.status).toBe('concluida');
     expect(depois.escritas_ok).toBe(23);
     expect(depois.lista_criada).toBe('lista1');
   });
 
-  it('plan_hash errado RECUSA antes de escrever', () => {
+  it('plan_hash errado RECUSA antes de escrever', async () => {
     const { cliente } = clickUpFalso();
-    const erro = pegarErro(() =>
+    const erro = await pegarErroAsync(async () =>
       aplicar(contexto(cliente), {
         template: 'videos-youtube',
         selo: 'logos',
@@ -202,6 +203,7 @@ describe('aplicar assíncrono e status (3b.4)', () => {
         destino: DESTINO,
         plan_hash: 'f'.repeat(64),
         confirmar: true,
+        aguardar_segundos: 0,
       }),
     );
     expect(erro).toBeInstanceOf(ErroEsperado);
@@ -209,13 +211,13 @@ describe('aplicar assíncrono e status (3b.4)', () => {
     expect(cliente.requisicoes()).toBe(0);
   });
 
-  it('hash de OUTRO token recusa', () => {
+  it('hash de OUTRO token recusa', async () => {
     const { cliente } = clickUpFalso();
     const deOutro = planHash(
       montarPlano({ template: 'sprint', vars: { numero: '12' }, start: START }).plano,
       'pk_…outro',
     );
-    const erro = pegarErro(() =>
+    const erro = await pegarErroAsync(async () =>
       aplicar(contexto(cliente), {
         template: 'sprint',
         vars: { numero: '12' },
@@ -223,14 +225,15 @@ describe('aplicar assíncrono e status (3b.4)', () => {
         destino: DESTINO,
         plan_hash: deOutro,
         confirmar: true,
+        aguardar_segundos: 0,
       }),
     );
     expect(erro.message).toContain('`plan_hash` não corresponde');
   });
 
-  it('destino fora da allowlist recusa', () => {
+  it('destino fora da allowlist recusa', async () => {
     const { cliente } = clickUpFalso();
-    const erro = pegarErro(() =>
+    const erro = await pegarErroAsync(async () =>
       aplicar(contexto(cliente), {
         template: 'videos-youtube',
         selo: 'logos',
@@ -238,13 +241,14 @@ describe('aplicar assíncrono e status (3b.4)', () => {
         destino: 'space:111',
         plan_hash: hashDe('videos-youtube', 'logos'),
         confirmar: true,
+        aguardar_segundos: 0,
       }),
     );
     expect((erro as ErroEsperado).frase).toContain('CLICKUP_WRITE_SCOPE');
   });
 
-  it('sem token, recusa dizendo onde pôr o token', () => {
-    const erro = pegarErro(() =>
+  it('sem token, recusa dizendo onde pôr o token', async () => {
+    const erro = await pegarErroAsync(async () =>
       aplicar(
         { db, cliente: undefined, balde: undefined, tokenFp: undefined },
         { template: 'sprint', vars: { numero: '12' }, destino: DESTINO, plan_hash: 'x' },
@@ -257,23 +261,25 @@ describe('aplicar assíncrono e status (3b.4)', () => {
     const { cliente } = clickUpFalso();
     const c = contexto(cliente);
 
-    const primeira = aplicar(c, {
+    const primeira = await aplicar(c, {
       template: 'posts-instagram',
       selo: 'logos',
       start: START,
       destino: DESTINO,
       plan_hash: hashDe('posts-instagram', 'logos'),
       confirmar: true,
+      aguardar_segundos: 0,
     });
     expect(primeira.iniciada).toBe(true);
 
-    const segunda = aplicar(c, {
+    const segunda = await aplicar(c, {
       template: 'videos-youtube',
       selo: 'logos',
       start: START,
       destino: DESTINO,
       plan_hash: hashDe('videos-youtube', 'logos'),
       confirmar: true,
+      aguardar_segundos: 0,
     });
 
     expect(segunda.iniciada).toBe(false);
@@ -289,39 +295,40 @@ describe('aplicar assíncrono e status (3b.4)', () => {
 
   it('status_execucao conta requisições e não gasta ficha do ClickUp', async () => {
     const { cliente } = clickUpFalso();
-    aplicar(contexto(cliente), {
+    await aplicar(contexto(cliente), {
       template: 'sprint',
       vars: { numero: '12' },
       start: START,
       destino: DESTINO,
       plan_hash: hashDe('sprint', undefined, { numero: '12' }),
       confirmar: true,
+      aguardar_segundos: 0,
     });
     await Promise.all(trabalhos);
 
     const antes = cliente.requisicoes();
-    const s = statusExecucao(contexto(cliente), 1);
+    const s = await statusExecucao(contexto(cliente), 1, 0);
     expect(cliente.requisicoes()).toBe(antes);
     expect(s.requisicoes).toBe(8);
     expect(s.requisicoes_previstas).toBe(8);
     expect(textoDeStatus(s)).toContain('8/8 requisições');
   });
 
-  it('status de execução que não existe diz onde procurar', () => {
-    expect(
-      (pegarErro(() => statusExecucao(contexto(clickUpFalso().cliente), 99)) as ErroEsperado).frase,
-    ).toContain('minhas_execucoes');
+  it('status de execução que não existe diz onde procurar', async () => {
+    const erro = await pegarErroAsync(async () => statusExecucao(contexto(clickUpFalso().cliente), 99, 0));
+    expect((erro as ErroEsperado).frase).toContain('minhas_execucoes');
   });
 
   it('minhas_execucoes lista da mais recente, com a lista criada', async () => {
     const { cliente } = clickUpFalso();
-    aplicar(contexto(cliente), {
+    await aplicar(contexto(cliente), {
       template: 'sprint',
       vars: { numero: '12' },
       start: START,
       destino: DESTINO,
       plan_hash: hashDe('sprint', undefined, { numero: '12' }),
       confirmar: true,
+      aguardar_segundos: 0,
     });
     await Promise.all(trabalhos);
 
@@ -370,17 +377,18 @@ describe('retomar sem duplicar (3b.5)', () => {
       FP,
     );
 
-    aplicar(contexto(primeiro.cliente), {
+    await aplicar(contexto(primeiro.cliente), {
       template: 'posts-instagram',
       selo: 'logos',
       start: START,
       destino: DESTINO,
       plan_hash: hash,
       confirmar: true,
+      aguardar_segundos: 0,
     });
     await Promise.all(trabalhos);
 
-    const parcial = statusExecucao(contexto(primeiro.cliente), 1);
+    const parcial = await statusExecucao(contexto(primeiro.cliente), 1, 0);
     expect(parcial.status).toBe('parcial');
     expect(parcial.escritas_incertas).toBe(1);
     const criadasAntes = primeiro.criadas.size;
@@ -404,7 +412,7 @@ describe('retomar sem duplicar (3b.5)', () => {
     const repetidas = segundo.postsPorChave.filter((k, i) => segundo.postsPorChave.indexOf(k) !== i);
     expect(repetidas).toEqual([]);
 
-    const final = statusExecucao(contexto(segundo.cliente), 1);
+    const final = await statusExecucao(contexto(segundo.cliente), 1, 0);
     expect(final.status).toBe('concluida');
     expect(final.escritas_ok).toBe(total);
 
@@ -426,13 +434,14 @@ describe('retomar sem duplicar (3b.5)', () => {
       montarPlano({ template: 'conteudo-do-mes', selo: 'logos', start: START }).plano,
       FP,
     );
-    aplicar(contexto(primeiro.cliente), {
+    await aplicar(contexto(primeiro.cliente), {
       template: 'conteudo-do-mes',
       selo: 'logos',
       start: START,
       destino: DESTINO,
       plan_hash: hash,
       confirmar: true,
+      aguardar_segundos: 0,
     });
     await Promise.all(trabalhos);
 
@@ -463,13 +472,14 @@ describe('retomar sem duplicar (3b.5)', () => {
       montarPlano({ template: 'sprint', vars: { numero: '12' }, start: START }).plano,
       FP,
     );
-    aplicar(contexto(cliente), {
+    await aplicar(contexto(cliente), {
       template: 'sprint',
       vars: { numero: '12' },
       start: START,
       destino: DESTINO,
       plan_hash: hash,
       confirmar: true,
+      aguardar_segundos: 0,
     });
     await Promise.all(trabalhos);
 
@@ -484,13 +494,14 @@ describe('retomar sem duplicar (3b.5)', () => {
       montarPlano({ template: 'sprint', vars: { numero: '12' }, start: START }).plano,
       FP,
     );
-    aplicar(contexto(cliente), {
+    await aplicar(contexto(cliente), {
       template: 'sprint',
       vars: { numero: '12' },
       start: START,
       destino: DESTINO,
       plan_hash: hash,
       confirmar: true,
+      aguardar_segundos: 0,
     });
     await Promise.all(trabalhos);
 
@@ -503,15 +514,6 @@ describe('retomar sem duplicar (3b.5)', () => {
     expect(erro.message).toContain('outro token');
   });
 });
-
-function pegarErro(f: () => unknown): Error {
-  try {
-    f();
-  } catch (e) {
-    return e as Error;
-  }
-  throw new Error('esperava um erro, e não houve nenhum');
-}
 
 async function pegarErroAsync(f: () => Promise<unknown>): Promise<Error> {
   try {

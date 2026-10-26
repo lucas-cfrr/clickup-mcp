@@ -71,19 +71,23 @@ describe.skipIf(!LIGADA)('integração real (3b.8)', () => {
     });
     const hash = planHash(plano, contexto.tokenFp as string);
 
-    const s = aplicar(contexto, {
+    const s = await aplicar(contexto, {
       template: 'sprint',
       vars: { numero: '99-integra' },
       start: '2026-11-01',
       destino: `space:${SPACE_DE_TESTES}`,
       plan_hash: hash,
       confirmar: true,
+      // A espera é a da 3b.9: um sprint são ~6 s, então ela resolve na primeira
+      // chamada e nenhum `sleep` entra no caminho.
+      aguardar_segundos: 30,
     });
 
     expect(s.iniciada).toBe(true);
+    expect(s.terminou, 'o sprint deveria terminar dentro da espera').toBe(true);
     await Promise.all(trabalhos);
 
-    const status = statusExecucao(contexto, s.execucao_id as number);
+    const status = await statusExecucao(contexto, s.execucao_id as number, 0);
     if (status.lista_criada !== undefined) criadas.push(status.lista_criada);
 
     expect(status.status, status.problemas.join(' | ')).toBe('concluida');
@@ -118,8 +122,8 @@ describe.skipIf(!LIGADA)('integração real (3b.8)', () => {
     expect(campos.fields.map((f) => f.name)).toContain('Link de Entrega');
   }, 60_000);
 
-  it('o destino fora da allowlist é recusado mesmo com token válido', () => {
-    expect(() =>
+  it('o destino fora da allowlist é recusado mesmo com token válido', async () => {
+    await expect(
       aplicar(contexto, {
         template: 'sprint',
         vars: { numero: '1' },
@@ -128,6 +132,6 @@ describe.skipIf(!LIGADA)('integração real (3b.8)', () => {
         plan_hash: 'x',
         confirmar: true,
       }),
-    ).toThrow(/não é permitido/);
+    ).rejects.toThrow(/não é permitido/);
   });
 });

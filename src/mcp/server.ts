@@ -33,6 +33,7 @@ import {
   textoDeRetomar,
   textoDeStatus,
 } from './tools/aplicar.ts';
+import { ESPERA_MAXIMA_S, ESPERA_PADRAO_S } from '../core/execucoes-ativas.ts';
 import { arvore, comoTexto as arvoreComoTexto, SAIDA as SAIDA_ARVORE } from './tools/arvore.ts';
 import { comoTexto as conferirComoTexto, conferir, SAIDA as SAIDA_CONFERIR } from './tools/conferir_selos.ts';
 import {
@@ -399,16 +400,26 @@ export function criarServidor(): McpServer {
           .describe(
             'Precisa ser verdadeiro. É a confirmação explícita de que esta chamada CRIA coisas no ClickUp.',
           ),
+        aguardar_segundos: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe(
+            `Quantos segundos esperar pelo fim DENTRO desta chamada. Padrão ${ESPERA_PADRAO_S}, máximo ` +
+              `${ESPERA_MAXIMA_S}; 0 devolve na hora. A espera acorda no instante em que a execução ` +
+              'termina — não precisa (nem deve) esperar com `sleep` por fora.',
+          ),
         selo: z.string().optional().describe('O selo, nos templates que atribuem por selo.'),
         vars: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
         start: z.string().optional().describe('A data base, AAAA-MM-DD. Precisa ser a MESMA do planejar.'),
       }),
       outputSchema: SAIDA_APLICAR,
     },
-    async (args) =>
+    async (args, extra) =>
       responder('aplicar', async () => {
         const host = identificarHost(servidor.server.getClientVersion()?.name).nome;
-        const saida = aplicar(contextoDoClickUp(host), {
+        const saida = await aplicar(contextoDoClickUp(host, extra.mcpReq.signal), {
           confirmar: args.confirmar,
           template: args.template,
           destino: args.destino,
@@ -416,6 +427,7 @@ export function criarServidor(): McpServer {
           selo: args.selo,
           vars: args.vars,
           start: args.start,
+          aguardar_segundos: args.aguardar_segundos,
         });
         return { texto: textoDeAplicar(saida), estruturado: saida };
       }),
@@ -429,12 +441,28 @@ export function criarServidor(): McpServer {
         'Progresso de uma execução, contando REQUISIÇÕES e não tarefas — é a unidade que corresponde ' +
         'ao tempo real. Diz quantas escritas foram ok, quantas falharam e quantas ficaram incertas, ' +
         'e lista os problemas. Responde do registro local: não gasta nenhuma ficha do ClickUp.',
-      inputSchema: z.object({ execucao_id: z.number().int().positive() }),
+      inputSchema: z.object({
+        execucao_id: z.number().int().positive(),
+        aguardar_segundos: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe(
+            `Espera até a execução terminar, DENTRO desta chamada. Padrão ${ESPERA_PADRAO_S}, máximo ` +
+              `${ESPERA_MAXIMA_S}; 0 só olha e volta. É assim que se acompanha uma execução longa: ` +
+              'chamadas sucessivas com espera, nunca `sleep` por fora.',
+          ),
+      }),
       outputSchema: SAIDA_STATUS,
     },
-    async (args) =>
+    async (args, extra) =>
       responder('status_execucao', async () => {
-        const saida = statusExecucao(contextoDoClickUp(), args.execucao_id);
+        const saida = await statusExecucao(
+          contextoDoClickUp(undefined, extra.mcpReq.signal),
+          args.execucao_id,
+          args.aguardar_segundos,
+        );
         return { texto: textoDeStatus(saida), estruturado: saida };
       }),
   );
@@ -451,9 +479,9 @@ export function criarServidor(): McpServer {
       inputSchema: z.object({ execucao_id: z.number().int().positive() }),
       outputSchema: SAIDA_RETOMAR,
     },
-    async (args) =>
+    async (args, extra) =>
       responder('retomar_execucao', async () => {
-        const saida = await retomar(contextoDoClickUp(), args.execucao_id);
+        const saida = await retomar(contextoDoClickUp(undefined, extra.mcpReq.signal), args.execucao_id);
         return { texto: textoDeRetomar(saida), estruturado: saida };
       }),
   );
@@ -604,10 +632,18 @@ function clienteDoToken(): ClienteClickUp | undefined {
  * impressão vêm `undefined` e cada ferramenta recusa com a frase dela — é o
  * §2.3: ausência de token não derruba o servidor, só impede a escrita.
  */
-function contextoDoClickUp(host?: string): Contexto {
+function contextoDoClickUp(host?: string, signal?: AbortSignal): Contexto {
   const db = bancoDoServidor();
   const token = lerToken();
-  if (!token) return { db, cliente: undefined, balde: undefined, tokenFp: undefined };
+  if (!token) {
+    return {
+      db,
+      cliente: undefined,
+      balde: undefined,
+      tokenFp: undefined,
+      ...(signal === undefined ? {} : { signal }),
+    };
+  }
 
   const tokenFp = impressaoDigital(token.valor);
   const balde = criarBalde({ db, tokenFp });
@@ -617,6 +653,7 @@ function contextoDoClickUp(host?: string): Contexto {
     balde,
     tokenFp,
     ...(host === undefined ? {} : { host }),
+    ...(signal === undefined ? {} : { signal }),
   };
 }
 

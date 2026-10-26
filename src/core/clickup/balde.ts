@@ -15,9 +15,13 @@
  *
  * Duas regras herdadas, as duas deliberadas:
  *
- * - **Rajada de 1/4 do ritmo.** Com 85/min a capacidade é 21: em qualquer janela
- *   de 60 s passam no máximo ~1,25 × o ritmo, o que cabe nos 100 do ClickUp com
- *   folga para a leitura da conversa.
+ * - **Rajada de 1/4 do ritmo, limitada pelo teto do ClickUp.** O `cota.py` usa
+ *   80/min com rajada de 20 porque `80 + 20 = 100` — o teto. Herdar só o
+ *   "1/4 do ritmo" com o ritmo de 85 do §8.7 dá rajada de 21, e **85 + 21 = 106
+ *   numa janela de 60 s**: acima do teto. Foi assim que um `posts-instagram` real
+ *   tomou 429 exatamente na centésima escrita, em 26/10/2026. A capacidade
+ *   passou a ser `min(ritmo/4, teto − ritmo)`, que com 85 dá **15** — e 15 é,
+ *   não por acaso, a reserva de leitura que o §8.7 descreve em palavras.
  * - **Sem ficha, a chamada ESPERA em vez de falhar.** Quem chama já decidiu
  *   aplicar; devolver erro de ritmo transferiria para a pessoa um problema que o
  *   programa sabe resolver sozinho esperando dois segundos.
@@ -30,6 +34,22 @@ import { ErroEsperado } from '../erros.ts';
 
 /** O ritmo sustentado: ~85/min, com reserva de ~15 para leitura (§8.7). */
 export const RITMO_PADRAO = 85;
+
+/**
+ * O teto do ClickUp: 100 requisições por minuto por token — conferido no
+ * cabeçalho `x-ratelimit-limit` da API real em 23/10/2026. É o limite que a
+ * soma `capacidade + ritmo` não pode passar, e não um número de configuração.
+ */
+export const TETO_DO_CLICKUP = 100;
+
+/**
+ * A rajada: 1/4 do ritmo, **mas nunca tanta que `capacidade + ritmo` passe do
+ * teto**. É a invariante que o `cota.py` mantinha escolhendo 80, e que se perde
+ * em silêncio ao subir o ritmo sem mexer na rajada.
+ */
+export function capacidadeDoBalde(ritmoPorMinuto: number, teto: number = TETO_DO_CLICKUP): number {
+  return Math.max(1, Math.min(Math.floor(ritmoPorMinuto / 4), Math.floor(teto - ritmoPorMinuto)));
+}
 
 export interface Relogio {
   /** Milissegundos desde a época. De parede, de propósito. */
@@ -78,7 +98,7 @@ export function criarBalde(opcoes: {
   readonly relogio?: Relogio;
 }): Balde {
   const ritmo = opcoes.ritmoPorMinuto ?? ritmoDaEnv();
-  const capacidade = Math.max(1, Math.floor(ritmo / 4));
+  const capacidade = capacidadeDoBalde(ritmo);
   const porMs = ritmo / 60_000;
   const relogio = opcoes.relogio ?? RELOGIO_REAL;
   const { db, tokenFp } = opcoes;
@@ -193,6 +213,17 @@ function ritmoDaEnv(): number {
       `CLICKUP_RATE_LIMIT inválido: '${bruto}'.`,
       'É o número de requisições por minuto que o balde sustenta. O teto do ClickUp é 100; o padrão ' +
         `é ${RITMO_PADRAO}, com reserva para a leitura da conversa.`,
+    );
+  }
+  // O ritmo tem de caber ABAIXO do teto, porque a rajada soma a ele: com 100 a
+  // conta de 60 s já passa de 100, que é o erro que esta guarda existe para não
+  // deixar ninguém repetir por configuração.
+  if (n >= TETO_DO_CLICKUP) {
+    throw new ErroEsperado(
+      `CLICKUP_RATE_LIMIT=${bruto} não cabe: o teto do ClickUp é ${TETO_DO_CLICKUP} por minuto, e a ` +
+        'rajada do balde soma ao ritmo.',
+      `Use um valor abaixo de ${TETO_DO_CLICKUP} — o padrão é ${RITMO_PADRAO}, que deixa 15 de ` +
+        'reserva para a leitura da conversa (§8.7).',
     );
   }
   return n;

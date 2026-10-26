@@ -8,6 +8,13 @@ import { comoDuracao, custoDoPlano } from '../../core/plano/custo.ts';
 import { exigirDestinoPermitido } from '../../core/plano/destino.ts';
 import { planHash } from '../../core/plano/hash.ts';
 import { enumerarNos } from '../../core/plano/node_id.ts';
+import {
+  acompanhar,
+  esperarExecucao,
+  ESPERA_MAXIMA_S,
+  ESPERA_PADRAO_S,
+  segundosDeEspera,
+} from '../../core/execucoes-ativas.ts';
 import { abrirExecucao, registroDe } from '../../core/registro.ts';
 import { lerSelos } from '../../core/selos/arquivo.ts';
 import { lerTemplate } from '../../core/template/arquivo.ts';
@@ -21,6 +28,9 @@ import { logger } from '../../lib/logger.ts';
 export const SAIDA_APLICAR = z.object({
   execucao_id: z.number().optional(),
   iniciada: z.boolean(),
+  /** A execução terminou dentro da espera desta chamada? */
+  terminou: z.boolean(),
+  esperou_segundos: z.number(),
   destino: z.string(),
   lista: z.string(),
   requisicoes_previstas: z.number(),
@@ -32,6 +42,9 @@ export const SAIDA_APLICAR = z.object({
 export const SAIDA_STATUS = z.object({
   execucao_id: z.number(),
   status: z.string(),
+  /** Quanto esta chamada esperou, e se a espera viu o fim. */
+  esperou_segundos: z.number().optional(),
+  terminou_na_espera: z.boolean().optional(),
   template: z.string(),
   selo: z.string(),
   destino: z.string(),
@@ -63,9 +76,24 @@ export interface Contexto {
    * dormir e torcer.
    */
   readonly agendar?: ((trabalho: Promise<unknown>) => void) | undefined;
+  /**
+   * O `AbortSignal` da chamada, que o SDK entrega ao handler. É o que faz a
+   * espera morrer junto com a conversa em vez de ficar pendurada.
+   */
+  readonly signal?: AbortSignal | undefined;
+  /** Para a suíte: substitui o `setTimeout` da espera. */
+  readonly dormir?: ((ms: number) => Promise<void>) | undefined;
 }
 
 const soltar = (trabalho: Promise<unknown>): void => void trabalho;
+
+/** A execução ainda está em voo, segundo o registro? */
+function estaRodando(db: DatabaseSync, execucaoId: number): boolean {
+  const linha = db.prepare('SELECT status FROM execucoes WHERE id = ?').get(execucaoId) as unknown as
+    | { status: string }
+    | undefined;
+  return linha?.status === 'aplicando' || linha?.status === 'planejada';
+}
 
 /**
  * Cria de verdade. **Devolve na hora** o `execucao_id` e segue em segundo plano
@@ -80,7 +108,7 @@ const soltar = (trabalho: Promise<unknown>): void => void trabalho;
  *    editado, grade mexida ou outro token mudam o hash;
  * 3. **destino na allowlist** — sem `CLICKUP_WRITE_SCOPE`, só o space de testes.
  */
-export function aplicar(
+export async function aplicar(
   c: Contexto,
   args: {
     readonly template: string;
@@ -91,8 +119,13 @@ export function aplicar(
     readonly selo?: string | undefined;
     readonly vars?: Readonly<Record<string, string | number | boolean>> | undefined;
     readonly start?: string | undefined;
+    /**
+     * Quantos segundos esperar pelo fim, **dentro desta chamada**. O padrão
+     * resolve quatro dos cinco templates numa chamada só; `0` devolve na hora.
+     */
+    readonly aguardar_segundos?: number | undefined;
   },
-): SaidaDeAplicar {
+): Promise<SaidaDeAplicar> {
   if (!c.cliente || !c.tokenFp) {
     throw new ErroEsperado('para criar no ClickUp é preciso um token.', ONDE_POR_O_TOKEN);
   }
@@ -140,6 +173,8 @@ export function aplicar(
     return {
       ...comum,
       iniciada: false,
+      terminou: false,
+      esperou_segundos: 0,
       na_fila_atras_de: ocupada.execucaoId,
       motivo:
         `há uma execução ativa (#${ocupada.execucaoId}${falta ? `, ~${falta} restantes` : ''}) com este token, ` +
@@ -175,6 +210,8 @@ export function aplicar(
     return {
       ...comum,
       iniciada: false,
+      terminou: false,
+      esperou_segundos: 0,
       na_fila_atras_de: trava.execucaoId,
       motivo: `outra execução (#${trava.execucaoId}) tomou a vez neste instante. Tente de novo em seguida.`,
     };
@@ -186,34 +223,57 @@ export function aplicar(
   // Segundo plano DENTRO do processo (§8.4): o host mantém o processo vivo
   // enquanto a conversa existe, e se ele morrer no meio, `retomar_execucao`
   // continua de onde parou — é caminho normal, não exceção (§8.5).
-  (c.agendar ?? soltar)(
-    aplicarPlano({
-      cliente,
-      plano,
-      destino,
-      registro,
-      ...(balde === undefined ? {} : { fichas: () => balde.fichas() }),
+  const trabalho = aplicarPlano({
+    cliente,
+    plano,
+    destino,
+    registro,
+    ...(balde === undefined ? {} : { fichas: () => balde.fichas() }),
+  })
+    .catch((erro: unknown) => {
+      logger.error(
+        { erro: erro instanceof Error ? erro.message : String(erro) },
+        'execução falhou fora do previsto',
+      );
+      registro.item({
+        nodeId: 'execucao',
+        verbo: 'POST',
+        caminho: '(interno)',
+        estado: 'erro',
+        erro: ehErroEsperado(erro) ? erro.frase : String(erro),
+      });
+      registro.finalizar('falhou');
     })
-      .catch((erro: unknown) => {
-        logger.error(
-          { erro: erro instanceof Error ? erro.message : String(erro) },
-          'execução falhou fora do previsto',
-        );
-        registro.item({
-          nodeId: 'execucao',
-          verbo: 'POST',
-          caminho: '(interno)',
-          estado: 'erro',
-          erro: ehErroEsperado(erro) ? erro.frase : String(erro),
-        });
-        registro.finalizar('falhou');
-      })
-      .finally(() => trava.liberar()),
-  );
+    .finally(() => trava.liberar());
+
+  // Duas entregas da mesma promessa, e as duas importam: `acompanhar` é o que a
+  // espera escuta para acordar no instante do fim, e `agendar` é a costura que a
+  // suíte usa para poder aguardar o segundo plano.
+  acompanhar(registro.execucaoId, trabalho);
+  (c.agendar ?? soltar)(trabalho);
 
   logger.info({ execucao: registro.execucaoId, previsto }, 'execução iniciada em segundo plano');
 
-  return { ...comum, iniciada: true, execucao_id: registro.execucaoId };
+  // A espera acontece AQUI, dentro da chamada. É o que tira o `sleep` do
+  // caminho: quem chama não precisa de primitiva de espera do host.
+  const segundos = segundosDeEspera(args.aguardar_segundos);
+  if (segundos > 0) {
+    await esperarExecucao({
+      db: c.db,
+      execucaoId: registro.execucaoId,
+      segundos,
+      signal: c.signal,
+      ...(c.dormir === undefined ? {} : { dormir: c.dormir }),
+    });
+  }
+
+  return {
+    ...comum,
+    iniciada: true,
+    execucao_id: registro.execucaoId,
+    terminou: !estaRodando(c.db, registro.execucaoId),
+    esperou_segundos: segundos,
+  };
 }
 
 export function textoDeAplicar(s: SaidaDeAplicar): string {
@@ -225,12 +285,25 @@ export function textoDeAplicar(s: SaidaDeAplicar): string {
         `(~${s.estimativa}).`,
     ].join('\n');
   }
+
+  if (s.terminou) {
+    return [
+      `Execução #${s.execucao_id} TERMINOU, dentro desta chamada (esperou ${s.esperou_segundos}s).`,
+      `${s.lista} em ${s.destino}: ${s.requisicoes_previstas} requisições previstas.`,
+      '',
+      `Chame \`status_execucao\` (execucao_id: ${s.execucao_id}) para o resultado de cada escrita.`,
+    ].join('\n');
+  }
+
   return [
-    `Execução #${s.execucao_id} começou em segundo plano.`,
-    `${s.lista} em ${s.destino}: ${s.requisicoes_previstas} requisições, ~${s.estimativa}.`,
+    `Execução #${s.execucao_id} começou e AINDA está rodando (esperei ${s.esperou_segundos}s).`,
+    `${s.lista} em ${s.destino}: ${s.requisicoes_previstas} requisições, ~${s.estimativa} no total.`,
     '',
-    `Acompanhe com \`status_execucao\` (execucao_id: ${s.execucao_id}) — ele conta requisições, não ` +
-      'tarefas, porque é a unidade que corresponde ao tempo real. E não gasta ficha do ClickUp.',
+    // A instrução é explícita de propósito: sem dizer COMO esperar, quem chama
+    // inventa — e o que se inventa é `sleep` no shell, que não espera nada.
+    `Para esperar o resto, chame \`status_execucao\` com ` +
+      `{ execucao_id: ${s.execucao_id}, aguardar_segundos: ${ESPERA_PADRAO_S} }. A espera acontece ` +
+      'dentro da chamada e devolve no instante em que a execução termina — **não** use `sleep`.',
   ].join('\n');
 }
 
@@ -249,7 +322,25 @@ interface LinhaDaExecucao {
  * O progresso, contando **requisições** (§8.4) — e **sem gastar ficha do
  * ClickUp**: tudo sai do registro local.
  */
-export function statusExecucao(c: Contexto, execucaoId: number): SaidaDeStatus {
+export async function statusExecucao(
+  c: Contexto,
+  execucaoId: number,
+  aguardarSegundos?: number,
+): Promise<SaidaDeStatus> {
+  // A espera vem ANTES da leitura, e com o prazo acabando ela lê o estado de
+  // agora — nunca o de quando a chamada entrou.
+  const segundos = segundosDeEspera(aguardarSegundos);
+  let fim: 'terminou' | 'prazo' | 'cancelado' | 'nao-estava-rodando' | undefined;
+  if (segundos > 0) {
+    fim = await esperarExecucao({
+      db: c.db,
+      execucaoId,
+      segundos,
+      signal: c.signal,
+      ...(c.dormir === undefined ? {} : { dormir: c.dormir }),
+    });
+  }
+
   const linha = c.db
     .prepare(
       'SELECT id, template, selo, destino, status, requisicoes, criada_em, terminada_em FROM execucoes WHERE id = ?',
@@ -294,6 +385,7 @@ export function statusExecucao(c: Contexto, execucaoId: number): SaidaDeStatus {
   return {
     execucao_id: linha.id,
     status: linha.status,
+    ...(segundos > 0 ? { esperou_segundos: segundos, terminou_na_espera: fim === 'terminou' } : {}),
     template: linha.template,
     selo: linha.selo,
     destino: linha.destino,
@@ -323,6 +415,14 @@ export function textoDeStatus(s: SaidaDeStatus): string {
     linhas.push(
       'As incertas podem ter acontecido do outro lado. `retomar_execucao` reconcilia com uma leitura ' +
         'da lista antes de decidir criar — não repita cegamente.',
+    );
+  }
+  if (s.status === 'aplicando') {
+    linhas.push(
+      '',
+      `Ainda rodando. Para esperar, chame de novo com { execucao_id: ${s.execucao_id}, ` +
+        `aguardar_segundos: ${ESPERA_PADRAO_S} } (máximo ${ESPERA_MAXIMA_S}) — a espera é dentro da ` +
+        'chamada e acorda no fim da execução. Não use `sleep`.',
     );
   }
   if (s.problemas.length > 0) linhas.push('', 'Problemas:', ...s.problemas.map((p) => `  ${p}`));
@@ -494,20 +594,21 @@ export async function retomar(c: Contexto, execucaoId: number): Promise<SaidaDeR
 
   const cliente = c.cliente;
   const balde = c.balde;
-  (c.agendar ?? soltar)(
-    aplicarPlano({
-      cliente,
-      plano,
-      destino,
-      registro,
-      ...(balde === undefined ? {} : { fichas: () => balde.fichas() }),
+  const trabalho = aplicarPlano({
+    cliente,
+    plano,
+    destino,
+    registro,
+    ...(balde === undefined ? {} : { fichas: () => balde.fichas() }),
+  })
+    .catch((erro: unknown) => {
+      logger.error({ erro: erro instanceof Error ? erro.message : String(erro) }, 'retomada falhou');
+      registro.finalizar('falhou');
     })
-      .catch((erro: unknown) => {
-        logger.error({ erro: erro instanceof Error ? erro.message : String(erro) }, 'retomada falhou');
-        registro.finalizar('falhou');
-      })
-      .finally(() => trava.liberar()),
-  );
+    .finally(() => trava.liberar());
+
+  acompanhar(execucaoId, trabalho);
+  (c.agendar ?? soltar)(trabalho);
 
   return {
     execucao_id: execucaoId,

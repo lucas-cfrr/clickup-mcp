@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { criarBalde, RITMO_PADRAO } from '../src/core/clickup/balde.ts';
+import { capacidadeDoBalde, criarBalde, RITMO_PADRAO, TETO_DO_CLICKUP } from '../src/core/clickup/balde.ts';
 import { criarCliente } from '../src/core/clickup/client.ts';
 import { ErroEsperado } from '../src/core/erros.ts';
 import { bancoDeTeste } from './ajuda.ts';
@@ -191,18 +191,29 @@ describe('balde de fichas (3a.2)', () => {
   const balde = (relogio = relogioFalso(AGORA), ritmo = RITMO_PADRAO) =>
     criarBalde({ db, tokenFp: FP, ritmoPorMinuto: ritmo, relogio });
 
-  it('a rajada é 1/4 do ritmo — 21 fichas com 85/min', () => {
+  it('a rajada é 1/4 do ritmo LIMITADA pelo teto — 15 fichas com 85/min', () => {
     const b = balde();
-    expect(b.capacidade).toBe(21);
+    // 85/4 = 21, mas 85 + 21 = 106 numa janela de 60 s: acima dos 100 do
+    // ClickUp. Foi assim que um posts-instagram real tomou 429 na centésima
+    // escrita. A rajada passou a ser min(ritmo/4, teto − ritmo) = 15.
+    expect(b.capacidade).toBe(15);
     expect(b.ritmoPorMinuto).toBe(85);
-    expect(b.fichas()).toBe(21);
+    expect(b.fichas()).toBe(15);
+  });
+
+  it('a INVARIANTE: capacidade + ritmo nunca passa do teto do ClickUp', () => {
+    for (const ritmo of [40, 80, 85, 90, 99]) {
+      expect(capacidadeDoBalde(ritmo) + ritmo, `ritmo ${ritmo}`).toBeLessThanOrEqual(TETO_DO_CLICKUP);
+    }
+    // E o 80 do cota.py continua dando a rajada de 20 que ele usava.
+    expect(capacidadeDoBalde(80)).toBe(20);
   });
 
   it('gasta a rajada sem esperar, e aí passa a esperar o intervalo de uma ficha', async () => {
     const relogio = relogioFalso(AGORA);
     const b = balde(relogio);
 
-    for (let i = 0; i < 21; i += 1) expect(await b.consumir()).toBe(0);
+    for (let i = 0; i < 15; i += 1) expect(await b.consumir()).toBe(0);
     expect(relogio.dormidas).toEqual([]);
 
     // 60000/85 = 705,88 ms por ficha.
@@ -212,7 +223,7 @@ describe('balde de fichas (3a.2)', () => {
   it('SOBREVIVE A REINÍCIO: outro balde no mesmo banco vê a rajada gasta', async () => {
     const relogio = relogioFalso(AGORA);
     const primeiro = balde(relogio);
-    for (let i = 0; i < 21; i += 1) await primeiro.consumir();
+    for (let i = 0; i < 15; i += 1) await primeiro.consumir();
 
     // O processo morre e renasce; o minuto não reinicia junto (§8.7).
     const segundo = balde(relogio);
@@ -223,19 +234,19 @@ describe('balde de fichas (3a.2)', () => {
   it('o tempo repõe fichas, até a capacidade', async () => {
     const relogio = relogioFalso(AGORA);
     const b = balde(relogio);
-    for (let i = 0; i < 21; i += 1) await b.consumir();
+    for (let i = 0; i < 15; i += 1) await b.consumir();
 
     relogio.avancar(10_000); // 10 s a 85/min = 14 fichas
     expect(b.fichas()).toBe(14);
 
     relogio.avancar(10 * 60_000);
-    expect(b.fichas()).toBe(21); // não passa da capacidade
+    expect(b.fichas()).toBe(15); // não passa da capacidade
   });
 
   it('relógio que pula para TRÁS não repõe nada', async () => {
     const relogio = relogioFalso(AGORA);
     const b = balde(relogio);
-    for (let i = 0; i < 21; i += 1) await b.consumir();
+    for (let i = 0; i < 15; i += 1) await b.consumir();
 
     relogio.avancar(-60_000);
     expect(b.fichas()).toBe(0);
@@ -243,7 +254,7 @@ describe('balde de fichas (3a.2)', () => {
 
   it('X-RateLimit-Remaining menor que a conta local REBAIXA o balde (§8.7)', () => {
     const b = balde();
-    expect(b.fichas()).toBe(21);
+    expect(b.fichas()).toBe(15);
 
     // O mesmo token é usado pela CLI e pelo dashboard: o servidor sabe mais.
     b.observarCabecalhos({ remaining: 3 });
@@ -253,7 +264,7 @@ describe('balde de fichas (3a.2)', () => {
   it('Remaining MAIOR não levanta o balde: a conta local é o piso de segurança', async () => {
     const relogio = relogioFalso(AGORA);
     const b = balde(relogio);
-    for (let i = 0; i < 21; i += 1) await b.consumir();
+    for (let i = 0; i < 15; i += 1) await b.consumir();
 
     b.observarCabecalhos({ remaining: 99 });
     expect(b.fichas()).toBe(0);
@@ -290,6 +301,19 @@ describe('balde de fichas (3a.2)', () => {
       })();
       expect(erro).toBeInstanceOf(ErroEsperado);
       expect(erro?.message).toContain('CLICKUP_RATE_LIMIT inválido');
+
+      // E ritmo que não cabe abaixo do teto é recusado: com 100, a janela de
+      // 60 s já passaria de 100 por causa da rajada.
+      process.env['CLICKUP_RATE_LIMIT'] = '100';
+      const naoCabe = (() => {
+        try {
+          criarBalde({ db, tokenFp: FP });
+        } catch (e) {
+          return e as Error;
+        }
+        return undefined;
+      })();
+      expect(naoCabe?.message).toContain('não cabe');
     } finally {
       if (antes === undefined) delete process.env['CLICKUP_RATE_LIMIT'];
       else process.env['CLICKUP_RATE_LIMIT'] = antes;
@@ -315,11 +339,11 @@ describe('cliente com balde (3a.1 + 3a.2)', () => {
       // Três tentativas, três fichas: não contá-las é como o balde deixa de
       // proteger numa sequência de 5xx.
       expect(c.requisicoes()).toBe(3);
-      // E sobram 20, não 18: os 3 s de recuo repuseram 4,25 fichas, mas o balde
-      // não passa da capacidade — o custo das repetições foi absorvido pela
-      // própria espera. É o comportamento desejado, e é por isso que contar por
-      // tentativa não penaliza quem já esperou.
-      expect(b.fichas()).toBe(20);
+      // E sobram 14, não 12: os 3 s de recuo repuseram 4,25 fichas, mas o balde
+      // não passa da capacidade (15) — o custo das repetições foi absorvido pela
+      // própria espera. É por isso que contar por tentativa não penaliza quem já
+      // esperou.
+      expect(b.fichas()).toBe(14);
     } finally {
       t.fechar();
     }

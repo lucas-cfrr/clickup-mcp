@@ -63,9 +63,9 @@ describe('guardrails (3b.7)', () => {
   const hash = () =>
     planHash(montarPlano({ template: 'sprint', vars: { numero: '12' }, start: START }).plano, FP);
 
-  it('`aplicar` sem `confirmar: true` RECUSA, mesmo com o hash certo', () => {
+  it('`aplicar` sem `confirmar: true` RECUSA, mesmo com o hash certo', async () => {
     const cliente = clienteOk();
-    const erro = pegarErro(() =>
+    const erro = await pegarErroAsync(async () =>
       aplicar(contexto(cliente), {
         template: 'sprint',
         vars: { numero: '12' },
@@ -80,10 +80,10 @@ describe('guardrails (3b.7)', () => {
     expect(cliente.requisicoes()).toBe(0);
   });
 
-  it('`confirmar: false` também recusa — não é o default que protege', () => {
+  it('`confirmar: false` também recusa — não é o default que protege', async () => {
     const cliente = clienteOk();
     expect(
-      pegarErro(() =>
+      await pegarErroAsync(async () =>
         aplicar(contexto(cliente), {
           template: 'sprint',
           vars: { numero: '12' },
@@ -99,13 +99,14 @@ describe('guardrails (3b.7)', () => {
 
   it('NENHUM token em execucoes, execucao_itens nem chamadas (§12)', async () => {
     const cliente = clienteOk();
-    aplicar(contexto(cliente), {
+    await aplicar(contexto(cliente), {
       template: 'sprint',
       vars: { numero: '12' },
       start: START,
       destino: DESTINO,
       plan_hash: hash(),
       confirmar: true,
+      aguardar_segundos: 0,
     });
     await Promise.all(trabalhos);
     registrarChamada(db, { ferramenta: 'aplicar', duracaoMs: 12, ok: true });
@@ -319,9 +320,9 @@ function subirEChamar(config: string, banco: string): Promise<string> {
   });
 }
 
-function pegarErro(f: () => unknown): Error {
+async function pegarErroAsync(f: () => Promise<unknown>): Promise<Error> {
   try {
-    f();
+    await f();
   } catch (e) {
     return e as Error;
   }
