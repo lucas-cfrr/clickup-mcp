@@ -1,0 +1,36 @@
+# Uso: cucli list create videos-youtube --var selo=Logos --folder <ID> --start 2026-11-01
+# selo: RealPolitik | Logos | Timeless | Psicologia | Teste (colunas de equipes.csv;
+#       Teste atribui tudo ao Lucas Ferreira, para testar a CLI sem marcar a equipe)
+# Lista "Novembro/26" (mês de --start). Um "Video #N" por quinta-feira do mês, da
+# primeira à última, vencendo na própria quinta.
+# A tarefa mãe fica sem responsável; Roteiro, Copy, Edição e Postagem recebem as pessoas do selo.
+# Prazos das subtarefas: Edição 7 dias antes do vídeo; Roteiro e Copy 3 dias antes da
+# Edição (10 antes do vídeo); Postagem na quinta.
+# O campo "Link de Entrega" é reaproveitado se já existir (mesmo nome e tipo) ou criado na lista.
+
+list:
+  name: "{{mes_nome}}/{{aa}}"
+
+assign_by_team:
+  file: equipes.csv
+  key_column: Tarefas
+  team: "{{selo}}"
+
+custom_fields:
+  - name: Link de Entrega
+    type: url
+
+tasks:
+  - name: "Video #{{n}}"
+    repeat: weekday_of_month
+    weekday: quinta
+    due_in_days: 0
+    subtasks:
+      - name: Roteiro
+        due_in_days: -10
+      - name: Copy
+        due_in_days: -10
+      - name: Edição
+        due_in_days: -7
+      - name: Postagem
+        due_in_days: 0

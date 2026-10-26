@@ -1,0 +1,48 @@
+# Uso: cucli list create posts-instagram --var selo=Logos --folder <ID> --start 2026-11-01
+# selo: RealPolitik | Logos | Timeless | Psicologia | Teste (colunas de equipes.csv;
+#       Teste atribui tudo ao Lucas Ferreira, para testar a CLI sem marcar a equipe)
+# Uma tarefa "Post N" por dia do mês de --start (28 a 31), vencendo no dia N.
+# A tarefa mãe fica sem responsável; Copy, Design e Postagem recebem as pessoas do selo.
+# Prazos das subtarefas: Copy 1 mês antes do post, Design 7 dias antes, Postagem no dia.
+# Campos "Link de Entrega" e "Formato" são reaproveitados se já existirem (mesmo nome
+# e tipo) ou criados na lista; ficam vazios para preencher no ClickUp.
+
+list:
+  name: "Posts {{mes}}/{{ano}} - {{selo}}"
+
+assign_by_team:
+  file: equipes.csv
+  key_column: Tarefas
+  team: "{{selo}}"
+
+custom_fields:
+  - name: Link de Entrega
+    type: url
+  - name: Formato
+    type: labels
+    options:
+      - {label: Reel, color: "#e93d82"}        # rosa
+      - {label: Carrossel, color: "#3e63dd"}   # azul neon
+      - {label: Estático, color: "#ffc53d"}    # amarelo
+
+# Status da lista (cores aproximadas do ClickUp; ajuste à vontade). Tarefas nascem em "aberto".
+statuses:
+  - {name: aberto, type: open, color: "#87909e"}       # Não iniciado
+  - {name: copy, type: custom, color: "#5a43d6"}       # Ativo
+  - {name: design, type: custom, color: "#e93d82"}
+  - {name: revisão, type: custom, color: "#0091ff"}
+  - {name: feito, type: done, color: "#0fd375"}        # Feito
+  - {name: bloqueado, type: done, color: "#cb1d63"}
+  - {name: postado, type: closed, color: "#008844"}    # Fechado
+
+tasks:
+  - name: "Post {{dia}}"
+    repeat: days_of_month
+    due_in_days: 0
+    subtasks:
+      - name: Copy
+        due_in_months: -1
+      - name: Design
+        due_in_days: -7
+      - name: Postagem
+        due_in_days: 0

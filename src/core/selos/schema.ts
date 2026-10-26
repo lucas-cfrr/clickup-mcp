@@ -11,11 +11,8 @@
  */
 import { z } from 'zod';
 import { ErroDeValidacao } from '../erros.ts';
+import { problemasDoZod } from '../validacao.ts';
 import { normalizar } from './nomes.ts';
-
-// O locale pt dá as frases de tipo do zod em pt-BR; o resto (arquivo e selo) o
-// zod não tem como saber, e entra no formatador abaixo.
-z.config(z.locales.pt());
 
 /**
  * Nome de linha mais curto que isto é recusado: o casamento é por "contém"
@@ -59,16 +56,6 @@ export function rotuloDe(pessoa: Pessoa): string {
   return pessoa.rotulo ?? pessoa.nome;
 }
 
-/** `['logos','grade','Copy',0,'id']` → `grade.Copy[0].id`, sem o selo. */
-function campoLegivel(caminho: readonly PropertyKey[]): string {
-  let texto = '';
-  for (const parte of caminho) {
-    if (typeof parte === 'number') texto += `[${parte}]`;
-    else texto += texto ? `.${String(parte)}` : String(parte);
-  }
-  return texto;
-}
-
 /**
  * Valida o cadastro inteiro e devolve o objeto tipado, ou lança
  * `ErroDeValidacao` com **todos** os problemas — nunca só o primeiro (§7.6): um
@@ -79,12 +66,7 @@ export function validarSelos(dados: unknown, caminho: string): ArquivoDeSelos {
 
   const r = ArquivoSchema.safeParse(dados);
   if (!r.success) {
-    for (const issue of r.error.issues) {
-      const [slug, ...resto] = issue.path;
-      const onde = slug === undefined ? 'a raiz do arquivo' : `selo '${String(slug)}'`;
-      const campo = campoLegivel(resto);
-      problemas.push(campo ? `${onde}, campo ${campo}: ${issue.message}` : `${onde}: ${issue.message}`);
-    }
+    problemas.push(...problemasDoZod(r.error.issues, (slug) => `selo '${String(slug)}'`));
     throw new ErroDeValidacao(`o cadastro de selo em ${caminho} está inválido:`, problemas, DICA_DO_FORMATO);
   }
 

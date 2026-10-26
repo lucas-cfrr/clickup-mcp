@@ -1,0 +1,26 @@
+# Exemplo: cucli list create sprint --var numero=12 --folder 901234
+list:
+  name: "Sprint {{numero}}"
+  content: "Sprint iniciada em {{start}}."
+
+tasks:
+  - name: "Planejamento da sprint {{numero}}"
+    description: "Definir escopo e responsáveis."
+    priority: 2          # 1=urgent 2=high 3=normal 4=low
+    tags: [planejamento]
+    due_in_days: 1
+    checklists:
+      - name: Preparação
+        items:
+          - Revisar backlog
+          - Estimar tarefas
+
+  - name: Desenvolvimento
+    start_in_days: 1
+    due_in_days: 12
+    subtasks:
+      - name: Code review
+        due_in_days: 11
+
+  - name: Retrospectiva
+    due_in_days: 14

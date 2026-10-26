@@ -1,0 +1,56 @@
+#!/usr/bin/env node --experimental-strip-types
+/**
+ * A guarda do §5.1: **template inválido não chega a ser commitado.**
+ *
+ * É a mesma validação da ferramenta `validar_template`, rodando no CI sobre
+ * `templates/*.yaml` e sobre `selos/selos.yaml`. Mais forte que validar ao
+ * aplicar: o erro aparece no PR, não no meio do plano de alguém.
+ *
+ * A validação é `buildPlan` com `"exemplo"` em cada variável — **menos `dia` e
+ * `n`**, de propósito: as duas só existem dentro de tarefa com `repeat`, e deixar
+ * de preenchê-las é o que faz uso de `{{dia}}` fora de uma repetição continuar
+ * dando erro, em vez de passar com um valor inventado.
+ */
+import { ehErroEsperado } from '../src/core/erros.ts';
+import { lerSelos } from '../src/core/selos/arquivo.ts';
+import { lerTodosOsTemplates } from '../src/core/template/arquivo.ts';
+import { hoje } from '../src/core/template/datas.ts';
+import { nomesDeVariaveis } from '../src/core/template/placeholders.ts';
+import { buildPlan, variaveisDoTemplate } from '../src/core/template/plano.ts';
+
+const problemas: string[] = [];
+
+try {
+  const selos = lerSelos();
+  process.stderr.write(`ok: selos/selos.yaml válido (${Object.keys(selos).length} selos)\n`);
+} catch (erro) {
+  problemas.push(`selos/selos.yaml: ${ehErroEsperado(erro) ? erro.frase : String(erro)}`);
+}
+
+let validados = 0;
+try {
+  for (const t of lerTodosOsTemplates()) {
+    const variaveis = variaveisDoTemplate(nomesDeVariaveis(t.template as never));
+    try {
+      buildPlan({
+        template: t.template,
+        variaveis: Object.fromEntries(variaveis.map((v) => [v, 'exemplo'])),
+        start: hoje(),
+        // Grade vazia: aqui se valida estrutura e data, não cadastro. Com fonte
+        // ausente, template com assign_by_team recusaria por falta de selo.
+        fonte: { selo: 'exemplo', grade: {} },
+      });
+      validados += 1;
+    } catch (erro) {
+      problemas.push(`templates/${t.slug}.yaml: ${ehErroEsperado(erro) ? erro.frase : String(erro)}`);
+    }
+  }
+} catch (erro) {
+  problemas.push(ehErroEsperado(erro) ? erro.frase : String(erro));
+}
+
+if (problemas.length > 0) {
+  process.stderr.write('template ou cadastro inválido:\n  ' + problemas.join('\n  ') + '\n');
+  process.exit(1);
+}
+process.stderr.write(`ok: ${validados} template(s) montam plano com "exemplo" em cada variável\n`);

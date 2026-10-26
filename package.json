@@ -23,7 +23,7 @@
     "check:segredo": "node scripts/check-sem-segredo.mjs",
     "check:migracoes": "node scripts/check-migration-numbering.mjs",
     "check:templates": "node --experimental-strip-types scripts/check-templates.mts",
-    "check": "pnpm check:core && pnpm check:stdout && pnpm check:segredo && pnpm check:migracoes"
+    "check": "pnpm check:core && pnpm check:stdout && pnpm check:segredo && pnpm check:migracoes && pnpm check:templates"
   },
   "dependencies": {
     "@modelcontextprotocol/core": "2.3.1",

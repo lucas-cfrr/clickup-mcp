@@ -1,0 +1,30 @@
+# Uso: cucli list create conteudo-do-mes --var selo=Logos --folder <ID> [--start 2026-11-01]
+# selo: RealPolitik | Logos | Timeless | Psicologia | Teste (colunas de equipes.csv;
+#       Teste atribui tudo ao Lucas Ferreira, para testar a CLI sem marcar a equipe)
+# A lista recebe o mês/ano de --start (padrão: hoje), ex.: "10/2026".
+# Responsáveis: Copy, Design, Edição e Postagem recebem as pessoas do selo.
+# "TEMA" fica literal para ser renomeado no ClickUp.
+
+list:
+  name: "{{mes}}/{{ano}}"
+
+assign_by_team:
+  file: equipes.csv
+  key_column: Tarefas
+  team: "{{selo}}"
+
+tasks:
+  - name: "[REEL] - TEMA"
+    subtasks:
+      - name: Copy
+      - name: Edição
+      - name: Postagem
+
+  - name: "[CARROSSEL] - TEMA"
+    subtasks: &estatico
+      - name: Copy
+      - name: Design
+      - name: Postagem
+
+  - name: "[CARD] - TEMA"
+    subtasks: *estatico

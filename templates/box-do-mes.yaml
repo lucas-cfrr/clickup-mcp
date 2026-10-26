@@ -1,0 +1,37 @@
+# Uso: cucli list create box-do-mes --var selo=Logos --folder <ID>
+# selo: RealPolitik | Logos | Timeless | Psicologia | Teste (colunas de equipes.csv;
+#       Teste atribui tudo ao Lucas Ferreira, para testar a CLI sem marcar a equipe)
+# Responsáveis: cada tarefa cujo nome contém uma função de equipes.csv (Copy, Web,
+# Design, Edição...) recebe as pessoas do selo. Célula vazia = sem responsável.
+# Subtarefas em 3 níveis exigem a ClickApp "Nested Subtasks" ativa no space.
+
+list:
+  name: "Box do Mês - {{selo}}"
+
+assign_by_team:
+  file: equipes.csv
+  key_column: Tarefas
+  team: "{{selo}}"
+
+tasks:
+  - name: LP Box do Mês
+    subtasks: &lp
+      - name: Copy
+      - name: Web
+
+  - name: ADs Box do Mês
+    subtasks: &ads
+      - name: Estáticos
+        subtasks:
+          - name: Copy
+          - name: Design
+      - name: Vídeos
+        subtasks:
+          - name: Copy
+          - name: Edição
+
+  - name: LP Combo Box do Mês
+    subtasks: *lp
+
+  - name: ADs Combo Box do Mês
+    subtasks: *ads

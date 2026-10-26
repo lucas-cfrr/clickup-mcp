@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -25,6 +25,55 @@ function rodar(script: string): { ok: boolean; saida: string } {
     return { ok: false, saida: `${e.stderr ?? ''}${e.stdout ?? ''}` };
   }
 }
+
+/**
+ * `check-templates` é `.mts` e precisa do flag — a invocação é a do package.json.
+ * `spawnSync` em vez de `execFileSync` porque a guarda fala em **stderr** também
+ * quando passa (o `stdout` pertence ao protocolo, §12), e `execFileSync` só
+ * devolve o stderr no caminho de erro.
+ */
+function rodarTs(script: string): { ok: boolean; saida: string } {
+  const r = spawnSync('node', ['--experimental-strip-types', join('scripts', script)], {
+    cwd: RAIZ,
+    encoding: 'utf8',
+  });
+  return { ok: r.status === 0, saida: `${r.stderr ?? ''}${r.stdout ?? ''}` };
+}
+
+describe('a guarda de template (§5.1)', () => {
+  const PLANTADO = join(RAIZ, 'templates', 'zz-plantado.yaml');
+  afterEach(() => rmSync(PLANTADO, { force: true }));
+
+  it('passa nos 5 templates e no cadastro como estão', () => {
+    const r = rodarTs('check-templates.mts');
+    expect(r.ok, r.saida).toBe(true);
+    expect(r.saida).toMatch(/5 template\(s\) montam plano/);
+  });
+
+  it('reprova template sem a seção list', () => {
+    writeFileSync(PLANTADO, 'tasks:\n  - name: T\n');
+    const r = rodarTs('check-templates.mts');
+    expect(r.ok).toBe(false);
+    expect(r.saida).toMatch(/zz-plantado/);
+    expect(r.saida).toMatch(/seção 'list'/);
+  });
+
+  it('reprova {{dia}} FORA de uma tarefa com repeat — é o ponto do "exemplo" em cada variável', () => {
+    // `dia` e `n` não são preenchidas de propósito: é isso que faz uso fora de
+    // `repeat` continuar dando erro, em vez de passar com valor inventado.
+    writeFileSync(PLANTADO, 'list:\n  name: Lista\ntasks:\n  - name: Post do dia {{dia}}\n');
+    const r = rodarTs('check-templates.mts');
+    expect(r.ok).toBe(false);
+    expect(r.saida).toMatch(/variável 'dia' não informada/);
+  });
+
+  it('reprova statuses sem closed', () => {
+    writeFileSync(PLANTADO, 'list:\n  name: L\nstatuses:\n  - {name: a, type: open}\n');
+    const r = rodarTs('check-templates.mts');
+    expect(r.ok).toBe(false);
+    expect(r.saida).toMatch(/ao menos um 'closed'/);
+  });
+});
 
 describe('as guardas de §9.3', () => {
   afterEach(() => writeFileSync(ALVO, original));
