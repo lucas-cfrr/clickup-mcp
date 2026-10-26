@@ -33,11 +33,28 @@ psicologia:
 
 describe('cadastro de selo: schema (1.1)', () => {
   it('aceita o arquivo de verdade deste repo', () => {
+    // Esta é a guarda contra um commit que deixe o cadastro ilegível: ele é
+    // editado à mão e por ferramenta, e um YAML inválido aqui só apareceria no
+    // meio de um plano.
     const selos = lerSelos();
     expect(Object.keys(selos)).toEqual(['realpolitik', 'logos', 'timeless', 'psicologia', 'teste']);
-    // Linha sem ninguém fica, com célula vazia: é a regra do §4.3, e o seed é
-    // exatamente o caso em que ela importa (todas as células nascem vazias).
-    expect(selos['logos']?.grade['Edicao']).toEqual([]);
+
+    for (const [slug, selo] of Object.entries(selos)) {
+      expect(Object.keys(selo.grade), slug).toEqual([
+        'Copy',
+        'Web',
+        'Design',
+        'Edicao',
+        'Postagem',
+        'Roteiro',
+      ]);
+      for (const pessoas of Object.values(selo.grade)) {
+        for (const p of pessoas) {
+          expect(p.id, `${slug}: ${p.nome}`).toBeGreaterThan(0);
+          expect(p.nome.length, slug).toBeGreaterThan(0);
+        }
+      }
+    }
   });
 
   it('diz arquivo, selo e campo quando o tipo está errado', () => {
