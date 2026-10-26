@@ -2,11 +2,11 @@ import { z } from 'zod';
 import { custoDoPlano } from '../../core/plano/custo.ts';
 import { exigirDestinoPermitido } from '../../core/plano/destino.ts';
 import { planHash } from '../../core/plano/hash.ts';
-import { lerSelos } from '../../core/selos/arquivo.ts';
+import { montarPlano } from '../../core/plano/montar.ts';
 import { lerTemplate, lerTodosOsTemplates, slugsDeTemplates } from '../../core/template/arquivo.ts';
-import { deIso, hoje, paraIso } from '../../core/template/datas.ts';
-import { buildPlan, type Plano, type TarefaDoPlano } from '../../core/template/plano.ts';
-import { resolverVariaveis, variaveisNecessarias } from '../../core/template/vars.ts';
+import { hoje, paraIso } from '../../core/template/datas.ts';
+import { buildPlan, type TarefaDoPlano } from '../../core/template/plano.ts';
+import { variaveisNecessarias } from '../../core/template/vars.ts';
 import { ehErroEsperado } from '../../core/erros.ts';
 
 export const SAIDA_LISTAR = z.object({
@@ -251,19 +251,13 @@ export function planejar(opcoes: {
    */
   readonly tokenFp?: string | undefined;
 }): SaidaDePlanejar {
-  const t = lerTemplate(opcoes.template);
-  const selos = lerSelos();
-
-  const argumentos = { ...opcoes.vars, ...(opcoes.selo === undefined ? {} : { selo: opcoes.selo }) };
-  const resolucao = resolverVariaveis({ template: t.template, argumentos, selos });
-  const start = opcoes.start === undefined ? hoje() : deIso(opcoes.start);
-
-  const grade = resolucao.selo ? selos[resolucao.selo.slug]?.grade : undefined;
-  const plano: Plano = buildPlan({
-    template: t.template,
-    variaveis: Object.fromEntries(Object.entries(resolucao.valores).map(([k, v]) => [k, v.valor])),
-    start,
-    ...(resolucao.selo && grade ? { fonte: { selo: resolucao.selo.slug, grade } } : {}),
+  // A MESMA função que o `aplicar` e a retomada chamam: é o que garante que o
+  // `plan_hash` revisado aqui é o plano que vai ser criado lá (§4.2).
+  const { plano, slug, sha, selo, start, variaveis } = montarPlano({
+    template: opcoes.template,
+    ...(opcoes.selo === undefined ? {} : { selo: opcoes.selo }),
+    ...(opcoes.vars === undefined ? {} : { vars: opcoes.vars }),
+    ...(opcoes.start === undefined ? {} : { start: opcoes.start }),
   });
 
   const c = contar(plano.tasks);
@@ -290,13 +284,13 @@ export function planejar(opcoes: {
     custo: custoDoPlano(plano),
     plan_hash: planHash(plano, tokenFp),
     ...(destino === undefined ? {} : { destino: `${destino.tipo}:${destino.id}` }),
-    template: t.slug,
-    sha: t.sha.slice(0, 12),
-    ...(resolucao.selo === undefined ? {} : { selo: resolucao.selo.slug }),
+    template: slug,
+    sha: sha.slice(0, 12),
+    ...(selo === undefined ? {} : { selo }),
     lista: String(plano.list['name']),
     start: paraIso(start),
     variaveis: Object.fromEntries(
-      Object.entries(resolucao.valores).map(([k, v]) => [k, { valor: v.valor, origem: v.origem }]),
+      Object.entries(variaveis).map(([k, v]) => [k, { valor: v.valor, origem: v.origem }]),
     ),
     total_de_tarefas: c.total,
     tarefas_mae: plano.tasks.length,

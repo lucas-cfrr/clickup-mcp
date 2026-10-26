@@ -9,11 +9,11 @@ import { lerSelos } from '../src/core/selos/arquivo.ts';
 import { lerTemplate } from '../src/core/template/arquivo.ts';
 import { deIso } from '../src/core/template/datas.ts';
 import { buildPlan, type Plano } from '../src/core/template/plano.ts';
+import { montarPlano } from '../src/core/plano/montar.ts';
 import {
   aplicar,
   type Contexto,
   minhasExecucoes,
-  montarPlano,
   retomar,
   statusExecucao,
   textoDeAplicar,

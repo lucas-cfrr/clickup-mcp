@@ -10,10 +10,10 @@ import {
   segundosDeEspera,
 } from '../src/core/execucoes-ativas.ts';
 import { planHash } from '../src/core/plano/hash.ts';
+import { montarPlano } from '../src/core/plano/montar.ts';
 import {
   aplicar,
   type Contexto,
-  montarPlano,
   statusExecucao,
   textoDeAplicar,
   textoDeStatus,

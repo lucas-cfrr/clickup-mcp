@@ -8,7 +8,8 @@ import { planHash } from '../src/core/plano/hash.ts';
 import { abrirBanco } from '../src/lib/db.ts';
 import { lerToken } from '../src/lib/config.ts';
 import { impressaoDigital } from '../src/lib/fingerprint.ts';
-import { aplicar, type Contexto, montarPlano, statusExecucao } from '../src/mcp/tools/aplicar.ts';
+import { montarPlano } from '../src/core/plano/montar.ts';
+import { aplicar, type Contexto, statusExecucao } from '../src/mcp/tools/aplicar.ts';
 
 /**
  * Tarefa 3b.8: **integração real, manual, atrás de flag.**

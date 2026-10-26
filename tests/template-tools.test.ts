@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ErroDeValidacao, ErroEsperado } from '../src/core/erros.ts';
+import { planHash } from '../src/core/plano/hash.ts';
+import { montarPlano } from '../src/core/plano/montar.ts';
 import type { ArquivoDeSelos } from '../src/core/selos/schema.ts';
 import { parsearTemplate } from '../src/core/template/parse.ts';
 import { resolverVariaveis, variaveisNecessarias } from '../src/core/template/vars.ts';
@@ -177,6 +179,30 @@ describe('as ferramentas de template (2.7)', () => {
     const texto = textoDePlanejar(s);
     expect(texto).toContain('mostrando 3 de 30');
     expect(texto).toContain('e 27 outra(s)');
+  });
+
+  /**
+   * A guarda da unificação: `planejar` e `aplicar` montam o plano pela MESMA
+   * função. Se um dia voltarem a ser dois caminhos, o `plan_hash` do planejar
+   * deixa de ser o que o aplicar recalcula — e o sintoma é todo `aplicar`
+   * recusando com "o plan_hash não corresponde", acusando o template, a grade ou
+   * o token em vez da divergência de código.
+   */
+  it('o plan_hash do planejar é o que o aplicar recalcula, nos cinco templates', () => {
+    const FP = 'pk_…abc123def456';
+    const casos = [
+      { template: 'sprint', vars: { numero: 12 } },
+      { template: 'box-do-mes', selo: 'logos' },
+      { template: 'conteudo-do-mes', selo: 'logos' },
+      { template: 'posts-instagram', selo: 'logos' },
+      { template: 'videos-youtube', selo: 'logos' },
+    ] as const;
+
+    for (const caso of casos) {
+      const doPlanejar = planejar({ ...caso, start: '2026-11-01', tokenFp: FP }).plan_hash;
+      const doAplicar = planHash(montarPlano({ ...caso, start: '2026-11-01' }).plano, FP);
+      expect(doPlanejar, caso.template).toBe(doAplicar);
+    }
   });
 
   it('planejar mostra a ORIGEM de cada variável (§5.2)', () => {
