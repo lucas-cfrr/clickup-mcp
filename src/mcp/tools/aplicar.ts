@@ -1,0 +1,667 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { z } from 'zod';
+import { aplicarPlano } from '../../core/aplicar.ts';
+import type { Balde } from '../../core/clickup/balde.ts';
+import type { ClienteClickUp } from '../../core/clickup/client.ts';
+import { ErroEsperado, ehErroEsperado } from '../../core/erros.ts';
+import { comoDuracao, custoDoPlano } from '../../core/plano/custo.ts';
+import { exigirDestinoPermitido } from '../../core/plano/destino.ts';
+import { planHash } from '../../core/plano/hash.ts';
+import { enumerarNos } from '../../core/plano/node_id.ts';
+import { abrirExecucao, registroDe } from '../../core/registro.ts';
+import { lerSelos } from '../../core/selos/arquivo.ts';
+import { lerTemplate } from '../../core/template/arquivo.ts';
+import { deIso, hoje, paraIso } from '../../core/template/datas.ts';
+import { buildPlan, type Plano } from '../../core/template/plano.ts';
+import { resolverVariaveis } from '../../core/template/vars.ts';
+import { tomarTrava, travaAtual } from '../../core/trava.ts';
+import { ONDE_POR_O_TOKEN } from '../../lib/config.ts';
+import { logger } from '../../lib/logger.ts';
+
+export const SAIDA_APLICAR = z.object({
+  execucao_id: z.number().optional(),
+  iniciada: z.boolean(),
+  destino: z.string(),
+  lista: z.string(),
+  requisicoes_previstas: z.number(),
+  estimativa: z.string(),
+  na_fila_atras_de: z.number().optional(),
+  motivo: z.string().optional(),
+});
+
+export const SAIDA_STATUS = z.object({
+  execucao_id: z.number(),
+  status: z.string(),
+  template: z.string(),
+  selo: z.string(),
+  destino: z.string(),
+  requisicoes: z.number(),
+  requisicoes_previstas: z.number().optional(),
+  escritas_ok: z.number(),
+  escritas_com_erro: z.number(),
+  escritas_incertas: z.number(),
+  restante: z.string().optional(),
+  criada_em: z.string(),
+  terminada_em: z.string().optional(),
+  lista_criada: z.string().optional(),
+  problemas: z.array(z.string()),
+});
+
+export type SaidaDeAplicar = z.infer<typeof SAIDA_APLICAR>;
+export type SaidaDeStatus = z.infer<typeof SAIDA_STATUS>;
+
+export interface Contexto {
+  readonly db: DatabaseSync;
+  readonly cliente: ClienteClickUp | undefined;
+  readonly balde: Balde | undefined;
+  readonly tokenFp: string | undefined;
+  readonly host?: string | undefined;
+  /**
+   * Onde o trabalho de segundo plano é entregue. O padrão solta a promessa (é o
+   * §8.4: a ferramenta responde na hora), e a suíte passa um coletor para poder
+   * **esperar o fim** — sem essa costura, testar uma execução assíncrona seria
+   * dormir e torcer.
+   */
+  readonly agendar?: ((trabalho: Promise<unknown>) => void) | undefined;
+}
+
+const soltar = (trabalho: Promise<unknown>): void => void trabalho;
+
+/**
+ * Cria de verdade. **Devolve na hora** o `execucao_id` e segue em segundo plano
+ * (§8.4): uma execução de `posts-instagram` leva ~1m30s, e nenhum host espera
+ * isso numa chamada de ferramenta.
+ *
+ * Três guardas antes de escrever a primeira linha, na ordem em que custam menos:
+ *
+ * 1. **token** — sem ele a escrita é impossível, e a frase diz onde pôr;
+ * 2. **`plan_hash`** — o plano é remontado aqui e o hash tem de bater. É o que
+ *    garante que **o que foi revisado é o que vai ser criado** (§4.2): template
+ *    editado, grade mexida ou outro token mudam o hash;
+ * 3. **destino na allowlist** — sem `CLICKUP_WRITE_SCOPE`, só o space de testes.
+ */
+export function aplicar(
+  c: Contexto,
+  args: {
+    readonly template: string;
+    readonly destino: string;
+    readonly plan_hash: string;
+    readonly selo?: string | undefined;
+    readonly vars?: Readonly<Record<string, string | number | boolean>> | undefined;
+    readonly start?: string | undefined;
+  },
+): SaidaDeAplicar {
+  if (!c.cliente || !c.tokenFp) {
+    throw new ErroEsperado('para criar no ClickUp é preciso um token.', ONDE_POR_O_TOKEN);
+  }
+
+  const destino = exigirDestinoPermitido(args.destino);
+  const { plano, sha, selo, vars } = montarPlano(args);
+
+  const hashDeAgora = planHash(plano, c.tokenFp);
+  if (args.plan_hash !== hashDeAgora) {
+    throw new ErroEsperado(
+      'o `plan_hash` não corresponde ao plano de agora.',
+      'Alguma coisa mudou entre o planejar e o aplicar: o template, a grade do selo, as variáveis, ' +
+        'a data base — ou o token é outro. Rode `planejar` de novo, confira, e use o hash novo. ' +
+        'Esta recusa é o que garante que o que foi revisado é o que vai ser criado.',
+    );
+  }
+
+  const custo = custoDoPlano(plano, c.balde?.ritmoPorMinuto);
+  const start = args.start === undefined ? hoje() : deIso(args.start);
+  const previsto = `${custo.requisicoes}`;
+  const comum = {
+    destino: `${destino.tipo}:${destino.id}`,
+    lista: String(plano.list['name']),
+    requisicoes_previstas: custo.requisicoes,
+    estimativa: custo.estimativa,
+  };
+
+  // Uma execução ativa por token (§8.6). A segunda NÃO começa: num servidor
+  // stdio, esperar dois minutos dentro de uma chamada de ferramenta estoura o
+  // tempo do host. Então ela recusa DIZENDO atrás de quem está e quanto falta.
+  const ocupada = travaAtual(c.db, c.tokenFp);
+  if (ocupada !== undefined) {
+    const falta = restanteDe(c.db, ocupada.execucaoId, c.balde?.ritmoPorMinuto);
+    return {
+      ...comum,
+      iniciada: false,
+      na_fila_atras_de: ocupada.execucaoId,
+      motivo:
+        `há uma execução ativa (#${ocupada.execucaoId}${falta ? `, ~${falta} restantes` : ''}) com este token, ` +
+        'e duas dividiriam o mesmo teto de 100 requisições por minuto — as duas ficariam lentas e ' +
+        'nenhuma estimativa valeria. Acompanhe com `status_execucao` e aplique esta quando aquela terminar.',
+    };
+  }
+
+  const registro = abrirExecucao(c.db, {
+    template: args.template,
+    templateSha: sha,
+    selo: selo ?? '(sem selo)',
+    // O `start` entra no `vars` gravado, e não é detalhe: sem ele, remontar o
+    // plano a partir da procedência usa HOJE, o hash nunca bate e a retomada
+    // fica permanentemente quebrada. Foi defeito antes de ser comentário.
+    vars: JSON.stringify({
+      ...(vars as Record<string, unknown>),
+      start: { valor: paraIso(start), origem: 'argumento' },
+    }),
+    planHash: hashDeAgora,
+    destino: `${destino.tipo}:${destino.id}`,
+    dryRun: false,
+    tokenFp: c.tokenFp,
+    ...(c.host === undefined ? {} : { host: c.host }),
+    soUsuario: process.env['USER'] ?? undefined,
+  });
+
+  const trava = tomarTrava(c.db, c.tokenFp, registro.execucaoId);
+  if (!trava.tomada) {
+    // Corrida com outro processo entre a leitura e a tomada: perder aqui é
+    // normal, e o certo é recusar como no caminho acima.
+    registro.finalizar('falhou');
+    return {
+      ...comum,
+      iniciada: false,
+      na_fila_atras_de: trava.execucaoId,
+      motivo: `outra execução (#${trava.execucaoId}) tomou a vez neste instante. Tente de novo em seguida.`,
+    };
+  }
+
+  const cliente = c.cliente;
+  const balde = c.balde;
+
+  // Segundo plano DENTRO do processo (§8.4): o host mantém o processo vivo
+  // enquanto a conversa existe, e se ele morrer no meio, `retomar_execucao`
+  // continua de onde parou — é caminho normal, não exceção (§8.5).
+  (c.agendar ?? soltar)(
+    aplicarPlano({
+      cliente,
+      plano,
+      destino,
+      registro,
+      ...(balde === undefined ? {} : { fichas: () => balde.fichas() }),
+    })
+      .catch((erro: unknown) => {
+        logger.error(
+          { erro: erro instanceof Error ? erro.message : String(erro) },
+          'execução falhou fora do previsto',
+        );
+        registro.item({
+          nodeId: 'execucao',
+          verbo: 'POST',
+          caminho: '(interno)',
+          estado: 'erro',
+          erro: ehErroEsperado(erro) ? erro.frase : String(erro),
+        });
+        registro.finalizar('falhou');
+      })
+      .finally(() => trava.liberar()),
+  );
+
+  logger.info({ execucao: registro.execucaoId, previsto }, 'execução iniciada em segundo plano');
+
+  return { ...comum, iniciada: true, execucao_id: registro.execucaoId };
+}
+
+export function textoDeAplicar(s: SaidaDeAplicar): string {
+  if (!s.iniciada) {
+    return [
+      `NÃO iniciada: ${s.motivo}`,
+      '',
+      `O plano continua válido: ${s.lista} em ${s.destino}, ${s.requisicoes_previstas} requisições ` +
+        `(~${s.estimativa}).`,
+    ].join('\n');
+  }
+  return [
+    `Execução #${s.execucao_id} começou em segundo plano.`,
+    `${s.lista} em ${s.destino}: ${s.requisicoes_previstas} requisições, ~${s.estimativa}.`,
+    '',
+    `Acompanhe com \`status_execucao\` (execucao_id: ${s.execucao_id}) — ele conta requisições, não ` +
+      'tarefas, porque é a unidade que corresponde ao tempo real. E não gasta ficha do ClickUp.',
+  ].join('\n');
+}
+
+interface LinhaDaExecucao {
+  id: number;
+  template: string;
+  selo: string;
+  destino: string;
+  status: string;
+  requisicoes: number;
+  criada_em: string;
+  terminada_em: string | null;
+}
+
+/**
+ * O progresso, contando **requisições** (§8.4) — e **sem gastar ficha do
+ * ClickUp**: tudo sai do registro local.
+ */
+export function statusExecucao(c: Contexto, execucaoId: number): SaidaDeStatus {
+  const linha = c.db
+    .prepare(
+      'SELECT id, template, selo, destino, status, requisicoes, criada_em, terminada_em FROM execucoes WHERE id = ?',
+    )
+    .get(execucaoId) as unknown as LinhaDaExecucao | undefined;
+
+  if (linha === undefined) {
+    throw new ErroEsperado(
+      `não há execução #${execucaoId} no registro.`,
+      'Use `minhas_execucoes` para ver as que existem.',
+    );
+  }
+
+  const contagem = c.db
+    .prepare(`SELECT estado, COUNT(*) AS n FROM execucao_itens WHERE execucao_id = ? GROUP BY estado`)
+    .all(execucaoId) as unknown as { estado: string; n: number }[];
+  const por = (estado: string) => contagem.find((x) => x.estado === estado)?.n ?? 0;
+
+  const lista = c.db
+    .prepare(
+      "SELECT clickup_id FROM execucao_itens WHERE execucao_id = ? AND node_id = 'list' AND estado = 'ok'",
+    )
+    .get(execucaoId) as unknown as { clickup_id: string } | undefined;
+
+  const problemas = (
+    c.db
+      .prepare(
+        `SELECT corpo_resumo, erro FROM execucao_itens
+          WHERE execucao_id = ? AND estado <> 'ok' ORDER BY seq LIMIT 10`,
+      )
+      .all(execucaoId) as unknown as { corpo_resumo: string | null; erro: string | null }[]
+  ).map((p) => `${p.corpo_resumo ?? '(sem rótulo)'}: ${p.erro ?? 'sem detalhe'}`);
+
+  const previstas = previstasDe(c.db, execucaoId);
+  const restante =
+    linha.status === 'aplicando' && previstas !== undefined
+      ? comoDuracao(
+          Math.max(0, Math.ceil(((previstas - linha.requisicoes) / (c.balde?.ritmoPorMinuto ?? 85)) * 60)),
+        )
+      : undefined;
+
+  return {
+    execucao_id: linha.id,
+    status: linha.status,
+    template: linha.template,
+    selo: linha.selo,
+    destino: linha.destino,
+    requisicoes: linha.requisicoes,
+    ...(previstas === undefined ? {} : { requisicoes_previstas: previstas }),
+    escritas_ok: por('ok'),
+    escritas_com_erro: por('erro'),
+    escritas_incertas: por('incerto'),
+    ...(restante === undefined ? {} : { restante }),
+    criada_em: linha.criada_em,
+    ...(linha.terminada_em === null ? {} : { terminada_em: linha.terminada_em }),
+    ...(lista === undefined ? {} : { lista_criada: lista.clickup_id }),
+    problemas,
+  };
+}
+
+export function textoDeStatus(s: SaidaDeStatus): string {
+  const linhas = [
+    `Execução #${s.execucao_id} — ${s.status}: ${s.requisicoes}` +
+      `${s.requisicoes_previstas === undefined ? '' : `/${s.requisicoes_previstas}`} requisições` +
+      `${s.restante === undefined ? '' : `, ~${s.restante} restantes`}.`,
+    `${s.template}${s.selo === '(sem selo)' ? '' : ` × ${s.selo}`} em ${s.destino}` +
+      `${s.lista_criada === undefined ? '' : ` — lista ${s.lista_criada}`}`,
+    `Escritas: ${s.escritas_ok} ok, ${s.escritas_com_erro} com erro, ${s.escritas_incertas} incerta(s).`,
+  ];
+  if (s.escritas_incertas > 0) {
+    linhas.push(
+      'As incertas podem ter acontecido do outro lado. `retomar_execucao` reconcilia com uma leitura ' +
+        'da lista antes de decidir criar — não repita cegamente.',
+    );
+  }
+  if (s.problemas.length > 0) linhas.push('', 'Problemas:', ...s.problemas.map((p) => `  ${p}`));
+  return linhas.join('\n');
+}
+
+/** As requisições previstas, remontando o plano a partir da procedência. */
+function previstasDe(db: DatabaseSync, execucaoId: number): number | undefined {
+  const linha = db
+    .prepare('SELECT template, selo, vars FROM execucoes WHERE id = ?')
+    .get(execucaoId) as unknown as { template: string; selo: string; vars: string } | undefined;
+  if (linha === undefined) return undefined;
+  try {
+    const vars = JSON.parse(linha.vars) as Record<string, { valor: string }>;
+    const { plano } = montarPlano({
+      template: linha.template,
+      ...(linha.selo === '(sem selo)' ? {} : { selo: linha.selo }),
+      vars: Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, v.valor])),
+      ...(vars['start']?.valor === undefined ? {} : { start: vars['start'].valor }),
+    });
+    return enumerarNos(plano).length;
+  } catch {
+    // Template mudou desde a execução: a contagem não vale mais, e inventar um
+    // número seria pior que não ter.
+    return undefined;
+  }
+}
+
+function restanteDe(db: DatabaseSync, execucaoId: number, ritmo = 85): string | undefined {
+  const linha = db.prepare('SELECT requisicoes FROM execucoes WHERE id = ?').get(execucaoId) as unknown as
+    | { requisicoes: number }
+    | undefined;
+  const previstas = previstasDe(db, execucaoId);
+  if (linha === undefined || previstas === undefined) return undefined;
+  return comoDuracao(Math.max(0, Math.ceil(((previstas - linha.requisicoes) / ritmo) * 60)));
+}
+
+/** Remonta o plano como o `planejar` faria — é o que o hash confere. */
+export function montarPlano(args: {
+  readonly template: string;
+  readonly selo?: string | undefined;
+  readonly vars?: Readonly<Record<string, string | number | boolean>> | undefined;
+  readonly start?: string | undefined;
+}): { plano: Plano; sha: string; selo: string | undefined; vars: unknown } {
+  const t = lerTemplate(args.template);
+  const selos = lerSelos();
+  const argumentos = { ...args.vars, ...(args.selo === undefined ? {} : { selo: args.selo }) };
+  const resolucao = resolverVariaveis({ template: t.template, argumentos, selos });
+  const start = args.start === undefined ? hoje() : deIso(args.start);
+  const grade = resolucao.selo ? selos[resolucao.selo.slug]?.grade : undefined;
+
+  const plano = buildPlan({
+    template: t.template,
+    variaveis: Object.fromEntries(Object.entries(resolucao.valores).map(([k, v]) => [k, v.valor])),
+    start,
+    ...(resolucao.selo && grade ? { fonte: { selo: resolucao.selo.slug, grade } } : {}),
+  });
+
+  return { plano, sha: t.sha, selo: resolucao.selo?.slug, vars: resolucao.valores };
+}
+
+export const SAIDA_RETOMAR = z.object({
+  execucao_id: z.number(),
+  iniciada: z.boolean(),
+  reconciliados: z.number(),
+  ja_criados: z.number(),
+  faltando: z.number(),
+  requisicoes_de_reconciliacao: z.number(),
+  motivo: z.string().optional(),
+});
+
+export type SaidaDeRetomar = z.infer<typeof SAIDA_RETOMAR>;
+
+/**
+ * Tarefa 3b.5: continuar de onde parou, **sem duplicar nada**.
+ *
+ * Num MCP local isto é caminho normal, não exceção: fechar o host mata o
+ * processo (§2.4, §8.5). A retomada tem três passos, e o do meio é o que custa
+ * uma requisição e paga por si:
+ *
+ * 1. **Replaneja** e confere o `plan_hash`. Se o template ou a grade mudaram, o
+ *    plano é outro — retomar com ele criaria uma mistura dos dois.
+ * 2. **Reconcilia os `incerto`** com **uma** leitura da lista. Um `POST` que
+ *    falhou por tempo ou 5xx pode ter funcionado do outro lado (§8.8), e repetir
+ *    cegamente é como se duplica. A leitura casa por nome **e pela tarefa mãe**,
+ *    que é o que distingue `LP Box/Copy` de `LP Combo/Copy`.
+ * 3. **Aplica**, pulando todo nó que já tem `clickup_id`.
+ */
+export async function retomar(c: Contexto, execucaoId: number): Promise<SaidaDeRetomar> {
+  if (!c.cliente || !c.tokenFp) {
+    throw new ErroEsperado('para retomar uma execução é preciso um token.', ONDE_POR_O_TOKEN);
+  }
+
+  const linha = c.db
+    .prepare('SELECT template, selo, vars, plan_hash, destino, token_fp, status FROM execucoes WHERE id = ?')
+    .get(execucaoId) as unknown as
+    | {
+        template: string;
+        selo: string;
+        vars: string;
+        plan_hash: string;
+        destino: string;
+        token_fp: string;
+        status: string;
+      }
+    | undefined;
+
+  if (linha === undefined) {
+    throw new ErroEsperado(`não há execução #${execucaoId} no registro.`, 'Use `minhas_execucoes`.');
+  }
+  if (linha.token_fp !== c.tokenFp) {
+    throw new ErroEsperado(
+      `a execução #${execucaoId} foi feita com outro token (${linha.token_fp}).`,
+      'Retomar com token diferente criaria com outro autor e, possivelmente, em outro alcance.',
+    );
+  }
+  if (linha.status === 'concluida') {
+    return {
+      execucao_id: execucaoId,
+      iniciada: false,
+      reconciliados: 0,
+      ja_criados: 0,
+      faltando: 0,
+      requisicoes_de_reconciliacao: 0,
+      motivo: 'esta execução está concluída: não há o que retomar.',
+    };
+  }
+
+  const vars = JSON.parse(linha.vars) as Record<string, { valor: string }>;
+  const { plano } = montarPlano({
+    template: linha.template,
+    ...(linha.selo === '(sem selo)' ? {} : { selo: linha.selo }),
+    vars: Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, v.valor])),
+    ...(vars['start']?.valor === undefined ? {} : { start: vars['start'].valor }),
+  });
+
+  const hashDeAgora = planHash(plano, c.tokenFp);
+  if (hashDeAgora !== linha.plan_hash) {
+    throw new ErroEsperado(
+      `o plano de #${execucaoId} não é mais o mesmo: o template, a grade do selo ou as variáveis mudaram.`,
+      'Retomar com um plano diferente criaria uma mistura dos dois. Rode `planejar` e `aplicar` de ' +
+        'novo, e trate a execução antiga como parcial — `minhas_execucoes` mostra o que ela criou.',
+    );
+  }
+
+  const registro = registroDe(c.db, execucaoId);
+  const destino = exigirDestinoPermitido(linha.destino);
+  const nos = enumerarNos(plano);
+
+  const antes = c.cliente.requisicoes();
+  const reconciliados = await reconciliarIncertos(c, registro, plano);
+  const requisicoesDeReconciliacao = c.cliente.requisicoes() - antes;
+
+  const jaCriados = nos.filter((n) => registro.idJaCriado(n.nodeId) !== undefined).length;
+  const faltando = nos.length - jaCriados;
+
+  const trava = tomarTrava(c.db, c.tokenFp, execucaoId);
+  if (!trava.tomada) {
+    return {
+      execucao_id: execucaoId,
+      iniciada: false,
+      reconciliados,
+      ja_criados: jaCriados,
+      faltando,
+      requisicoes_de_reconciliacao: requisicoesDeReconciliacao,
+      motivo: `há uma execução ativa (#${trava.execucaoId}) com este token. Espere ela terminar.`,
+    };
+  }
+
+  const cliente = c.cliente;
+  const balde = c.balde;
+  (c.agendar ?? soltar)(
+    aplicarPlano({
+      cliente,
+      plano,
+      destino,
+      registro,
+      ...(balde === undefined ? {} : { fichas: () => balde.fichas() }),
+    })
+      .catch((erro: unknown) => {
+        logger.error({ erro: erro instanceof Error ? erro.message : String(erro) }, 'retomada falhou');
+        registro.finalizar('falhou');
+      })
+      .finally(() => trava.liberar()),
+  );
+
+  return {
+    execucao_id: execucaoId,
+    iniciada: true,
+    reconciliados,
+    ja_criados: jaCriados,
+    faltando,
+    requisicoes_de_reconciliacao: requisicoesDeReconciliacao,
+  };
+}
+
+/**
+ * **Uma** leitura da lista resolve todos os `incerto` de uma vez. A chave é
+ * `(id da tarefa mãe, nome normalizado)`: sem a mãe, `Copy` de `LP Box` e `Copy`
+ * de `LP Combo` seriam a mesma coisa, e a reconciliação marcaria uma como criada
+ * sem que ela exista.
+ */
+async function reconciliarIncertos(
+  c: Contexto,
+  registro: ReturnType<typeof registroDe>,
+  plano: Plano,
+): Promise<number> {
+  const incertos = new Set(registro.nosIncertos());
+  if (incertos.size === 0) return 0;
+
+  const listaId = registro.idJaCriado('list');
+  if (listaId === undefined || !c.cliente) return 0;
+
+  interface TarefaExistente {
+    id?: unknown;
+    name?: unknown;
+    parent?: unknown;
+  }
+  const existentes = await c.cliente.todasAsPaginas<TarefaExistente>('/list/' + listaId + '/task', 'tasks', {
+    subtasks: true,
+    include_closed: true,
+  });
+
+  const porChave = new Map<string, string>();
+  for (const t of existentes) {
+    const id = t.id === undefined || t.id === null ? '' : String(t.id);
+    if (!id) continue;
+    porChave.set(
+      chave(t.parent === undefined || t.parent === null ? undefined : String(t.parent), String(t.name ?? '')),
+      id,
+    );
+  }
+
+  let reconciliados = 0;
+  // Nível a nível, porque a chave de um nó depende do id da mãe.
+  const andar = (
+    tarefas: readonly Plano['tasks'][number][],
+    caminho: number[],
+    paiId: string | undefined,
+  ): void => {
+    tarefas.forEach((tarefa, i) => {
+      const no = noDaTarefaLocal([...caminho, i]);
+      let id = registro.idJaCriado(no);
+
+      if (id === undefined && incertos.has(no)) {
+        const achado = porChave.get(chave(paiId, String(tarefa.corpo['name'])));
+        if (achado !== undefined) {
+          // Existia do outro lado: registra como criada para o aplicar pular.
+          registro.item({
+            nodeId: no,
+            verbo: 'POST',
+            caminho: `/list/${listaId}/task`,
+            corpoResumo: `reconciliado: ${String(tarefa.corpo['name'])}`,
+            estado: 'ok',
+            clickupId: achado,
+          });
+          reconciliados += 1;
+          id = achado;
+        }
+      }
+
+      andar(tarefa.subtasks, [...caminho, i], id);
+    });
+  };
+  andar(plano.tasks, [], undefined);
+
+  return reconciliados;
+}
+
+const chave = (paiId: string | undefined, nome: string) => `${paiId ?? ''}|${nome.trim().toLowerCase()}`;
+
+function noDaTarefaLocal(caminho: readonly number[]): string {
+  return caminho.map((i, nivel) => `${nivel === 0 ? 'task' : 'sub'}[${i}]`).join('/');
+}
+
+export function textoDeRetomar(s: SaidaDeRetomar): string {
+  if (!s.iniciada) return `Não retomada: ${s.motivo}`;
+  const linhas = [
+    `Execução #${s.execucao_id} retomada em segundo plano.`,
+    `${s.ja_criados} nó(s) já criados, ${s.faltando} faltando.`,
+  ];
+  if (s.reconciliados > 0) {
+    linhas.push(
+      `${s.reconciliados} escrita(s) incerta(s) foram reconciliadas: existiam no ClickUp e NÃO serão ` +
+        `recriadas (${s.requisicoes_de_reconciliacao} requisição de leitura).`,
+    );
+  }
+  linhas.push('', `Acompanhe com \`status_execucao\` (execucao_id: ${s.execucao_id}).`);
+  return linhas.join('\n');
+}
+
+export const SAIDA_MINHAS = z.object({
+  execucoes: z.array(
+    z.object({
+      execucao_id: z.number(),
+      status: z.string(),
+      template: z.string(),
+      selo: z.string(),
+      destino: z.string(),
+      requisicoes: z.number(),
+      criada_em: z.string(),
+      lista_criada: z.string().optional(),
+    }),
+  ),
+});
+
+export type SaidaDeMinhas = z.infer<typeof SAIDA_MINHAS>;
+
+/** O histórico: é por aqui que se acha o `execucao_id` de uma retomada. */
+export function minhasExecucoes(c: Contexto, limite = 20): SaidaDeMinhas {
+  const linhas = c.db
+    .prepare(
+      `SELECT e.id, e.status, e.template, e.selo, e.destino, e.requisicoes, e.criada_em,
+              (SELECT clickup_id FROM execucao_itens i
+                WHERE i.execucao_id = e.id AND i.node_id = 'list' AND i.estado = 'ok') AS lista
+         FROM execucoes e ORDER BY e.id DESC LIMIT ?`,
+    )
+    .all(limite) as unknown as {
+    id: number;
+    status: string;
+    template: string;
+    selo: string;
+    destino: string;
+    requisicoes: number;
+    criada_em: string;
+    lista: string | null;
+  }[];
+
+  return {
+    execucoes: linhas.map((l) => ({
+      execucao_id: l.id,
+      status: l.status,
+      template: l.template,
+      selo: l.selo,
+      destino: l.destino,
+      requisicoes: l.requisicoes,
+      criada_em: l.criada_em,
+      ...(l.lista === null ? {} : { lista_criada: l.lista }),
+    })),
+  };
+}
+
+export function textoDeMinhas(s: SaidaDeMinhas): string {
+  if (s.execucoes.length === 0) return 'Nenhuma execução no registro ainda.';
+  const linhas = [`${s.execucoes.length} execução(ões), da mais recente:`];
+  for (const e of s.execucoes) {
+    linhas.push(
+      `  #${String(e.execucao_id).padEnd(4)} ${e.status.padEnd(10)} ${e.template.padEnd(17)} ` +
+        `${e.selo.padEnd(12)} ${e.requisicoes} req · ${e.criada_em.slice(0, 16).replace('T', ' ')}` +
+        `${e.lista_criada === undefined ? '' : ` · lista ${e.lista_criada}`}`,
+    );
+  }
+  linhas.push('', 'Execução `parcial` ou `falhou` pode ser retomada com `retomar_execucao`.');
+  return linhas.join('\n');
+}

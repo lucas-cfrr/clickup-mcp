@@ -11,6 +11,21 @@ import { bancoDoServidor } from '../lib/db.ts';
 import { identificarHost } from '../lib/host.ts';
 import { logger } from '../lib/logger.ts';
 import { CAPACIDADES } from './capacidades.ts';
+import {
+  aplicar,
+  type Contexto,
+  minhasExecucoes,
+  retomar,
+  SAIDA_APLICAR,
+  SAIDA_MINHAS,
+  SAIDA_RETOMAR,
+  SAIDA_STATUS,
+  statusExecucao,
+  textoDeAplicar,
+  textoDeMinhas,
+  textoDeRetomar,
+  textoDeStatus,
+} from './tools/aplicar.ts';
 import { arvore, comoTexto as arvoreComoTexto, SAIDA as SAIDA_ARVORE } from './tools/arvore.ts';
 import { comoTexto as conferirComoTexto, conferir, SAIDA as SAIDA_CONFERIR } from './tools/conferir_selos.ts';
 import {
@@ -353,6 +368,101 @@ export function criarServidor(): McpServer {
       }),
   );
 
+  servidor.registerTool(
+    'aplicar',
+    {
+      title: 'Aplicar o plano no ClickUp',
+      description:
+        'CRIA de verdade no ClickUp a lista, os status, os campos e todas as tarefas do plano. É a ' +
+        'única ferramenta deste servidor que escreve. Exige o `plan_hash` devolvido por `planejar`: ' +
+        'se o template, a grade do selo, as variáveis ou o token mudaram, a chamada é recusada — é o ' +
+        'que garante que o que foi revisado é o que vai ser criado. Devolve o `execucao_id` NA HORA e ' +
+        'segue em segundo plano; acompanhe com `status_execucao`. Uma execução ativa por token: a ' +
+        'segunda não começa, e a resposta diz atrás de quem está. Não apaga nada, nunca.',
+      inputSchema: z.object({
+        template: z.string().describe('O template a aplicar.'),
+        destino: z
+          .string()
+          .describe('Onde criar: space:<id> ou folder:<id>, dentro da allowlist de escrita.'),
+        plan_hash: z
+          .string()
+          .describe('O hash devolvido por `planejar`. Sem ele, ou diferente, a chamada é recusada.'),
+        selo: z.string().optional().describe('O selo, nos templates que atribuem por selo.'),
+        vars: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
+        start: z.string().optional().describe('A data base, AAAA-MM-DD. Precisa ser a MESMA do planejar.'),
+      }),
+      outputSchema: SAIDA_APLICAR,
+    },
+    async (args) =>
+      responder(async () => {
+        const host = identificarHost(servidor.server.getClientVersion()?.name).nome;
+        const saida = aplicar(contextoDoClickUp(host), {
+          template: args.template,
+          destino: args.destino,
+          plan_hash: args.plan_hash,
+          selo: args.selo,
+          vars: args.vars,
+          start: args.start,
+        });
+        return { texto: textoDeAplicar(saida), estruturado: saida };
+      }),
+  );
+
+  servidor.registerTool(
+    'status_execucao',
+    {
+      title: 'Status de uma execução',
+      description:
+        'Progresso de uma execução, contando REQUISIÇÕES e não tarefas — é a unidade que corresponde ' +
+        'ao tempo real. Diz quantas escritas foram ok, quantas falharam e quantas ficaram incertas, ' +
+        'e lista os problemas. Responde do registro local: não gasta nenhuma ficha do ClickUp.',
+      inputSchema: z.object({ execucao_id: z.number().int().positive() }),
+      outputSchema: SAIDA_STATUS,
+    },
+    async (args) =>
+      responder(async () => {
+        const saida = statusExecucao(contextoDoClickUp(), args.execucao_id);
+        return { texto: textoDeStatus(saida), estruturado: saida };
+      }),
+  );
+
+  servidor.registerTool(
+    'retomar_execucao',
+    {
+      title: 'Retomar uma execução',
+      description:
+        'Continua uma execução que parou no meio — fechar o host mata o processo, então isto é ' +
+        'caminho normal. Replaneja, confere que o plano é o mesmo, reconcilia as escritas INCERTAS ' +
+        'com uma única leitura da lista (uma escrita que falhou por tempo pode ter funcionado do ' +
+        'outro lado) e cria só o que falta. Não duplica tarefa: todo nó que já tem id é pulado.',
+      inputSchema: z.object({ execucao_id: z.number().int().positive() }),
+      outputSchema: SAIDA_RETOMAR,
+    },
+    async (args) =>
+      responder(async () => {
+        const saida = await retomar(contextoDoClickUp(), args.execucao_id);
+        return { texto: textoDeRetomar(saida), estruturado: saida };
+      }),
+  );
+
+  servidor.registerTool(
+    'minhas_execucoes',
+    {
+      title: 'Minhas execuções',
+      description:
+        'Histórico das execuções deste banco local, da mais recente: template, selo, destino, ' +
+        'quantas requisições gastaram, e o id da lista criada. É por aqui que se acha o ' +
+        '`execucao_id` para `status_execucao` ou `retomar_execucao`. Leitura local, sem API.',
+      inputSchema: z.object({ limite: z.number().int().positive().optional() }),
+      outputSchema: SAIDA_MINHAS,
+    },
+    async (args) =>
+      responder(async () => {
+        const saida = minhasExecucoes(contextoDoClickUp(), args.limite ?? 20);
+        return { texto: textoDeMinhas(saida), estruturado: saida };
+      }),
+  );
+
   // Os quatro deltas do §4.4. São quatro ferramentas pequenas em vez de uma
   // "atualizar selo" porque um modelo que recebe o objeto inteiro reenvia o que
   // ele ACHA que havia, e a linha que ele não conhecia some sem erro nenhum.
@@ -450,10 +560,29 @@ export function criarServidor(): McpServer {
  * aberto aqui — na primeira vez que alguém de fato vai falar com a API.
  */
 function clienteDoToken(): ClienteClickUp | undefined {
+  return contextoDoClickUp().cliente;
+}
+
+/**
+ * Tudo que uma ferramenta de escrita precisa, montado de uma vez: o banco, o
+ * cliente com balde, a impressão digital do token. Sem token, o cliente e a
+ * impressão vêm `undefined` e cada ferramenta recusa com a frase dela — é o
+ * §2.3: ausência de token não derruba o servidor, só impede a escrita.
+ */
+function contextoDoClickUp(host?: string): Contexto {
+  const db = bancoDoServidor();
   const token = lerToken();
-  if (!token) return undefined;
-  const balde = criarBalde({ db: bancoDoServidor(), tokenFp: impressaoDigital(token.valor) });
-  return criarCliente({ token: token.valor, balde });
+  if (!token) return { db, cliente: undefined, balde: undefined, tokenFp: undefined };
+
+  const tokenFp = impressaoDigital(token.valor);
+  const balde = criarBalde({ db, tokenFp });
+  return {
+    db,
+    cliente: criarCliente({ token: token.valor, balde }),
+    balde,
+    tokenFp,
+    ...(host === undefined ? {} : { host }),
+  };
 }
 
 /** A impressão digital do token, que entra no `plan_hash` (3a.5). */

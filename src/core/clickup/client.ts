@@ -32,6 +32,29 @@ import { RELOGIO_REAL, type Relogio } from './balde.ts';
 
 export const BASE_PADRAO = 'https://api.clickup.com/api/v2';
 
+/**
+ * Falha vinda do ClickUp, com o que o chamador precisa para **decidir**: um 4xx
+ * é recusa (nada foi criado), e rede caída ou 5xx num `POST` é **incerto** — a
+ * requisição pode ter chegado. É essa diferença que o §8.8 transforma em
+ * política: `incerto` nunca é repetido cegamente, é reconciliado na retomada.
+ */
+export class ErroDoClickUp extends ErroEsperado {
+  readonly status: number | undefined;
+  readonly deRede: boolean;
+
+  constructor(mensagem: string, dica: string | undefined, dados: { status?: number; deRede?: boolean }) {
+    super(mensagem, dica);
+    this.name = 'ErroDoClickUp';
+    this.status = dados.status;
+    this.deRede = dados.deRede ?? false;
+  }
+
+  /** O resultado de uma escrita que pode ter acontecido do outro lado. */
+  get incerto(): boolean {
+    return this.deRede || (this.status !== undefined && this.status >= 500);
+  }
+}
+
 /** Quantas vezes uma leitura é repetida depois da primeira falha. */
 export const TENTATIVAS_PADRAO = 3;
 
@@ -93,10 +116,11 @@ export function criarCliente(opcoes: {
         });
       } catch (erro) {
         if (!repetivel || tentativa >= maxTentativas) {
-          throw new ErroEsperado(
+          throw new ErroDoClickUp(
             `não foi possível falar com o ClickUp (${metodo} ${caminho}).`,
             `A rede recusou a conexão: ${erro instanceof Error ? erro.message : String(erro)}` +
               (repetivel ? ` (depois de ${tentativa + 1} tentativas)` : ''),
+            { deRede: true },
           );
         }
         esperado += await esperar(relogio, recuo(tentativa));
@@ -194,35 +218,37 @@ function numero(resposta: Response, cabecalho: string): number | undefined {
   return Number(bruto.trim());
 }
 
-function erroDeStatus(status: number, metodo: string, caminho: string): ErroEsperado {
+function erroDeStatus(status: number, metodo: string, caminho: string): ErroDoClickUp {
   const onde = `${metodo} ${caminho}`;
+  const como = (mensagem: string, dica?: string) => new ErroDoClickUp(mensagem, dica, { status });
+
   if (status === 401) {
-    return new ErroEsperado(`o ClickUp recusou o token (401 em ${onde}).`, ONDE_POR_O_TOKEN);
+    return como(`o ClickUp recusou o token (401 em ${onde}).`, ONDE_POR_O_TOKEN);
   }
   if (status === 403) {
-    return new ErroEsperado(
+    return como(
       `o token não tem permissão para ${onde} (403).`,
       'O token é pessoal: ele alcança o que a pessoa dele alcança no ClickUp, nada além.',
     );
   }
   if (status === 404) {
-    return new ErroEsperado(
+    return como(
       `o ClickUp não achou o que ${onde} pediu (404).`,
       'Normalmente é id de space, folder ou lista que não existe mais — ou que pertence a outro workspace.',
     );
   }
   if (status === 429) {
-    return new ErroEsperado(
+    return como(
       `o ClickUp cortou por ritmo (429 em ${onde}), e as repetições não bastaram.`,
       'O teto é de 100 requisições por minuto por token, e o mesmo token é usado pela CLI e pelo ' +
         'dashboard. Espere um minuto e repita.',
     );
   }
   if (status >= 500) {
-    return new ErroEsperado(
+    return como(
       `o ClickUp respondeu ${status} em ${onde}, e as repetições não bastaram.`,
       'É erro do lado deles.',
     );
   }
-  return new ErroEsperado(`o ClickUp respondeu ${status} em ${onde}.`);
+  return como(`o ClickUp respondeu ${status} em ${onde}.`);
 }
