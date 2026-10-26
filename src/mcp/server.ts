@@ -9,6 +9,7 @@ import { bancoDoServidor } from '../lib/db.ts';
 import { identificarHost } from '../lib/host.ts';
 import { logger } from '../lib/logger.ts';
 import { CAPACIDADES } from './capacidades.ts';
+import { comoTexto as conferirComoTexto, conferir, SAIDA as SAIDA_CONFERIR } from './tools/conferir_selos.ts';
 import {
   comoTexto as importarComoTexto,
   importar,
@@ -167,6 +168,32 @@ export function criarServidor(): McpServer {
       responder(async () => {
         const saida = lerSeloCompleto(args.selo);
         return { texto: textoDeLer(saida), estruturado: saida };
+      }),
+  );
+
+  servidor.registerTool(
+    'conferir_selos',
+    {
+      title: 'Conferir os selos',
+      description:
+        'Reconfere todo id guardado no cadastro contra os membros do workspace e devolve três ' +
+        'listas: ids que não estão mais lá, nomes que mudaram no ClickUp, e linhas sem ninguém. ' +
+        'Avisa também quando o cadastro está modificado e não commitado, ou atrás do remoto. ' +
+        'Responde do cache de membros, sem tocar a API; para conferir contra o workspace de agora, ' +
+        'rode `membros` com `atualizar: true` primeiro. Não conserta nada — a correção é delta.',
+      inputSchema: z.object({
+        selo: z.string().optional().describe('Confere um selo só. Sem isto, confere todos.'),
+      }),
+      outputSchema: SAIDA_CONFERIR,
+    },
+    async (args) =>
+      responder(async () => {
+        const saida = conferir({
+          db: bancoDoServidor(),
+          git: gitDosSelos(raizDoRepo()),
+          selo: args.selo,
+        });
+        return { texto: conferirComoTexto(saida), estruturado: saida };
       }),
   );
 
