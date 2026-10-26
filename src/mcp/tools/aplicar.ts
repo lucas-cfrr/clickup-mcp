@@ -8,7 +8,7 @@ import { comoDuracao, custoDoPlano } from '../../core/plano/custo.ts';
 import { exigirDestinoPermitido } from '../../core/plano/destino.ts';
 import { planHash } from '../../core/plano/hash.ts';
 import { montarPlano } from '../../core/plano/montar.ts';
-import { enumerarNos } from '../../core/plano/node_id.ts';
+import { enumerarNos, NO_DA_LISTA, noDaTarefa } from '../../core/plano/node_id.ts';
 import {
   acompanhar,
   esperarExecucao,
@@ -607,7 +607,7 @@ async function reconciliarIncertos(
   const incertos = new Set(registro.nosIncertos());
   if (incertos.size === 0) return 0;
 
-  const listaId = registro.idJaCriado('list');
+  const listaId = registro.idJaCriado(NO_DA_LISTA);
   if (listaId === undefined || !c.cliente) return 0;
 
   interface TarefaExistente {
@@ -631,14 +631,17 @@ async function reconciliarIncertos(
   }
 
   let reconciliados = 0;
-  // Nível a nível, porque a chave de um nó depende do id da mãe.
+  // Nível a nível, porque a chave de um nó depende do id da mãe. E o `node_id`
+  // vem do `core/plano/node_id.ts`, nunca de uma fórmula escrita aqui: se os dois
+  // divergirem, a reconciliação marca como criado um nó que o `aplicar` não
+  // reconhece — e o sintoma é tarefa que o registro jura existir e não existe.
   const andar = (
     tarefas: readonly Plano['tasks'][number][],
     caminho: number[],
     paiId: string | undefined,
   ): void => {
     tarefas.forEach((tarefa, i) => {
-      const no = noDaTarefaLocal([...caminho, i]);
+      const no = noDaTarefa([...caminho, i]);
       let id = registro.idJaCriado(no);
 
       if (id === undefined && incertos.has(no)) {
@@ -667,10 +670,6 @@ async function reconciliarIncertos(
 }
 
 const chave = (paiId: string | undefined, nome: string) => `${paiId ?? ''}|${nome.trim().toLowerCase()}`;
-
-function noDaTarefaLocal(caminho: readonly number[]): string {
-  return caminho.map((i, nivel) => `${nivel === 0 ? 'task' : 'sub'}[${i}]`).join('/');
-}
 
 export function textoDeRetomar(s: SaidaDeRetomar): string {
   if (!s.iniciada) return `Não retomada: ${s.motivo}`;
