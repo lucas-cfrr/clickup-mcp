@@ -19,7 +19,7 @@ import { ErroEsperado } from '../erros.ts';
 import { lerSelos } from './arquivo.ts';
 import type { MembroDoCache } from './deltas.ts';
 import type { EstadoDoRemoto, GitSelos } from './git.ts';
-import type { Pessoa } from './schema.ts';
+import { acharSelo, type Pessoa } from './schema.ts';
 
 export interface PessoaNaGrade {
   readonly selo: string;
@@ -69,6 +69,25 @@ export function conferirSelos(opcoes: {
   }
 
   const selos = lerSelos(opcoes.caminho);
+
+  // O selo pedido é achado como em todo o resto do produto: por slug ou por
+  // nome, sem diferenciar acento e maiúscula (§4.3). Comparar com a chave do
+  // arquivo fazia `conferir_selos(selo: 'Logos')` — a mesma grafia que o
+  // `planejar` aceita — conferir ZERO pessoa e responder `em_ordem: true`: um
+  // "está tudo certo" falso, na única ferramenta que existe para avisar de
+  // deriva. E selo que não existe agora RECUSA dizendo quais existem, em vez de
+  // devolver um relatório vazio que parece cadastro limpo.
+  const pedido = opcoes.selo === undefined ? undefined : acharSelo(selos, opcoes.selo);
+  if (opcoes.selo !== undefined && pedido === undefined) {
+    throw new ErroEsperado(
+      `não existe selo '${opcoes.selo}' no cadastro.`,
+      `Os selos cadastrados são: ${Object.keys(selos).join(', ')}. (Também vale o nome: ` +
+        `${Object.values(selos)
+          .map((x) => x.nome)
+          .join(', ')}.)`,
+    );
+  }
+
   const porId = new Map(opcoes.membros.map((m) => [m.id, m] as const));
 
   const desaparecidos: Desaparecido[] = [];
@@ -77,7 +96,7 @@ export function conferirSelos(opcoes: {
   let pessoasConferidas = 0;
 
   for (const [slug, selo] of Object.entries(selos)) {
-    if (opcoes.selo !== undefined && slug !== opcoes.selo) continue;
+    if (pedido !== undefined && slug !== pedido.slug) continue;
 
     for (const [linha, pessoas] of Object.entries(selo.grade)) {
       if (pessoas.length === 0) linhasVazias.push({ selo: slug, linha });
