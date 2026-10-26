@@ -1,12 +1,17 @@
 # Plano de implementação — `clickup-mcp` v3
 
 23/10/2026 · deriva do [`ESCOPO-V3.md`](docs/ESCOPO-V3.md) e **não o re-decide**. Onde este plano
-discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **oito** pontos, todos
-achados de inspeção do código real (`clickup-cli`) ou da implementação da fase 0, não opinião.
+discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **nove** pontos, todos
+achados de inspeção do código real (`clickup-cli`) ou da implementação das fases 0 e 1, não opinião.
 
-**Fase 0 em andamento (23/10/2026):** feitas as tarefas **0.1 a 0.7, 0.9 e 0.10**; **41 testes
-verdes**. Falta a **0.8** (o teste de dez minutos, que depende de alguém com o Claude Desktop) e
-acoplar nos três hosts. A fase 0 rendeu dois achados que entram como **▲6** e **▲7**.
+**Fase 0 encerrada em 26/10/2026, por decisão**, com o código completo (44 testes verdes, CI verde,
+as quatro guardas reprovando violação plantada). **F2 e F3 do §3.1 ficaram abertos de propósito** — o
+F2 (teste de dez minutos) só adia a fase 4, e o F3 é decisão de repo, não código. A fase 0 rendeu
+três achados: **▲6**, **▲7** e **▲8**.
+
+**Fase 1 em andamento (26/10/2026):** feitas as tarefas **1.1 a 1.5** — o núcleo do cadastro, o
+cache de membros e a importação do CSV, as duas últimas conferidas contra a API e o CSV de verdade.
+**120 testes verdes.** Falta 1.6 (os 4 deltas) e 1.7 (`conferir_selos`). A fase 1 rendeu o **▲9**.
 
 **Revisado em 23/10/2026:** o **B1 foi decidido por inteiro** — repo privado
 `lucas-cfrr/clickup-mcp`, **repo único**, e o `master` com **checks obrigatórios no PR sem travar
@@ -207,6 +212,19 @@ aborta com frase — porque `template`, `template_sha`, `selo`, `vars`, `plan_ha
 É mais forte que o `sem_update` do escopo e mais honesto que não ter gatilho nenhum. Testado em
 `tests/schema.test.ts`.
 
+### ▲9 — O cliente do ClickUp nasce na **1.4**, não na 3a.1
+
+O §13 e a tarefa 3a.1 põem o cliente HTTP na fase 3a. Mas a **1.4 precisa do `GET /team`**, e as duas
+saídas eram escrever um `fetch` solto no cache de membros (dois caminhos de rede, e metade do produto
+sem balde quando o balde chegar) ou criar o ponto único já.
+
+**Criado já**, em `core/clickup/client.ts`, com o que é definitivo e não muda em 3a.1:
+`Authorization` **sem `Bearer`**, `fetch` **injetável** (é o que permite testar 429 e retry sem rede
+nem relógio de verdade), contador de requisições, e status virando frase — 401 é problema de token,
+404 é de id, 429 é de ritmo, três ações diferentes para quem leu. O que a **3a.1 acrescenta neste
+mesmo arquivo**: retry 3×, espera pelo `X-RateLimit-Reset` e paginação por `last_page`. As frases de
+429 e 5xx já dizem que o automático vem de lá, para o aviso não parecer bug.
+
 ### ▲8 — Em repo privado de conta pessoal, **não existe** branch protection
 
 Descoberto ao executar a tarefa 0.6, depois do primeiro CI verde. As duas APIs respondem a mesma
@@ -274,6 +292,13 @@ plantada. O que resta são três itens, e nenhum é código:
 O **B2 está resolvido** (token registrado e conferido contra a API), então **a fase 1 está
 destravada** assim que a 0 fechar.
 
+**Fechado em 26/10/2026, com F2 e F3 abertos.** O que o F1 entregou: o Claude Code está acoplado e
+`meu_acesso` responde a impressão digital nele, inclusive por `.mcp.json` de projeto (conferido em
+`~/teste-mcp`, com o handshake completo e `stdout` só JSON-RPC). **Claude Desktop e Cursor não estão
+instalados nesta máquina**, então as outras duas pernas do F1 e o **F2 inteiro** continuam esperando
+uma máquina com eles — e o F2 é o que destrava ou adia a fase 4. O **F3** segue por decidir; nada da
+fase 1 depende dele.
+
 ---
 
 ## 4. Fase 1 — Selo
@@ -285,18 +310,24 @@ empurram para o `master` sem PR (B1c).
 
 | # | Tarefa | Pronto quando |
 |---|---|---|
-| 1.1 | `core/selos/schema.ts`: `zod` do `selos.yaml` com mensagem em pt-BR dizendo **arquivo, selo e campo**; linha com menos de 3 caracteres **recusada**; selo achado sem diferenciar acento e maiúscula | Arquivo inválido falha apontando o campo; `A` como nome de linha é recusado |
-| 1.2 | `core/selos/arquivo.ts`: `lerSelo(slug)` relendo o arquivo **a cada leitura**; escrita pela **Document API do `yaml`**; releitura + validação antes de salvar; recusa de marcador de conflito de merge | Teste: comentário de uso e âncora **sobrevivem** a um delta; meio arquivo com `<<<<<<<` é recusado |
-| 1.3 | `core/selos/git.ts` (**▲5**): `estaSujo()`, `atrasDoRemoto()` **sem `fetch`**, `commitar(mensagem)`. Sem `push` | Teste em repositório temporário real: delta com arquivo sujo **recusa**; delta limpo gera **um** commit com `selo(logos): + Kevin em Design` e **não** dá `push` |
-| 1.4 | `clickup_members` + `GET /team` + ferramenta `membros` (com `atualizar: true`); quem sai ganha `missing_since`, **não** é apagado | "o id 123456 era Kevin, visto por último em 02/10" é dizível |
-| 1.5 | Porte 1:1 de `assignments.py`: `normalize`, `nameMatch` (`\b` + palavras em ordem), `resolveUsers` com **falha agregada**. Depois `importar_equipes_csv`, que resolve os nomes parciais do CSV e grava `{id, nome, rotulo}` (**▲1**) | Testes do §12 (`Gabriela Leal` ~ `Gabriela de Moraes Leal`; `Ana` **não** ~ `Mariana`; `Edicao` ~ `Edição`). **E a importação real roda**: cada ambiguidade de `Kevin`/`Emily`/`Isidoro`/`Caue` resolvida à mão e registrada no commit |
+| 1.1 | **FEITA**, mais três recusas que o escopo não pedia e que o cadastro paga: dois selos que são o mesmo sem acento (seriam ambíguos em `lerSelo`), duas linhas que são a mesma sem acento (casariam com a mesma tarefa) e id repetido na mesma célula. As frases de tipo saem em pt-BR pelo **locale `pt` do `zod`**, e o formatador acrescenta o que o `zod` não sabe — arquivo e selo. Campo desconhecido é **recusado** (`z.strictObject`): num arquivo editado à mão, `rotulos:` por `rotulo:` silenciosamente ignorado é pior que erro | ✔ 20 testes; a validação junta **todos** os problemas, não só o primeiro |
+| 1.2 | **FEITA**, mais `selos/selos.yaml` nascido com os 5 selos × 6 linhas **vazias** — quem preenche é a 1.5. O primitivo sem git (`editarArquivoDeSelos`) e o delta com commit (`editarSeloComCommit`) são funções separadas de propósito: é o que torna o arquivo testável sem repositório | ✔ comentário de uso **e âncora** (`&time_copy`/`*time_copy`) sobrevivem ao delta; conflito de merge recusado com o número da linha; delta que produziria cadastro inválido **não chega ao disco** |
+| 1.3 | **FEITA**. Dois achados de implementação, os dois pegos por teste e nenhum dedutível do escopo: `GIT_DIR`/`GIT_WORK_TREE` **herdados** apontam para outro repositório e o `-C` não os sobrepõe (e zerá-los com string vazia faz todo comando falhar, porque o git as trata como definidas); e `rev-parse --git-path FETCH_HEAD` devolve caminho relativo à **raiz do repo**, então sem `resolve()` a data da última busca vinha do `.git` de quem chamou | ✔ 8 testes em repositório temporário real, com remoto `--bare`: sujo **recusa**; delta limpo gera **um** commit `selo(logos): + Kevin em Design`, leva **só** o cadastro mesmo com código no índice, e o remoto **continua no primeiro commit** (a prova de que não houve `push`); `atrasDoRemoto` vê 0 antes do `fetch` e 1 depois |
+| 1.4 | **FEITA**, mais o cliente nascendo como ponto único em `core/clickup/client.ts` (**▲9**) e a contagem de **convite pendente**: o `GET /team` real trouxe 74 entradas, 72 com `username` e 2 só com e-mail (convite não aceito). Elas ficam fora do cache — não dá para atribuir tarefa a quem não entrou — mas o número é **dito** na resposta, porque "o workspace tem 74 e o cache tem 72" é a pergunta que alguém faria depois. O padrão é responder do cache: `atualizar: true` é que gasta a requisição | ✔ 23 testes com cliente falso e relógio fixo; "o id 1 era Kevin Camargo, visto por último em **02/10/2026**" é dizível (com ano — o exemplo do escopo omite, e num cadastro que dura mais de um ano isso é ambíguo); quem volta limpa o `missing_since`; marcar ausente duas vezes **não** muda a data da primeira; token que alcança menos workspaces **não** marca meio cadastro como ausente · ✔ conferido contra a API real: 1 requisição, 72 membros, `procurar 'Kevin'` → `101321611 Kevin Camargo` |
+| 1.5 | **FEITA**. O porte está em `core/selos/nomes.ts` (`dividirNomes`, `padraoDeNome`, `resolverUsuarios`), o CSV em `core/selos/csv.ts` com parser RFC-4180 à mão (BOM, `CRLF` e célula com vírgula entre aspas — o arquivo é editado no Sheets, e `split(',')` passaria hoje e erraria no dia em que alguém escrevesse `"Souza, Ana"`), e a importação em `core/selos/importar.ts`. **A prévia é o padrão**: `aplicar: true` é que escreve e commita. O `rotulo` é gravado **só quando difere** do nome de hoje — repetir o mesmo texto duas vezes por pessoa é ruído num arquivo que gente lê. O CSV **fica no `clickup-cli`** e entra por caminho: é migração que roda uma vez, e copiar o arquivo para cá criaria uma segunda cópia para divergir | ✔ 24 testes, com os três do §12 (`Gabriela Leal` ~ `Gabriela de Moraes Leal`; `Ana` **não** ~ `Mariana`; `Edicao` ~ `Edição`) · ✔ **a importação real roda**, contra o `equipes.csv` e os 72 membros de hoje: **30 células, 31 atribuições, 19 pessoas, zero ambíguos e zero não encontrados** — nenhuma resolução à mão foi necessária, como o B2 previu. Os **20 rótulos distintos do CSV → 19 pessoas** confirmam o ▲1 na prática: `Emily` e `Emily Lima` são a mesma pessoa (id 308646478) |
 | 1.6 | Os 4 deltas de §4.4 + `listar_selos`/`ler_selo`, cada um terminando em commit | Delta **não apaga** o que não foi enviado; cada um gera um commit legível |
 | 1.7 | `conferir_selos`: ids que sumiram, nomes que mudaram, linhas vazias, **e o aviso de arquivo sujo / atrás do remoto** | Pessoa fora do workspace aparece nas três listas certas |
 
-**O risco real desta fase é 1.5, e é de dado, não de código.** As células do CSV têm nome parcial;
-`Kevin`, `Emily`, `Isidoro` e `Caue` provavelmente resolvem para mais de um membro ou para nenhum.
-Isso é trabalho humano de cadastro, com uma pessoa que conhece o time — reserve-o explicitamente,
-porque ele não é paralelizável com o resto e é o que faz a fase 1 "demorar sem motivo aparente".
+~~O **risco real desta fase é 1.5**~~ → **não se materializou, e agora está medido duas vezes:** o
+B2 mediu com o `resolve_users` do Python em 23/10, e a importação em TS mediu com o porte em 26/10 —
+**20 de 20 rótulos resolvem sozinhos**. A sessão de cadastro humano que este parágrafo reservava não
+foi necessária.
+
+**O que a 1.5 descobriu no lugar, e que nenhuma inspeção pegaria:** o `yaml` embrulha linha em 80
+colunas por default, e isso partia `Gustavo Sanches Moreira Osório` em **cinco** linhas — anulando a
+decisão de "uma pessoa por linha" (§4.1, diff legível) justamente para quem tem nome comprido, que é
+metade do cadastro. Resolvido com `toString({ lineWidth: 0 })`, e com um teste que planta um nome
+longo e afirma que ele cabe numa linha.
 
 ---
 
