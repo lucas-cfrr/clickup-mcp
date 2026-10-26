@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { custoDoPlano } from '../../core/plano/custo.ts';
+import { exigirDestinoPermitido } from '../../core/plano/destino.ts';
+import { planHash } from '../../core/plano/hash.ts';
 import { lerSelos } from '../../core/selos/arquivo.ts';
 import { lerTemplate, lerTodosOsTemplates, slugsDeTemplates } from '../../core/template/arquivo.ts';
 import { deIso, hoje, paraIso } from '../../core/template/datas.ts';
@@ -35,7 +38,26 @@ export const SAIDA_VALIDAR = z.object({
 
 const VARIAVEL = z.object({ valor: z.string(), origem: z.string() });
 
+const CUSTO = z.object({
+  requisicoes: z.number(),
+  estimativa: z.string(),
+  teto_por_minuto: z.number(),
+  observacao: z.string(),
+  detalhe: z.object({
+    lista: z.number(),
+    statuses: z.number(),
+    conferencia_de_campos: z.number(),
+    campos: z.number(),
+    tarefas: z.number(),
+    checklists: z.number(),
+    itens_de_checklist: z.number(),
+  }),
+});
+
 export const SAIDA_PLANEJAR = z.object({
+  custo: CUSTO,
+  plan_hash: z.string(),
+  destino: z.string().optional(),
   template: z.string(),
   sha: z.string(),
   selo: z.string().optional(),
@@ -220,6 +242,14 @@ export function planejar(opcoes: {
   readonly vars?: Readonly<Record<string, string | number | boolean>> | undefined;
   readonly start?: string | undefined;
   readonly limite?: number | undefined;
+  /** `space:<id>` ou `folder:<id>`. Conferido contra a allowlist (§7.2). */
+  readonly destino?: string | undefined;
+  /**
+   * A impressão digital do token, que entra no `plan_hash` (3a.5). Sem token, o
+   * hash é de um plano que **nenhum** `aplicar` vai aceitar — e isso é o certo:
+   * planejar funciona sem token, aplicar não.
+   */
+  readonly tokenFp?: string | undefined;
 }): SaidaDePlanejar {
   const t = lerTemplate(opcoes.template);
   const selos = lerSelos();
@@ -250,8 +280,16 @@ export function planejar(opcoes: {
 
   const limite = opcoes.limite ?? 15;
   const ordenadas = [...c.datas].sort((a, b) => a - b);
+  const tokenFp = opcoes.tokenFp ?? 'sem-token';
+
+  // O destino é conferido AQUI, no planejar, e não só no aplicar: descobrir que
+  // o space não é permitido depois de revisar 124 tarefas é descobrir tarde.
+  const destino = opcoes.destino === undefined ? undefined : exigirDestinoPermitido(opcoes.destino);
 
   return {
+    custo: custoDoPlano(plano),
+    plan_hash: planHash(plano, tokenFp),
+    ...(destino === undefined ? {} : { destino: `${destino.tipo}:${destino.id}` }),
     template: t.slug,
     sha: t.sha.slice(0, 12),
     ...(resolucao.selo === undefined ? {} : { selo: resolucao.selo.slug }),
@@ -282,16 +320,25 @@ function doMs(ms: number): { ano: number; mes: number; dia: number } {
 }
 
 export function textoDePlanejar(s: SaidaDePlanejar): string {
+  const d = s.custo.detalhe;
   const linhas = [
+    // O custo é o PRIMEIRO campo do texto (§8.2): é o número com que se decide
+    // aplicar um selo agora e os outros quatro depois.
+    `Custo: ${s.custo.requisicoes} requisições, ~${s.custo.estimativa} a ${s.custo.teto_por_minuto}/min.`,
+    `  ${d.lista} lista + ${d.tarefas} tarefa(s)` +
+      `${d.statuses > 0 ? ' + 1 PUT de status' : ''}` +
+      `${d.conferencia_de_campos > 0 ? ` + 1 conferência de campos + ${d.campos} campo(s)` : ''}` +
+      `${d.checklists > 0 ? ` + ${d.checklists} checklist(s) + ${d.itens_de_checklist} item(ns)` : ''}.`,
+    `  ${s.custo.observacao}`,
+    '',
     `${s.template}${s.selo ? ` × ${s.selo}` : ''} → lista "${s.lista}" (start ${s.start}, sha ${s.sha})`,
     `${s.total_de_tarefas} tarefas (${s.tarefas_mae} no topo + ${s.subtarefas} subtarefa(s))` +
       `${s.campos > 0 ? `, ${s.campos} campo(s)` : ''}${s.statuses > 0 ? `, ${s.statuses} status` : ''}` +
       `${s.checklists > 0 ? `, ${s.checklists} checklist(s) com ${s.itens_de_checklist} item(ns)` : ''}.`,
   ];
   if (s.primeira_data) linhas.push(`Datas de ${s.primeira_data} a ${s.ultima_data}.`);
-  // O custo e a estimativa são a tarefa 3a.4: dizer que faltam é melhor que
-  // deixar quem lê supor que este plano é de graça.
-  linhas.push('O custo em requisições e a estimativa de tempo entram na tarefa 3a.4.', '');
+  if (s.destino) linhas.push(`Destino conferido: ${s.destino}.`);
+  linhas.push(`plan_hash: ${s.plan_hash.slice(0, 16)}… (vale para este token e para este plano)`, '');
 
   linhas.push('Variáveis:');
   for (const [nome, v] of Object.entries(s.variaveis)) {

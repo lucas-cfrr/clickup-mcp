@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type Buscador, type ClienteClickUp, criarCliente } from '../src/core/clickup/client.ts';
+import { clienteFalso, relogioFalso } from './ajuda-clickup.ts';
 import {
   atualizarCacheDeMembros,
   descreverMembro,
@@ -12,19 +13,6 @@ import { comoTexto, membros } from '../src/mcp/tools/membros.ts';
 import { bancoDeTeste } from './ajuda.ts';
 
 const TOKEN = ['pk', '1234567', 'C'.repeat(24)].join('_');
-
-/** Cliente falso: nenhuma rede, e o contador é o que a estimativa de §8.2 confere. */
-function clienteFalso(resposta: unknown): ClienteClickUp & { caminhos: string[] } {
-  const caminhos: string[] = [];
-  return {
-    caminhos,
-    get: async <T>(caminho: string) => {
-      caminhos.push(caminho);
-      return resposta as T;
-    },
-    requisicoes: () => caminhos.length,
-  };
-}
 
 const workspace = (membros: readonly { id: number; username: string; email?: string }[]) => ({
   teams: [{ id: '90171493163', name: 'BARCA', members: membros.map((user) => ({ user })) }],
@@ -40,7 +28,16 @@ describe('cliente do ClickUp (1.4, base da 3a.1)', () => {
       visto.headers = init.headers;
       return f(url, init);
     };
-    return { cliente: criarCliente({ token: TOKEN, base: 'https://exemplo.invalido', buscador }), visto };
+    return {
+      cliente: criarCliente({
+        token: TOKEN,
+        base: 'https://exemplo.invalido',
+        buscador,
+        // Sem relógio falso, as três tentativas de um 5xx dormem 7 s de verdade.
+        relogio: relogioFalso(),
+      }),
+      visto,
+    };
   }
 
   it('manda o token SEM Bearer, que é o que o ClickUp espera', async () => {
@@ -80,7 +77,7 @@ describe('cliente do ClickUp (1.4, base da 3a.1)', () => {
 
   it('rede caída vira frase', async () => {
     const buscador: Buscador = () => Promise.reject(new Error('ECONNREFUSED'));
-    const cliente = criarCliente({ token: TOKEN, buscador });
+    const cliente = criarCliente({ token: TOKEN, buscador, relogio: relogioFalso() });
     expect((await pegarErro(() => cliente.get('/team'))).message).toContain(
       'não foi possível falar com o ClickUp',
     );

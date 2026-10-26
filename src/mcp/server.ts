@@ -1,14 +1,17 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
+import { criarBalde } from '../core/clickup/balde.ts';
 import { type ClienteClickUp, criarCliente } from '../core/clickup/client.ts';
 import { ehErroEsperado } from '../core/erros.ts';
 import { gitDosSelos } from '../core/selos/git.ts';
 import { escopoDeEscrita, lerToken, raizDoRepo } from '../lib/config.ts';
+import { impressaoDigital } from '../lib/fingerprint.ts';
 import { bancoDoServidor } from '../lib/db.ts';
 import { identificarHost } from '../lib/host.ts';
 import { logger } from '../lib/logger.ts';
 import { CAPACIDADES } from './capacidades.ts';
+import { arvore, comoTexto as arvoreComoTexto, SAIDA as SAIDA_ARVORE } from './tools/arvore.ts';
 import { comoTexto as conferirComoTexto, conferir, SAIDA as SAIDA_CONFERIR } from './tools/conferir_selos.ts';
 import {
   comoTexto as importarComoTexto,
@@ -255,8 +258,9 @@ export function criarServidor(): McpServer {
         'criar nada e sem nenhuma requisição à API. Mostra o nome da lista, as datas já calculadas, ' +
         'cada variável com o valor E a origem dele (argumento, por_selo, selo ou default do ' +
         'template), e — por tarefa — qual linha da grade do selo casou e quem entrou. O casamento é ' +
-        'por "contém", então revisar essa parte é o ponto. O custo em requisições ainda não é ' +
-        'calculado aqui.',
+        'por "contém", então revisar essa parte é o ponto. A primeira linha da resposta é o CUSTO em ' +
+        'requisições e a estimativa de tempo, que é o número com que se decide aplicar um selo agora ' +
+        'e os outros depois. Devolve também o `plan_hash`, que o aplicar vai exigir.',
       inputSchema: z.object({
         template: z.string().describe('O template a planejar.'),
         selo: z
@@ -277,6 +281,12 @@ export function criarServidor(): McpServer {
           .positive()
           .optional()
           .describe('Quantas tarefas de topo mostrar no texto. Padrão: 15.'),
+        destino: z
+          .string()
+          .optional()
+          .describe(
+            'Onde criar: space:<id> ou folder:<id>. Conferido contra a allowlist de escrita já aqui.',
+          ),
       }),
       outputSchema: SAIDA_PLANEJAR,
     },
@@ -288,8 +298,32 @@ export function criarServidor(): McpServer {
           vars: args.vars,
           start: args.start,
           limite: args.limite,
+          destino: args.destino,
+          tokenFp: fpDoToken(),
         });
         return { texto: textoDePlanejar(saida), estruturado: saida };
+      }),
+  );
+
+  servidor.registerTool(
+    'arvore',
+    {
+      title: 'Árvore do workspace',
+      description:
+        'Mostra a hierarquia do ClickUp com os ids: sem argumento, os workspaces e os spaces (2 ' +
+        'requisições); com `space`, as pastas com suas listas e as listas sem pasta (3). É rasa de ' +
+        'propósito — a árvore completa de um workspace grande custaria mais da metade da cota de um ' +
+        'minuto. Serve para VOCÊ decidir onde criar: copie daqui o `space:<id>` ou `folder:<id>` ' +
+        'para o destino do aplicar. Só leitura.',
+      inputSchema: z.object({
+        space: z.string().optional().describe('O id do space, para ver as pastas e listas dele.'),
+      }),
+      outputSchema: SAIDA_ARVORE,
+    },
+    async (args) =>
+      responder(async () => {
+        const saida = await arvore({ cliente: clienteDoToken(), space: args.space });
+        return { texto: arvoreComoTexto(saida), estruturado: saida };
       }),
   );
 
@@ -407,10 +441,25 @@ export function criarServidor(): McpServer {
   return servidor;
 }
 
-/** O cliente do token desta máquina, ou `undefined` quando não há token (§2.3). */
+/**
+ * O cliente do token desta máquina, ou `undefined` quando não há token (§2.3).
+ *
+ * O balde vem ligado: o teto de 100/min é por token, e um cliente sem balde é
+ * um cliente que estoura o teto na primeira execução longa. O estado dele é
+ * persistido por impressão digital de token (§8.7), e é por isso que o banco é
+ * aberto aqui — na primeira vez que alguém de fato vai falar com a API.
+ */
 function clienteDoToken(): ClienteClickUp | undefined {
   const token = lerToken();
-  return token ? criarCliente({ token: token.valor }) : undefined;
+  if (!token) return undefined;
+  const balde = criarBalde({ db: bancoDoServidor(), tokenFp: impressaoDigital(token.valor) });
+  return criarCliente({ token: token.valor, balde });
+}
+
+/** A impressão digital do token, que entra no `plan_hash` (3a.5). */
+function fpDoToken(): string | undefined {
+  const token = lerToken();
+  return token ? impressaoDigital(token.valor) : undefined;
 }
 
 /**

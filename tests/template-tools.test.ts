@@ -196,8 +196,11 @@ describe('as ferramentas de template (2.7)', () => {
     expect(texto).toContain('linha Roteiro → Beatriz Lopes');
   });
 
-  it('planejar avisa que o custo ainda não é calculado, em vez de deixar supor', () => {
-    expect(textoDePlanejar(planejar({ template: 'sprint', vars: { numero: 12 } }))).toContain('3a.4');
+  it('o CUSTO é a primeira linha do texto (§8.2)', () => {
+    // Era "o custo entra na 3a.4" até a 3a.4 existir. Agora é o número com que
+    // se decide aplicar um selo agora e os outros quatro depois.
+    const texto = textoDePlanejar(planejar({ template: 'sprint', vars: { numero: 12 } }));
+    expect(texto.split('\n')[0]).toMatch(/^Custo: 8 requisições, ~\d+s a 85\/min\.$/);
   });
 
   it('planejar sem a variável obrigatória recusa, dizendo a precedência', () => {

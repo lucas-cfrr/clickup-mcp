@@ -1,71 +1,131 @@
 /**
- * O cliente do ClickUp, **ponto único** de saída para a API (§8). A fase 1 usa
- * só o `GET /team`, e é aqui que ele entra em vez de num `fetch` solto, porque
- * a tarefa 3a.1 acrescenta retry, 429 e paginação **neste** arquivo: dois
- * caminhos de rede é como metade do produto fica sem balde.
+ * O cliente do ClickUp, **ponto único** de saída para a API (§8). Nasceu na
+ * tarefa 1.4 com o mínimo (▲9) e a 3a.1 o completa: retry, 429 e paginação.
  *
- * O que já é definitivo, e não muda em 3a.1:
+ * O que é definitivo:
  *
- * - **`Authorization` sem `Bearer`.** Token pessoal do ClickUp vai cru. Com
- *   `Bearer` a API responde 401, e o sintoma parece token errado.
- * - **`fetch` injetável.** A suíte usa cliente falso, e é o que permite testar
- *   429 e retry em 3a.1 sem rede e sem relógio de verdade.
- * - **Status vira frase**, não exceção crua: 401 é problema de token, 404 é de
- *   id, e 429 é de ritmo — três ações diferentes para quem leu a mensagem.
+ * - **`Authorization` sem `Bearer`.** Token pessoal vai cru. Com `Bearer` a API
+ *   responde 401, e o sintoma parece token errado.
+ * - **`fetch` e relógio injetáveis.** É o que permite testar 429 e retry sem
+ *   rede e sem esperar de verdade.
+ * - **Status vira frase**: 401 é problema de token, 404 é de id, 429 é de ritmo —
+ *   três ações diferentes para quem leu a mensagem.
+ *
+ * Três decisões da 3a.1 que não se deduzem do código:
+ *
+ * 1. **`GET` e `PUT` repetem; `POST` de criação não** (§8.8). Repetir um `POST`
+ *    que talvez tenha funcionado é como se cria tarefa duplicada — e o ClickUp
+ *    não tem transação para desfazer. Quem decide o que fazer com um `POST`
+ *    incerto é a 3b, que marca o item como `incerto` e reconcilia na retomada.
+ * 2. **O 429 espera até o `X-RateLimit-Reset`, clampado entre 1 e 60 s.** Sem o
+ *    teto, um `Reset` absurdo (ou um relógio errado) penduraria o processo; sem o
+ *    piso, a repetição seria imediata e tomaria outro 429.
+ * 3. **O balde é consumido por TENTATIVA, não por chamada lógica** — divergência
+ *    deliberada do `cota.py`, que não contava as repetições internas. Cada
+ *    tentativa é uma requisição de verdade no teto do ClickUp, e não contá-la é
+ *    justamente como o balde deixa de proteger numa sequência de 5xx.
  */
 import { ONDE_POR_O_TOKEN } from '../../lib/config.ts';
 import { ErroEsperado } from '../erros.ts';
+import type { Balde } from './balde.ts';
+import { RELOGIO_REAL, type Relogio } from './balde.ts';
 
 export const BASE_PADRAO = 'https://api.clickup.com/api/v2';
 
-/** O `fetch` que o cliente usa. Injetável para a suíte não tocar a rede. */
+/** Quantas vezes uma leitura é repetida depois da primeira falha. */
+export const TENTATIVAS_PADRAO = 3;
+
+export type Parametros = Readonly<Record<string, string | number | boolean>>;
+
 export type Buscador = (
   url: string,
-  init: { method: string; headers: Record<string, string> },
+  init: { method: string; headers: Record<string, string>; body?: string },
 ) => Promise<Response>;
 
 export interface ClienteClickUp {
-  /** `GET` num caminho relativo à base, já com o JSON parseado. */
-  get<T>(caminho: string): Promise<T>;
+  get<T>(caminho: string, params?: Parametros): Promise<T>;
+  post<T>(caminho: string, corpo?: unknown): Promise<T>;
+  put<T>(caminho: string, corpo: unknown): Promise<T>;
+  /**
+   * Todas as páginas de um endpoint paginado por `last_page`, concatenadas pela
+   * chave dada (`tasks`). Para quando a lista inteira é o que se quer.
+   */
+  todasAsPaginas<T>(caminho: string, chave: string, params?: Parametros): Promise<readonly T[]>;
   /** Quantas requisições este cliente fez — o que a estimativa de §8.2 confere. */
   requisicoes(): number;
+  /** Quanto tempo foi passado esperando ficha ou `Reset`, em ms. */
+  esperou(): number;
 }
 
 export function criarCliente(opcoes: {
   readonly token: string;
   readonly base?: string;
   readonly buscador?: Buscador;
+  readonly balde?: Balde | undefined;
+  readonly relogio?: Relogio;
+  readonly tentativas?: number;
 }): ClienteClickUp {
   const base = opcoes.base ?? BASE_PADRAO;
   const buscar: Buscador = opcoes.buscador ?? ((url, init) => fetch(url, init));
+  const relogio = opcoes.relogio ?? RELOGIO_REAL;
+  const maxTentativas = opcoes.tentativas ?? TENTATIVAS_PADRAO;
   let contador = 0;
+  let esperado = 0;
 
-  async function requisitar<T>(metodo: string, caminho: string): Promise<T> {
+  async function requisitar<T>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
     const url = `${base}${caminho}`;
-    contador += 1;
+    // `POST` de criação não repete (§8.8): duplicar tarefa é pior que falhar.
+    const repetivel = metodo !== 'POST';
+    let resposta: Response | undefined;
 
-    let resposta: Response;
-    try {
-      resposta = await buscar(url, {
-        method: metodo,
-        headers: {
-          // Sem `Bearer`: é token pessoal, não OAuth.
-          Authorization: opcoes.token,
-          'Content-Type': 'application/json',
-        },
+    for (let tentativa = 0; ; tentativa += 1) {
+      if (opcoes.balde) esperado += await opcoes.balde.consumir();
+      contador += 1;
+
+      try {
+        resposta = await buscar(url, {
+          method: metodo,
+          headers: {
+            Authorization: opcoes.token,
+            'Content-Type': 'application/json',
+          },
+          ...(corpo === undefined ? {} : { body: JSON.stringify(corpo) }),
+        });
+      } catch (erro) {
+        if (!repetivel || tentativa >= maxTentativas) {
+          throw new ErroEsperado(
+            `não foi possível falar com o ClickUp (${metodo} ${caminho}).`,
+            `A rede recusou a conexão: ${erro instanceof Error ? erro.message : String(erro)}` +
+              (repetivel ? ` (depois de ${tentativa + 1} tentativas)` : ''),
+          );
+        }
+        esperado += await esperar(relogio, recuo(tentativa));
+        continue;
+      }
+
+      opcoes.balde?.observarCabecalhos({
+        remaining: numero(resposta, 'x-ratelimit-remaining'),
+        resetEmSegundos: numero(resposta, 'x-ratelimit-reset'),
+        cortado: resposta.status === 429,
       });
-    } catch (erro) {
-      // Rede caída é o caso em que 3a.1 vai tentar 3 vezes. Hoje é frase.
-      throw new ErroEsperado(
-        `não foi possível falar com o ClickUp (${metodo} ${caminho}).`,
-        `A rede recusou a conexão: ${erro instanceof Error ? erro.message : String(erro)}`,
-      );
+
+      if (resposta.status === 429 && repetivel && tentativa < maxTentativas) {
+        esperado += await esperar(relogio, esperaDoReset(resposta, relogio, tentativa));
+        continue;
+      }
+      if (resposta.status >= 500 && repetivel && tentativa < maxTentativas) {
+        esperado += await esperar(relogio, recuo(tentativa));
+        continue;
+      }
+      break;
     }
 
     if (!resposta.ok) throw erroDeStatus(resposta.status, metodo, caminho);
 
+    const texto = await resposta.text();
+    if (texto.trim() === '') return {} as T;
     try {
-      return (await resposta.json()) as T;
+      return JSON.parse(texto) as T;
     } catch {
       throw new ErroEsperado(
         `o ClickUp respondeu ${resposta.status} em ${metodo} ${caminho}, mas o corpo não é JSON.`,
@@ -74,10 +134,64 @@ export function criarCliente(opcoes: {
     }
   }
 
+  function comParametros(caminho: string, params?: Parametros): string {
+    if (params === undefined || Object.keys(params).length === 0) return caminho;
+    const busca = new URLSearchParams();
+    // Booleano vai como 'true'/'false', que é o que a API espera (archived=false).
+    for (const [k, v] of Object.entries(params)) busca.set(k, String(v));
+    return `${caminho}${caminho.includes('?') ? '&' : '?'}${busca.toString()}`;
+  }
+
   return {
-    get: <T>(caminho: string) => requisitar<T>('GET', caminho),
+    get: <T>(caminho: string, params?: Parametros) => requisitar<T>('GET', comParametros(caminho, params)),
+    post: <T>(caminho: string, corpo?: unknown) => requisitar<T>('POST', caminho, corpo ?? {}),
+    put: <T>(caminho: string, corpo: unknown) => requisitar<T>('PUT', caminho, corpo),
+
+    async todasAsPaginas<T>(caminho: string, chave: string, params?: Parametros): Promise<readonly T[]> {
+      const tudo: T[] = [];
+      for (let pagina = 0; ; pagina += 1) {
+        const dados = await requisitar<Record<string, unknown>>(
+          'GET',
+          comParametros(caminho, { ...params, page: pagina }),
+        );
+        const itens = (dados[chave] ?? []) as T[];
+        tudo.push(...itens);
+        // `last_page` ausente é tratado como última: endpoint que não pagina não
+        // deve virar laço infinito por omissão de campo.
+        if (dados['last_page'] !== false || itens.length === 0) return tudo;
+      }
+    },
+
     requisicoes: () => contador,
+    esperou: () => esperado,
   };
+}
+
+/** Recuo exponencial do `client.py`: 1 s, 2 s, 4 s. */
+function recuo(tentativa: number): number {
+  return 2 ** tentativa * 1000;
+}
+
+async function esperar(relogio: Relogio, ms: number): Promise<number> {
+  await relogio.dormir(ms);
+  return ms;
+}
+
+/**
+ * Quanto esperar depois de um 429: até o `X-RateLimit-Reset` (epoch em segundos),
+ * **clampado entre 1 e 60 s**. Sem cabeçalho utilizável, cai no recuo.
+ */
+function esperaDoReset(resposta: Response, relogio: Relogio, tentativa: number): number {
+  const reset = numero(resposta, 'x-ratelimit-reset');
+  if (reset === undefined) return recuo(tentativa);
+  const faltam = reset * 1000 - relogio.agora();
+  return Math.min(Math.max(faltam, 1000), 60_000);
+}
+
+function numero(resposta: Response, cabecalho: string): number | undefined {
+  const bruto = resposta.headers.get(cabecalho);
+  if (bruto === null || !/^\d+$/.test(bruto.trim())) return undefined;
+  return Number(bruto.trim());
 }
 
 function erroDeStatus(status: number, metodo: string, caminho: string): ErroEsperado {
@@ -99,15 +213,15 @@ function erroDeStatus(status: number, metodo: string, caminho: string): ErroEspe
   }
   if (status === 429) {
     return new ErroEsperado(
-      `o ClickUp cortou por ritmo (429 em ${onde}).`,
-      'O teto é de 100 requisições por minuto por token. A espera pelo X-RateLimit-Reset e o ' +
-        'balde persistido entram na tarefa 3a.2 — até lá, espere um minuto e repita.',
+      `o ClickUp cortou por ritmo (429 em ${onde}), e as repetições não bastaram.`,
+      'O teto é de 100 requisições por minuto por token, e o mesmo token é usado pela CLI e pelo ' +
+        'dashboard. Espere um minuto e repita.',
     );
   }
   if (status >= 500) {
     return new ErroEsperado(
-      `o ClickUp respondeu ${status} em ${onde}.`,
-      'É erro do lado deles. O retry automático entra na tarefa 3a.1.',
+      `o ClickUp respondeu ${status} em ${onde}, e as repetições não bastaram.`,
+      'É erro do lado deles.',
     );
   }
   return new ErroEsperado(`o ClickUp respondeu ${status} em ${onde}.`);
