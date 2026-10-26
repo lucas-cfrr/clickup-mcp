@@ -8,24 +8,108 @@ Um processo, um arquivo SQLite, **nenhuma porta de rede escutando**. O escopo es
 [`docs/ESCOPO-V3.md`](docs/ESCOPO-V3.md) e o plano de implementação em
 [`PLANO-IMPLEMENTACAO.md`](PLANO-IMPLEMENTACAO.md).
 
-> **Estado: fase 0 (fundação).** O que funciona hoje é a ferramenta `meu_acesso`. Selo, templates,
-> plano, aplicar e as dashes são as fases 1 a 4 do plano.
+> **Estado: fases 0 a 3b fechadas.** Funcionam selo, templates, `planejar`, `arvore`, `aplicar`
+> (assíncrono, retomável, registrado), `conferir_selos` e `manutencao`. O que falta é a **fase 4**
+> (as dashes), que depende do teste de dez minutos do §3.5 — a última seção deste arquivo.
 
-## Instalar
+## Pré-requisitos
+
+| | Versão | Por quê |
+|---|---|---|
+| Node | **≥ 22.22.0** | o banco é `node:sqlite`, módulo embutido — zero dependência de build nativo |
+| pnpm | **11.21.0** | pinado em `packageManager`; o `corepack enable pnpm` já instala o certo |
+| git | qualquer recente | `conferir_selos` chama `git` de verdade para saber se o cadastro está sujo ou atrás do remoto |
+
+O repo **fica clonado em disco e continua lá**: `selos/` e `templates/` são lidos da raiz do
+checkout em tempo de execução (é a decisão B1 — o cadastro mora em git). Não é um pacote que se
+instala global e se esquece.
+
+## Instalar no Windows
+
+Em PowerShell, na pasta onde você guarda código (`C:\Users\<voce>\code`, por exemplo):
+
+```powershell
+winget install OpenJS.NodeJS.LTS       # pule se já tiver Node ≥ 22.22
+winget install Git.Git                 # pule se já tiver git
+corepack enable pnpm
+
+git clone <url-do-repo> clickup-mcp
+cd clickup-mcp
+pnpm install
+pnpm build                             # gera dist\server.js
+```
+
+Feche e reabra o terminal depois do `winget` — é o que faz o `PATH` enxergar `node` e `git`.
+
+Daqui em diante, **`<RAIZ>` é o caminho absoluto do clone** — algo como
+`C:\Users\<voce>\code\clickup-mcp`. Confira com `(Get-Location).Path`.
+
+Três detalhes de Windows que economizam uma hora de depuração:
+
+1. **Em JSON, a barra invertida é escapada.** `"C:\\Users\\<voce>\\code\\clickup-mcp\\dist\\server.js"`,
+   com `\\`. Barra normal (`C:/Users/...`) também funciona e é mais difícil de errar.
+2. **Se o host não achar o `node`**, troque `"command": "node"` pelo caminho completo
+   (`"C:\\Program Files\\nodejs\\node.exe"`). O host não herda necessariamente o `PATH` do seu
+   terminal.
+3. **O token vai na config do host, não em arquivo** — a razão está na seção do token, e não é
+   preguiça de documentação: a checagem de permissão do arquivo recusa em Windows.
+
+## Instalar no Linux
 
 ```bash
+corepack enable pnpm
+
+git clone <url-do-repo> ~/code/clickup-mcp
+cd ~/code/clickup-mcp
 pnpm install
 pnpm build          # gera dist/server.js
 ```
+
+`<RAIZ>` aqui é `/home/<voce>/code/clickup-mcp` (ou o que `pwd` disser). Nos trechos de config do
+host, **caminho absoluto**: `~` não é expandido dentro de JSON.
+
+macOS é igual ao Linux, trocando o `winget`/`apt` pelo `brew`.
+
+## Onde ficam os arquivos
+
+O código respeita XDG quando as variáveis existem; quando não existem, cai no `$HOME` — que em
+Windows é `C:\Users\<voce>`.
+
+| O que | Windows | Linux |
+|---|---|---|
+| Banco (cache, registro, balde, trava) | `C:\Users\<voce>\.local\share\clickup-mcp\dados.db` | `~/.local/share/clickup-mcp/dados.db` (ou `$XDG_DATA_HOME`) |
+| Backups datados | `...\clickup-mcp\backups\` | `~/.local/share/clickup-mcp/backups/` |
+| Arquivo de token | — (ver abaixo) | `~/.config/clickup-mcp/token` (ou `$XDG_CONFIG_HOME`) |
+| Selo e templates | `<RAIZ>\selos\`, `<RAIZ>\templates\` | `<RAIZ>/selos/`, `<RAIZ>/templates/` |
+
+Para mover o banco, `CLICKUP_MCP_DB=<caminho>`. Para apontar a raiz do cadastro para outro lugar que
+não o do `dist/`, `CLICKUP_MCP_RAIZ=<caminho>`.
 
 ## O token
 
 **Nunca** por ferramenta MCP, e nunca colado numa conversa: um `pk_` digitado no chat entra no
 contexto do modelo, no transcript do cliente e no histórico de quem copiou. Em ordem de precedência:
 
-1. `CLICKUP_TOKEN` no bloco `env` da config do host (abaixo);
-2. `~/.config/clickup-mcp/token`, **modo 600** — o boot **recusa** modo mais frouxo;
+1. `CLICKUP_TOKEN` no bloco `env` da config do host;
+2. `<config>/clickup-mcp/token`, **modo 600** — o boot **recusa** modo mais frouxo;
 3. nada: a leitura que não depende do ClickUp funciona, e toda escrita recusa dizendo onde pôr o token.
+
+### Windows: use a opção 1
+
+```jsonc
+"env": { "CLICKUP_TOKEN": "pk_SEU_TOKEN" }
+```
+
+A opção 2 **não funciona em Windows hoje**, e é melhor dizer do que deixar descobrir: a checagem é
+`modo & 0o077`, e o Node em Windows reporta `0o666` para qualquer arquivo gravável — todo arquivo de
+token seria recusado com um conselho de `chmod` que não existe no sistema. Tratar isso direito pede
+ACL de NTFS (`icacls`), não bit de permissão POSIX, e está fora do que o código faz por enquanto.
+
+Consequência prática: em Windows, o token mora no `claude_desktop_config.json` (ou equivalente) —
+que é exatamente o arquivo que acaba em captura de tela e em sincronização de nuvem. Vale tratá-lo
+como segredo: não compartilhar a pasta de config, não versionar.
+
+### Linux: prefira a opção 2
 
 ```bash
 mkdir -p ~/.config/clickup-mcp
@@ -33,25 +117,54 @@ printf '%s' 'pk_SEU_TOKEN' > ~/.config/clickup-mcp/token
 chmod 600 ~/.config/clickup-mcp/token
 ```
 
-A opção 2 é preferível à 1 para uso contínuo: arquivo de config de host é o que acaba em captura de
-tela, em repositório e em sincronização de nuvem. E a fronteira, dita em voz alta: **num MCP local,
-a segurança do token é a segurança da máquina** — qualquer processo rodando como o mesmo usuário lê
-o arquivo. Não há cofre cifrado, de propósito (§2.3 do escopo).
+Para uso contínuo é melhor que a opção 1, pelo mesmo motivo que torna a opção 1 ruim: arquivo de
+config de host é o que acaba em captura de tela, em repositório e em sincronização de nuvem.
+
+E a fronteira, dita em voz alta: **num MCP local, a segurança do token é a segurança da máquina** —
+qualquer processo rodando como o mesmo usuário lê o arquivo. Não há cofre cifrado, de propósito
+(§2.3 do escopo).
 
 ## Acoplar num host
 
 A forma é sempre a mesma — `command` + `args` + `env`. O que muda é o arquivo e a chave.
 
+`CLICKUP_WRITE_SCOPE` é a allowlist de destino de escrita. **Sem ela, o padrão é só o space de
+testes**: produção exige configuração explícita, e a forma é `space:<id>` ou `folder:<id>`, separados
+por vírgula.
+
 ### Claude Desktop
-`Settings > Developer > Edit Config` → `claude_desktop_config.json`:
+
+`Settings > Developer > Edit Config` abre a pasta certa:
+
+- **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
+- **Linux:** `~/.config/Claude/claude_desktop_config.json`
+
+Windows:
 
 ```json
 {
   "mcpServers": {
     "clickup": {
       "command": "node",
-      "args": ["/home/lucas/clickup_mcp/dist/server.js", "--stdio"],
-      "env": { "CLICKUP_WRITE_SCOPE": "space:90177957205" }
+      "args": ["C:\\Users\\<voce>\\code\\clickup-mcp\\dist\\server.js", "--stdio"],
+      "env": {
+        "CLICKUP_TOKEN": "pk_SEU_TOKEN",
+        "CLICKUP_WRITE_SCOPE": "space:<id-do-space>"
+      }
+    }
+  }
+}
+```
+
+Linux:
+
+```json
+{
+  "mcpServers": {
+    "clickup": {
+      "command": "node",
+      "args": ["/home/<voce>/code/clickup-mcp/dist/server.js", "--stdio"],
+      "env": { "CLICKUP_WRITE_SCOPE": "space:<id-do-space>" }
     }
   }
 }
@@ -61,20 +174,35 @@ A forma é sempre a mesma — `command` + `args` + `env`. O que muda é o arquiv
 `Help > Troubleshooting > Enable Developer Mode` + `Ctrl+Shift+I` abre o inspetor do iframe das apps.
 
 ### Claude Code
+
+```powershell
+# Windows
+claude mcp add clickup --env CLICKUP_TOKEN=pk_SEU_TOKEN -- node C:\Users\<voce>\code\clickup-mcp\dist\server.js --stdio
+```
+
 ```bash
-claude mcp add clickup -- node /home/lucas/clickup_mcp/dist/server.js --stdio
+# Linux
+claude mcp add clickup -- node /home/<voce>/code/clickup-mcp/dist/server.js --stdio
 ```
 
 ### Cursor
-`~/.cursor/mcp.json` (global) ou `.cursor/mcp.json` (projeto), chave `mcpServers`, com
-`"type": "stdio"`. Aceita interpolação (`${env:…}`, `${userHome}`).
+
+`<HOME>\.cursor\mcp.json` (global) ou `.cursor\mcp.json` (projeto), chave `mcpServers`, com
+`"type": "stdio"`. Aceita interpolação (`${env:…}`, `${userHome}`) — então
+`"${userHome}/code/clickup-mcp/dist/server.js"` serve nos dois sistemas, e `${env:CLICKUP_TOKEN}`
+tira o segredo do arquivo.
 
 ### VS Code / Copilot
-`.mcp.json` na raiz do workspace, ou `~/.copilot/mcp-config.json` — chave `mcpServers` no formato
-portável. **`.vscode/mcp.json` ficou depreciado**, e o formato próprio do VS Code usa `servers` em
-vez de `mcpServers`: não copiar de um para o outro sem conferir.
 
-O token **não** vai em nenhum desses trechos.
+`.mcp.json` na raiz do workspace, ou `<HOME>\.copilot\mcp-config.json` — chave `mcpServers` no
+formato portável. **`.vscode/mcp.json` ficou depreciado**, e o formato próprio do VS Code usa
+`servers` em vez de `mcpServers`: não copiar de um para o outro sem conferir.
+
+### Conferir que pegou
+
+Peça ao host a ferramenta `meu_acesso`: ela responde quem é o token (sem revelá-lo), qual host está
+do outro lado e qual é o escopo de escrita em vigor. É a única ferramenta que funciona **sem** token
+— e, sem token, é ela que diz onde pô-lo.
 
 ## Desenvolver
 
@@ -82,14 +210,21 @@ O token **não** vai em nenhum desses trechos.
 pnpm typecheck
 pnpm lint          # oxlint + oxfmt --check
 pnpm test
-pnpm check         # as guardas: stdout, fronteira do core, segredo, migrações
+pnpm check         # as guardas: core, stdout, segredo, migrações, templates
 ```
+
+Os testes **só passam com `TZ=America/Sao_Paulo`** — está pinado em `vitest.config.ts` e no CI, então
+não é algo a exportar à mão, mas é o que explica a falha se alguém mexer nisso: o cálculo de datas
+usa meio-dia **local**, e em UTC a paridade com os golden files reprova com cara de bug de cálculo.
 
 **A armadilha número um:** num servidor stdio, `stdout` é o canal JSON-RPC. Um `console.log` solto
 corrompe a conversa com o host, e o sintoma não é um log a mais — é o servidor caindo sem explicação.
 O log vai para `stderr` (`src/lib/logger.ts`), e há duas guardas: `pnpm check:stdout` (estática) e
 `tests/stdout-limpo.test.ts` (sobe o servidor num processo filho e falha se `stdout` receber byte que
 não seja JSON-RPC).
+
+O teste de integração que escreve no ClickUp de verdade fica atrás de `CLICKUP_INTEGRACAO=1`, só no
+space de testes, e apaga o que cria.
 
 ## Teste de dez minutos: as dashes renderizam? (§3.5 do escopo)
 
