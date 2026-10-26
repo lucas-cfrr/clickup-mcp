@@ -7,6 +7,7 @@ import { ErroEsperado, ehErroEsperado } from '../../core/erros.ts';
 import { comoDuracao, custoDoPlano } from '../../core/plano/custo.ts';
 import { exigirDestinoPermitido } from '../../core/plano/destino.ts';
 import { planHash } from '../../core/plano/hash.ts';
+import { montarPlano } from '../../core/plano/montar.ts';
 import { enumerarNos } from '../../core/plano/node_id.ts';
 import {
   acompanhar,
@@ -16,11 +17,8 @@ import {
   segundosDeEspera,
 } from '../../core/execucoes-ativas.ts';
 import { abrirExecucao, registroDe } from '../../core/registro.ts';
-import { lerSelos } from '../../core/selos/arquivo.ts';
-import { lerTemplate } from '../../core/template/arquivo.ts';
-import { deIso, hoje, paraIso } from '../../core/template/datas.ts';
-import { buildPlan, type Plano } from '../../core/template/plano.ts';
-import { resolverVariaveis } from '../../core/template/vars.ts';
+import { paraIso } from '../../core/template/datas.ts';
+import type { Plano } from '../../core/template/plano.ts';
 import { tomarTrava, travaAtual } from '../../core/trava.ts';
 import { ONDE_POR_O_TOKEN } from '../../lib/config.ts';
 import { logger } from '../../lib/logger.ts';
@@ -142,7 +140,7 @@ export async function aplicar(
   }
 
   const destino = exigirDestinoPermitido(args.destino);
-  const { plano, sha, selo, vars } = montarPlano(args);
+  const { plano, sha, selo, start, variaveis } = montarPlano(args);
 
   const hashDeAgora = planHash(plano, c.tokenFp);
   if (args.plan_hash !== hashDeAgora) {
@@ -155,7 +153,6 @@ export async function aplicar(
   }
 
   const custo = custoDoPlano(plano, c.balde?.ritmoPorMinuto);
-  const start = args.start === undefined ? hoje() : deIso(args.start);
   const previsto = `${custo.requisicoes}`;
   const comum = {
     destino: `${destino.tipo}:${destino.id}`,
@@ -191,7 +188,7 @@ export async function aplicar(
     // plano a partir da procedência usa HOJE, o hash nunca bate e a retomada
     // fica permanentemente quebrada. Foi defeito antes de ser comentário.
     vars: JSON.stringify({
-      ...(vars as Record<string, unknown>),
+      ...variaveis,
       start: { valor: paraIso(start), origem: 'argumento' },
     }),
     planHash: hashDeAgora,
@@ -458,30 +455,6 @@ function restanteDe(db: DatabaseSync, execucaoId: number, ritmo = 85): string | 
   const previstas = previstasDe(db, execucaoId);
   if (linha === undefined || previstas === undefined) return undefined;
   return comoDuracao(Math.max(0, Math.ceil(((previstas - linha.requisicoes) / ritmo) * 60)));
-}
-
-/** Remonta o plano como o `planejar` faria — é o que o hash confere. */
-export function montarPlano(args: {
-  readonly template: string;
-  readonly selo?: string | undefined;
-  readonly vars?: Readonly<Record<string, string | number | boolean>> | undefined;
-  readonly start?: string | undefined;
-}): { plano: Plano; sha: string; selo: string | undefined; vars: unknown } {
-  const t = lerTemplate(args.template);
-  const selos = lerSelos();
-  const argumentos = { ...args.vars, ...(args.selo === undefined ? {} : { selo: args.selo }) };
-  const resolucao = resolverVariaveis({ template: t.template, argumentos, selos });
-  const start = args.start === undefined ? hoje() : deIso(args.start);
-  const grade = resolucao.selo ? selos[resolucao.selo.slug]?.grade : undefined;
-
-  const plano = buildPlan({
-    template: t.template,
-    variaveis: Object.fromEntries(Object.entries(resolucao.valores).map(([k, v]) => [k, v.valor])),
-    start,
-    ...(resolucao.selo && grade ? { fonte: { selo: resolucao.selo.slug, grade } } : {}),
-  });
-
-  return { plano, sha: t.sha, selo: resolucao.selo?.slug, vars: resolucao.valores };
 }
 
 export const SAIDA_RETOMAR = z.object({

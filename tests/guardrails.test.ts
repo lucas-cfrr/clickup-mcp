@@ -14,7 +14,8 @@ import {
 } from '../src/core/manutencao.ts';
 import { planHash } from '../src/core/plano/hash.ts';
 import { agregadoDoMes } from '../src/mcp/recursos.ts';
-import { aplicar, type Contexto, montarPlano } from '../src/mcp/tools/aplicar.ts';
+import { montarPlano } from '../src/core/plano/montar.ts';
+import { aplicar, type Contexto } from '../src/mcp/tools/aplicar.ts';
 import { comoSaida, comoTexto } from '../src/mcp/tools/manutencao.ts';
 import { bancoDeTeste } from './ajuda.ts';
 import { clienteFalso, type ClienteFalso } from './ajuda-clickup.ts';
