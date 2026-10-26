@@ -80,6 +80,24 @@ export async function aplicarPlano(opcoes: {
     else incertos += 1;
   };
 
+  /**
+   * O id que o ClickUp devolveu — e **ele não vem sempre na mesma chave**: a
+   * lista e a tarefa respondem `{id}`, o checklist responde
+   * `{checklist: {id}}` e o campo responde `{field: {id}}`. O `cucli` já fazia
+   * `data.get("field", data)` por isso.
+   *
+   * Isto foi **defeito antes de ser comentário**: com o cliente falso devolvendo
+   * `{id}` para tudo, os testes passavam, e a integração real criou o checklist
+   * e pulou os dois itens dele em silêncio. É exatamente o que a tarefa 3b.8
+   * existe para pegar.
+   */
+  function idDaResposta(r: unknown): string | undefined {
+    if (r === null || typeof r !== 'object') return undefined;
+    const d = r as { id?: unknown; checklist?: { id?: unknown }; field?: { id?: unknown } };
+    const bruto = d.id ?? d.checklist?.id ?? d.field?.id;
+    return bruto === undefined || bruto === null ? undefined : String(bruto);
+  }
+
   /** Uma escrita: mede, grava no registro e devolve o id criado. */
   async function escrever<T extends { id?: unknown }>(dados: {
     nodeId: string;
@@ -94,7 +112,7 @@ export async function aplicarPlano(opcoes: {
         dados.verbo === 'POST'
           ? await cliente.post<T>(dados.caminho, dados.corpo)
           : await cliente.put<T>(dados.caminho, dados.corpo);
-      const id = r?.id === undefined || r?.id === null ? undefined : String(r.id);
+      const id = idDaResposta(r);
       registro.item({
         nodeId: dados.nodeId,
         verbo: dados.verbo,
@@ -417,7 +435,20 @@ async function criarChecklists(opcoes: {
           })
         : { id: jaTem, estado: 'ok' as EstadoDoItem };
 
-    if (checklist.id === undefined) continue;
+    if (checklist.id === undefined) {
+      // Sem o id do checklist não há onde pôr os itens. Antes isto era um
+      // `continue` silencioso, e a execução terminava "concluída" com dois itens
+      // faltando — falha que não aparece é pior que falha que aparece.
+      opcoes.registro.item({
+        nodeId: noC,
+        verbo: 'POST',
+        caminho: `/task/${opcoes.tarefaId}/checklist`,
+        corpoResumo: `checklist ${nome}`,
+        estado: 'erro',
+        erro: 'a resposta do ClickUp não trouxe o id do checklist; os itens dele não foram criados',
+      });
+      continue;
+    }
 
     for (const [j, item] of (dados.items ?? []).entries()) {
       const noI = noDoItem(noC, j);

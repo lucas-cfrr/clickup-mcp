@@ -10,6 +10,13 @@ import { impressaoDigital } from '../lib/fingerprint.ts';
 import { bancoDoServidor } from '../lib/db.ts';
 import { identificarHost } from '../lib/host.ts';
 import { logger } from '../lib/logger.ts';
+import { backupNoBoot, manutencao, registrarChamada } from '../core/manutencao.ts';
+import {
+  comoSaida as manutencaoComoSaida,
+  comoTexto as textoDeManutencao,
+  SAIDA as SAIDA_MANUTENCAO,
+} from './tools/manutencao.ts';
+import { registrarRecursos } from './recursos.ts';
 import { CAPACIDADES } from './capacidades.ts';
 import {
   aplicar,
@@ -114,7 +121,7 @@ export function criarServidor(): McpServer {
       outputSchema: SAIDA_MEMBROS,
     },
     async (args) =>
-      responder(async () => {
+      responder('membros', async () => {
         const saida = await membros({
           db: bancoDoServidor(),
           cliente: clienteDoToken(),
@@ -153,7 +160,7 @@ export function criarServidor(): McpServer {
       outputSchema: SAIDA_IMPORTAR,
     },
     async (args) =>
-      responder(async () => {
+      responder('importar_equipes_csv', async () => {
         const saida = importar({
           db: bancoDoServidor(),
           git: gitDosSelos(raizDoRepo()),
@@ -177,7 +184,7 @@ export function criarServidor(): McpServer {
       outputSchema: SAIDA_LISTAR,
     },
     async () =>
-      responder(async () => {
+      responder('listar_selos', async () => {
         const saida = listarSelos();
         return { texto: textoDeListar(saida), estruturado: saida };
       }),
@@ -197,7 +204,7 @@ export function criarServidor(): McpServer {
       outputSchema: SAIDA_LER,
     },
     async (args) =>
-      responder(async () => {
+      responder('ler_selo', async () => {
         const saida = lerSeloCompleto(args.selo);
         return { texto: textoDeLer(saida), estruturado: saida };
       }),
@@ -215,7 +222,7 @@ export function criarServidor(): McpServer {
       outputSchema: SAIDA_LISTAR_TEMPLATES,
     },
     async () =>
-      responder(async () => {
+      responder('listar_templates', async () => {
         const saida = listarTemplates();
         return { texto: textoDeListarTemplates(saida), estruturado: saida };
       }),
@@ -237,7 +244,7 @@ export function criarServidor(): McpServer {
       outputSchema: SAIDA_LER_TEMPLATE,
     },
     async (args) =>
-      responder(async () => {
+      responder('ler_template', async () => {
         const saida = lerTemplateCompleto(args.template);
         return { texto: textoDeLerTemplate(saida), estruturado: saida };
       }),
@@ -258,7 +265,7 @@ export function criarServidor(): McpServer {
       outputSchema: SAIDA_VALIDAR,
     },
     async (args) =>
-      responder(async () => {
+      responder('validar_template', async () => {
         const saida = validarTemplate(args.template);
         return { texto: textoDeValidar(saida), estruturado: saida };
       }),
@@ -306,7 +313,7 @@ export function criarServidor(): McpServer {
       outputSchema: SAIDA_PLANEJAR,
     },
     async (args) =>
-      responder(async () => {
+      responder('planejar', async () => {
         const saida = planejar({
           template: args.template,
           selo: args.selo,
@@ -336,7 +343,7 @@ export function criarServidor(): McpServer {
       outputSchema: SAIDA_ARVORE,
     },
     async (args) =>
-      responder(async () => {
+      responder('arvore', async () => {
         const saida = await arvore({ cliente: clienteDoToken(), space: args.space });
         return { texto: arvoreComoTexto(saida), estruturado: saida };
       }),
@@ -358,7 +365,7 @@ export function criarServidor(): McpServer {
       outputSchema: SAIDA_CONFERIR,
     },
     async (args) =>
-      responder(async () => {
+      responder('conferir_selos', async () => {
         const saida = conferir({
           db: bancoDoServidor(),
           git: gitDosSelos(raizDoRepo()),
@@ -387,6 +394,11 @@ export function criarServidor(): McpServer {
         plan_hash: z
           .string()
           .describe('O hash devolvido por `planejar`. Sem ele, ou diferente, a chamada é recusada.'),
+        confirmar: z
+          .boolean()
+          .describe(
+            'Precisa ser verdadeiro. É a confirmação explícita de que esta chamada CRIA coisas no ClickUp.',
+          ),
         selo: z.string().optional().describe('O selo, nos templates que atribuem por selo.'),
         vars: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
         start: z.string().optional().describe('A data base, AAAA-MM-DD. Precisa ser a MESMA do planejar.'),
@@ -394,9 +406,10 @@ export function criarServidor(): McpServer {
       outputSchema: SAIDA_APLICAR,
     },
     async (args) =>
-      responder(async () => {
+      responder('aplicar', async () => {
         const host = identificarHost(servidor.server.getClientVersion()?.name).nome;
         const saida = aplicar(contextoDoClickUp(host), {
+          confirmar: args.confirmar,
           template: args.template,
           destino: args.destino,
           plan_hash: args.plan_hash,
@@ -420,7 +433,7 @@ export function criarServidor(): McpServer {
       outputSchema: SAIDA_STATUS,
     },
     async (args) =>
-      responder(async () => {
+      responder('status_execucao', async () => {
         const saida = statusExecucao(contextoDoClickUp(), args.execucao_id);
         return { texto: textoDeStatus(saida), estruturado: saida };
       }),
@@ -439,7 +452,7 @@ export function criarServidor(): McpServer {
       outputSchema: SAIDA_RETOMAR,
     },
     async (args) =>
-      responder(async () => {
+      responder('retomar_execucao', async () => {
         const saida = await retomar(contextoDoClickUp(), args.execucao_id);
         return { texto: textoDeRetomar(saida), estruturado: saida };
       }),
@@ -457,7 +470,7 @@ export function criarServidor(): McpServer {
       outputSchema: SAIDA_MINHAS,
     },
     async (args) =>
-      responder(async () => {
+      responder('minhas_execucoes', async () => {
         const saida = minhasExecucoes(contextoDoClickUp(), args.limite ?? 20);
         return { texto: textoDeMinhas(saida), estruturado: saida };
       }),
@@ -535,7 +548,7 @@ export function criarServidor(): McpServer {
       // O `as` existe porque as quatro entradas não têm a MESMA forma (duas
       // levam `pessoa`), e o laço vê a união dos dois esquemas.
       async (bruto: unknown) =>
-        responder(async () => {
+        responder(d.nome, async () => {
           const args = bruto as { selo: string; linha: string; pessoa?: string };
           const saida = d.fn(
             { db: bancoDoServidor(), git: gitDosSelos(raizDoRepo()) },
@@ -547,6 +560,28 @@ export function criarServidor(): McpServer {
         }),
     );
   }
+
+  servidor.registerTool(
+    'manutencao',
+    {
+      title: 'Manutenção do arquivo local',
+      description:
+        'Faz o backup do dia do banco local (por `VACUUM INTO`, que funciona com o banco em uso), ' +
+        'apaga o histórico de chamadas com mais de 90 dias e devolve o resumo do arquivo. A retenção ' +
+        'de `chamadas` é a única exceção declarada ao registro append-only: procedência de execução ' +
+        'nunca é apagada. Não toca o ClickUp.',
+      inputSchema: z.object({}),
+      outputSchema: SAIDA_MANUTENCAO,
+    },
+    async () =>
+      responder('manutencao', async () => {
+        const saida = manutencaoComoSaida(manutencao(bancoDoServidor()));
+        return { texto: textoDeManutencao(saida), estruturado: saida };
+      }),
+  );
+
+  // Os recursos do §10.2 — bônus, com ferramenta equivalente para cada um.
+  registrarRecursos(servidor, bancoDoServidor);
 
   return servidor;
 }
@@ -598,14 +633,31 @@ function fpDoToken(): string | undefined {
  * Erro inesperado continua subindo — ele é bug, e bug não deve virar conselho.
  */
 async function responder(
+  ferramenta: string,
   fn: () => Promise<{ texto: string; estruturado: unknown }>,
 ): Promise<{ content: { type: 'text'; text: string }[]; structuredContent?: object; isError?: boolean }> {
+  const comecou = Date.now();
+  const anotar = (ok: boolean, erro?: string): void => {
+    try {
+      registrarChamada(bancoDoServidor(), { ferramenta, duracaoMs: Date.now() - comecou, ok, erro });
+    } catch (falha) {
+      // O histórico de uso não pode derrubar a resposta: ele é barato e
+      // dispensável, e a resposta é o produto.
+      logger.warn({ falha: falha instanceof Error ? falha.message : String(falha) }, 'não gravou a chamada');
+    }
+  };
+
   try {
     const r = await fn();
+    anotar(true);
     return { content: [{ type: 'text', text: r.texto }], structuredContent: r.estruturado as object };
   } catch (erro) {
-    if (!ehErroEsperado(erro)) throw erro;
+    if (!ehErroEsperado(erro)) {
+      anotar(false, erro instanceof Error ? erro.message : String(erro));
+      throw erro;
+    }
     logger.warn({ frase: erro.message }, 'ferramenta recusou com erro esperado');
+    anotar(false, erro.message);
     return { content: [{ type: 'text', text: erro.frase }], isError: true };
   }
 }
@@ -636,6 +688,12 @@ export function verificarBoot(): void {
   // de haver token nenhum.
   const destinos = escopoDeEscrita();
   const token = lerToken();
+
+  // O backup do dia (§6), e só se o banco JÁ existir: um servidor que nunca
+  // escreveu nada não tem o que salvar, e criar o arquivo no boot contrariaria
+  // a abertura preguiçosa.
+  const backup = backupNoBoot(() => bancoDoServidor());
+  if (backup !== undefined) logger.info({ backup }, 'backup do dia feito');
 
   logger.info(
     {

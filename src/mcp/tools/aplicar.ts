@@ -86,6 +86,8 @@ export function aplicar(
     readonly template: string;
     readonly destino: string;
     readonly plan_hash: string;
+    /** §10.1: `aplicar` exige confirmação explícita, além do hash. */
+    readonly confirmar?: boolean | undefined;
     readonly selo?: string | undefined;
     readonly vars?: Readonly<Record<string, string | number | boolean>> | undefined;
     readonly start?: string | undefined;
@@ -93,6 +95,17 @@ export function aplicar(
 ): SaidaDeAplicar {
   if (!c.cliente || !c.tokenFp) {
     throw new ErroEsperado('para criar no ClickUp é preciso um token.', ONDE_POR_O_TOKEN);
+  }
+
+  // O §10.1 pede `confirmar: true` ALÉM do hash, e não é redundância: o hash
+  // prova que o plano é o revisado, e a confirmação prova que alguém quis
+  // criar. Um modelo que encadeia `planejar` → `aplicar` sozinho tem o hash em
+  // mãos; o que ele não tem é a intenção de quem pediu.
+  if (args.confirmar !== true) {
+    throw new ErroEsperado(
+      'esta chamada CRIA coisas no ClickUp, e exige `confirmar: true`.',
+      'Rode `planejar` primeiro, confira o custo e as tarefas, e então repita com confirmar: true.',
+    );
   }
 
   const destino = exigirDestinoPermitido(args.destino);

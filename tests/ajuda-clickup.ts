@@ -56,6 +56,7 @@ export function clienteFalso(resposta: RespostaFalsa): ClienteFalso {
       responder<T>(params ? `${caminho}?${queryDe(params)}` : caminho, 'GET'),
     post: <T>(caminho: string, corpo?: unknown) => responder<T>(caminho, 'POST', corpo ?? {}),
     put: <T>(caminho: string, corpo: unknown) => responder<T>(caminho, 'PUT', corpo),
+    apagar: <T>(caminho: string) => responder<T>(caminho, 'DELETE'),
     todasAsPaginas: async <T>(caminho: string, chave: string) => {
       const dados = (await responder<Record<string, unknown>>(caminho, 'GET')) ?? {};
       return (dados[chave] ?? []) as T[];

@@ -70,6 +70,15 @@ export interface ClienteClickUp {
   post<T>(caminho: string, corpo?: unknown): Promise<T>;
   put<T>(caminho: string, corpo: unknown): Promise<T>;
   /**
+   * **Existe só para a limpeza do teste de integração real** (3b.8), que apaga
+   * o que criou. Nenhuma ferramenta MCP o expõe, e isso é decisão de escopo:
+   * não há, em nenhuma versão deste produto, ferramenta que apague algo no
+   * ClickUp. Está aqui porque a alternativa — o teste chamando `fetch` direto —
+   * sairia do ponto único e perderia o balde e o retry justamente na hora de
+   * limpar.
+   */
+  apagar<T>(caminho: string): Promise<T>;
+  /**
    * Todas as páginas de um endpoint paginado por `last_page`, concatenadas pela
    * chave dada (`tasks`). Para quando a lista inteira é o que se quer.
    */
@@ -170,6 +179,7 @@ export function criarCliente(opcoes: {
     get: <T>(caminho: string, params?: Parametros) => requisitar<T>('GET', comParametros(caminho, params)),
     post: <T>(caminho: string, corpo?: unknown) => requisitar<T>('POST', caminho, corpo ?? {}),
     put: <T>(caminho: string, corpo: unknown) => requisitar<T>('PUT', caminho, corpo),
+    apagar: <T>(caminho: string) => requisitar<T>('DELETE', caminho),
 
     async todasAsPaginas<T>(caminho: string, chave: string, params?: Parametros): Promise<readonly T[]> {
       const tudo: T[] = [];

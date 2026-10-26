@@ -92,7 +92,9 @@ describe('aplicar (3b.2) e registro (3b.3)', () => {
     let n = 0;
     return clienteFalso((caminho, metodo) => {
       if (caminho.endsWith('/field') && metodo === 'GET') return { fields: camposExistentes };
-      if (caminho.includes('/checklist')) return { id: 'cl1' };
+      // O envelope de VERDADE: o ClickUp responde {checklist:{id}} aqui.
+      if (caminho.endsWith('/checklist')) return { checklist: { id: 'cl1' } };
+      if (caminho.includes('/checklist_item')) return { id: 'it1' };
       n += 1;
       return { id: `id${n}` };
     });

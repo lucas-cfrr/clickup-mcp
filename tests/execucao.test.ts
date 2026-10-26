@@ -74,7 +74,9 @@ function clickUpFalso(opcoes: { falharNaTarefa?: number; erro?: ErroDoClickUp } 
         criadas.set(k, id);
         return { id } as T;
       }
-      if (caminho.includes('/checklist')) return { id: `cl${n}` } as T;
+      // O envelope de VERDADE (3b.8): {checklist:{id}}, não {id}.
+      if (caminho.endsWith('/checklist')) return { checklist: { id: `cl${n}` } } as T;
+      if (caminho.includes('/checklist_item')) return { id: `it${n}` } as T;
       return { id: `x${n}` } as T;
     },
     put: async <T>() => ({ id: 'lista1' }) as T,
@@ -174,6 +176,7 @@ describe('aplicar assíncrono e status (3b.4)', () => {
       start: START,
       destino: DESTINO,
       plan_hash: hashDe('videos-youtube', 'logos'),
+      confirmar: true,
     });
 
     expect(s.iniciada).toBe(true);
@@ -198,6 +201,7 @@ describe('aplicar assíncrono e status (3b.4)', () => {
         start: START,
         destino: DESTINO,
         plan_hash: 'f'.repeat(64),
+        confirmar: true,
       }),
     );
     expect(erro).toBeInstanceOf(ErroEsperado);
@@ -218,6 +222,7 @@ describe('aplicar assíncrono e status (3b.4)', () => {
         start: START,
         destino: DESTINO,
         plan_hash: deOutro,
+        confirmar: true,
       }),
     );
     expect(erro.message).toContain('`plan_hash` não corresponde');
@@ -232,6 +237,7 @@ describe('aplicar assíncrono e status (3b.4)', () => {
         start: START,
         destino: 'space:111',
         plan_hash: hashDe('videos-youtube', 'logos'),
+        confirmar: true,
       }),
     );
     expect((erro as ErroEsperado).frase).toContain('CLICKUP_WRITE_SCOPE');
@@ -257,6 +263,7 @@ describe('aplicar assíncrono e status (3b.4)', () => {
       start: START,
       destino: DESTINO,
       plan_hash: hashDe('posts-instagram', 'logos'),
+      confirmar: true,
     });
     expect(primeira.iniciada).toBe(true);
 
@@ -266,6 +273,7 @@ describe('aplicar assíncrono e status (3b.4)', () => {
       start: START,
       destino: DESTINO,
       plan_hash: hashDe('videos-youtube', 'logos'),
+      confirmar: true,
     });
 
     expect(segunda.iniciada).toBe(false);
@@ -287,6 +295,7 @@ describe('aplicar assíncrono e status (3b.4)', () => {
       start: START,
       destino: DESTINO,
       plan_hash: hashDe('sprint', undefined, { numero: '12' }),
+      confirmar: true,
     });
     await Promise.all(trabalhos);
 
@@ -312,6 +321,7 @@ describe('aplicar assíncrono e status (3b.4)', () => {
       start: START,
       destino: DESTINO,
       plan_hash: hashDe('sprint', undefined, { numero: '12' }),
+      confirmar: true,
     });
     await Promise.all(trabalhos);
 
@@ -366,6 +376,7 @@ describe('retomar sem duplicar (3b.5)', () => {
       start: START,
       destino: DESTINO,
       plan_hash: hash,
+      confirmar: true,
     });
     await Promise.all(trabalhos);
 
@@ -421,6 +432,7 @@ describe('retomar sem duplicar (3b.5)', () => {
       start: START,
       destino: DESTINO,
       plan_hash: hash,
+      confirmar: true,
     });
     await Promise.all(trabalhos);
 
@@ -457,6 +469,7 @@ describe('retomar sem duplicar (3b.5)', () => {
       start: START,
       destino: DESTINO,
       plan_hash: hash,
+      confirmar: true,
     });
     await Promise.all(trabalhos);
 
@@ -477,6 +490,7 @@ describe('retomar sem duplicar (3b.5)', () => {
       start: START,
       destino: DESTINO,
       plan_hash: hash,
+      confirmar: true,
     });
     await Promise.all(trabalhos);
 
