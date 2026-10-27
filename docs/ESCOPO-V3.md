@@ -736,17 +736,32 @@ Restrição sem guarda é parágrafo, e parágrafo é como a regra morre:
 | **Fronteira do núcleo** | `scripts/check-core-puro.mjs` + teste: `src/core/` não importa a SDK do MCP, não usa `console.*`/`process.exit` e não importa de `src/mcp/` |
 | **Não há `DELETE`**: desativar ou carimbar data | Gatilho `<t>_sem_delete` nas tabelas de registro. Exceção única: retenção de `chamadas`, declarada no `schema.sql` com o motivo (§6) |
 | **Migration com prefixo de data, não `NNN_`** | `scripts/check-migration-numbering.mjs`, copiado |
-| **Dependência nova tem justificativa** (incidente de supply-chain de 20/08/2026) | Linha em `docs/dependencias.md` com motivo, alternativa descartada e data; lockfile commitado e `--frozen-lockfile` no CI |
+| **Arquivo copiado de outro repo tem procedência** | `scripts/check-copias.mjs`: casa a tabela de `docs/copias.md` com o cabeçalho `origem: … @ data` dentro do arquivo, nas duas direções. O risco é a deriva silenciosa — cópia que conserta um bug na origem e continua errada aqui |
+| **Dependência nova tem justificativa** (incidente de supply-chain de 20/08/2026) | `scripts/check-dependencias.mjs`: todo pacote do `package.json` tem linha em `docs/dependencias.md` com motivo, alternativa descartada e data, e toda linha nomeia pacote que existe — nas duas direções. Mais lockfile commitado e `--frozen-lockfile` no CI |
 | **Segredo nunca em arquivo rastreado** | `scripts/check-sem-segredo.mjs`: reprova `pk_…` em qualquer arquivo versionado, inclusive nos trechos de config do `README` |
 | **Teste nunca toca dado de produção** | Caminho do banco nos testes é arquivo temporário por teste, e o bootstrap **recusa** caminho fora de `tmp`. Aqui é mais fácil que no v2: não há host remoto a confundir |
 | **Template inválido não chega ao git** | O CI roda `validar_template` sobre `templates/*.yaml` e o `zod` sobre `selos/selos.yaml` (§5.1) |
-| **Prosa em PT-BR, identificador em inglês, sem os dois no mesmo arquivo** | Revisão + `CLAUDE.md`. Honestamente: **não tem guarda automática**, nem no `barca-db` tem |
+| **Prosa em pt-BR; identificador em pt-BR, exceto quando o nome vem de fora** (revisto em 27/10/2026, ver `docs/idioma.md`) | `scripts/check-idioma.mjs` na prosa: conta palavra funcional inglesa por bloco de comentário. No identificador continua sendo revisão — e a regra passou a ser a que o código já cumpria em 256 de 256 casos |
 | **Checks obrigatórios para mergear** | Branch protection no `master`: `typecheck`, `lint`, `test`, `check:core`, `check:stdout`, `check:templates` |
 | **Contexto de agente no repo** | `CLAUDE.md` próprio: "quando ler este arquivo", o que **não** se deduz do código, e as armadilhas (`stdout`, CSP das apps, casamento por "contém"). Entrega da fase 0 |
 
-A exceção de idioma herdada do `slack-bot` continua valendo e aqui vale dobrado: **nome de
-ferramenta MCP é prosa**, porque é o que o modelo lê para decidir — `applyTemplate()` em TS,
-`aplicar_template` como ferramenta.
+**A regra de idioma, como ela ficou em 27/10/2026.** A versão anterior pedia identificador em
+inglês. Medido contra o repo, o código fazia outra coisa — e fazia de forma consistente: dos 256
+identificadores exportados de `src/`, **251 são pt-BR**, e os cinco em inglês têm todos o mesmo
+motivo, que é o nome vir de fora. `buildPlan`, `toMs` e `render` carregam o nome da função portada
+do `cucli` (`build_plan`, `_to_ms`, `render`), e é isso que deixa a paridade rastreável até o
+Python; `planHash` é o campo `plan_hash` do contrato da ferramenta; `logger` é o idioma do `pino`.
+Cumprir a regra antiga custaria renomear 251 identificadores e, no caminho, apagar justamente essa
+rastreabilidade. Então a regra passou a ser a que o código cumpre:
+
+> **Prosa em pt-BR. Identificador em pt-BR, exceto quando o nome vem de fora** — função portada
+> (para a paridade ser rastreável), campo do contrato MCP ou da API do ClickUp (`space_id` não vira
+> `id_do_espaco`), e idioma da biblioteca.
+
+A pergunta que decide é verificável de fora: *este nome vem de fora?* A exceção herdada do
+`slack-bot` continua valendo e aqui vale dobrado: **nome e descrição de ferramenta MCP são prosa**,
+em pt-BR, porque é o que o modelo lê para decidir — `aplicarPlano()` em TS, `aplicar_template` como
+ferramenta.
 
 ### 9.4 Distribuição: como isso chega na máquina de alguém
 
