@@ -51,13 +51,15 @@ if (caminho.startsWith('src/')) {
   }
 }
 
-// 3. A fronteira do núcleo: é ela que garante que ferramenta e app chamem a MESMA função.
+// 3. A fronteira do núcleo — e o ▲1, que entrou no master em 27/10/2026: o núcleo
+//    também não lê o ambiente, nem direto nem por `lib/config.ts`.
 if (caminho.startsWith('src/core/')) {
   const achados = violacoes(texto, REGRAS_DO_NUCLEO);
   if (achados.length > 0) {
     recusar(
-      `${primeira(achados)}. src/core/ não conhece o protocolo (§2): sem essa fronteira, ` +
-        'a ferramenta MCP e o app passam a ter duas implementações que divergem.',
+      `${primeira(achados)}. src/core/ não conhece o protocolo e não lê o ambiente (§2, ▲1): ` +
+        'a fronteira é o que garante que a ferramenta MCP e o app chamem a MESMA função, e o que ' +
+        'o núcleo precisa saber do mundo chega como Ambiente, resolvido na borda.',
     );
   }
 }

@@ -62,6 +62,16 @@ describe('antes-de-escrever recusa as quatro armadilhas', () => {
     expect(recusa(r)).toMatch(/não conhece o protocolo/);
   });
 
+  it('o núcleo não lê o ambiente, nem por process.env nem por lib/config (▲1)', () => {
+    const porEnv = aoEscrever('src/core/plano/destino.ts', "const x = process.env['CLICKUP_TOKEN'];");
+    expect(recusa(porEnv)).toMatch(/Ambiente/);
+    const porConfig = aoEscrever(
+      'src/core/selos/arquivo.ts',
+      "import { raizDoRepo } from '../../lib/config.ts';",
+    );
+    expect(recusa(porConfig)).toMatch(/Ambiente/);
+  });
+
   it('o logger sem destination(2) cai no default do pino, que é stdout', () => {
     expect(recusa(aoEscrever('src/lib/logger.ts', 'export const log = pino();'))).toMatch(/destination\(2\)/);
   });
