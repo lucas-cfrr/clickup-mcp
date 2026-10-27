@@ -211,8 +211,14 @@ do outro lado e qual é o escopo de escrita em vigor. É a única ferramenta que
 pnpm typecheck
 pnpm lint          # oxlint + oxfmt --check
 pnpm test
-pnpm check         # as guardas: core, stdout, segredo, migrações, templates
+pnpm check         # as 8 guardas: core, stdout, segredo, migrações, templates, cópias, dependências, idioma
 ```
+
+Quem edita este repo pelo **Claude Code** herda o harness de `.claude/`: hooks que recusam, no
+momento da escrita, o que o CI reprovaria depois — `console.log` em `src/`, edição em
+`tests/golden/`, token com cara de token, `git push` (que é seu, não da ferramenta). `/hooks` lista
+o que está ativo, `/guardas` roda o portão inteiro, e `CLAUDE.md` explica cada recusa. Nada disso
+substitui o CI: é o mesmo portão, dez minutos mais cedo.
 
 Os testes **só passam com `TZ=America/Sao_Paulo`** — está pinado em `vitest.config.ts` e no CI, então
 não é algo a exportar à mão, mas é o que explica a falha se alguém mexer nisso: o cálculo de datas

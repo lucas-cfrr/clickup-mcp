@@ -34,11 +34,26 @@ cálculo. `tests/fuso.test.ts` existe para que a falha diga a verdade.
 
 ## Idioma
 
-**Prosa em pt-BR, identificador em inglês, e não os dois no mesmo arquivo.** A exceção, herdada do
-`slack-bot` e que aqui vale dobrado: **nome e descrição de ferramenta MCP são prosa**, porque é o que
-o modelo lê para decidir — e são lidos por modelos que não são o Claude (o produto roda em Claude
-Code, Claude Desktop, Cursor, VS Code…). `applyTemplate()` em TS, `aplicar_template` como ferramenta.
-Descrição vaga em `aplicar` custa escrita errada num host que não tem o nosso contexto.
+**Prosa em pt-BR. Identificador em pt-BR, exceto quando o nome vem de fora.** "De fora" é uma lista
+curta e verificável: função **portada** do `cucli` guarda o nome do original, porque é isso que deixa
+a paridade rastreável até o Python (`buildPlan` ← `build_plan`, `toMs` ← `_to_ms`, `render`);
+**campo de contrato** — do MCP ou da API do ClickUp — guarda o nome do campo (`planHash` é o
+`plan_hash` que `aplicar` exige; `space_id` não vira `id_do_espaco`); e **idioma de biblioteca**
+fica como a biblioteca o escreve (`logger`, do `pino`). Fora disso, pt-BR: `lerSelos`,
+`montarPlano`, `conferirSelos`, `resolverVariaveis`.
+
+A pergunta que decide é uma: *este nome vem de fora?* A regra foi revista em **27/10/2026** depois de
+medida — 251 dos 256 identificadores exportados de `src/` eram pt-BR, e os cinco restantes vinham
+todos de fora. A versão anterior pedia inglês, o que custaria renomear 251 nomes e apagar a
+rastreabilidade de `buildPlan` e `toMs` no caminho. A medição e o histórico estão em
+[`docs/idioma.md`](docs/idioma.md); a guarda `check:idioma` cobre a **prosa**, e o identificador
+continua sendo revisão.
+
+A exceção herdada do `slack-bot` e que aqui vale dobrado: **nome e descrição de ferramenta MCP são
+prosa**, porque é o que o modelo lê para decidir — e são lidos por modelos que não são o Claude (o
+produto roda em Claude Code, Claude Desktop, Cursor, VS Code…). `aplicarPlano()` em TS,
+`aplicar_template` como ferramenta. Descrição vaga em `aplicar` custa escrita errada num host que
+não tem o nosso contexto.
 
 ## As fronteiras que têm guarda (e por quê)
 
@@ -51,6 +66,34 @@ Descrição vaga em `aplicar` custa escrita errada num host que não tem o nosso
 | Alteração de schema com prefixo de **data** | `check:migracoes` | `NNN_` colide quando duas pessoas abrem PR na mesma semana |
 | Segredo nunca em arquivo rastreado | `check:segredo` | Procura a **forma** `pk_<dígitos>_<alfanum>`, não a substring `pk_` — senão reprovaria a própria documentação |
 | Golden file nunca reformatado | `.prettierignore` + `tests/golden.test.ts` | Reformatar é apagar a especificação. Aconteceu em 23/10/2026 |
+| Cópia de outro repo tem procedência | `check:copias` | Casa a tabela de `docs/copias.md` com o cabeçalho `origem: … @ data` nas DUAS direções: lista errada é pior que lista nenhuma |
+| Dependência nova tem justificativa | `check:dependencias` + `--frozen-lockfile` | O lockfile já tinha guarda; a linha em `docs/dependencias.md` com motivo e alternativa descartada não tinha |
+| Prosa em pt-BR | `check:idioma` | Conta palavra funcional inglesa por bloco de comentário. **Não** julga identificador — a regra dele é "vem de fora?", e é revisão: ver `docs/idioma.md` |
+
+## O harness de `.claude/`, e o que ele recusa
+
+As guardas do CI dizem "você quebrou isto" dez minutos depois, num PR, com a cabeça já em outro
+assunto. O harness fecha o laço: recusa no momento da escrita, com a frase que explica o porquê.
+**Ele não substitui o CI** — o CI é o que decide se mergeia, e é ele que vale para quem não usa este
+repo pelo Claude Code. São duas redes, e a de baixo continua sendo o CI.
+
+| O que é recusado | Onde | Por quê |
+|---|---|---|
+| `console.log`/`stdout` em `src/`, protocolo em `src/core/`, `pino()` sem `destination(2)` | `antes-de-escrever.mjs` | Armadilhas 1 e 2 do `check:core` |
+| Editar `tests/golden/` | hook + `deny` de permissão | Reformatar é apagar a especificação |
+| Token com forma `pk_…`, em qualquer caminho | `antes-de-escrever.mjs` | §2.3 |
+| `TZ` fora de `America/Sao_Paulo`, linha de selo < 3 caracteres, `NNN_` em `schema/alteracoes/` | `antes-de-escrever.mjs` | Armadilhas 4 e 2; §6 |
+| `git push`, `gh pr merge`, `--no-verify`, `DELETE` em tabela de registro | `antes-de-rodar.mjs` + `deny` | `push` é do humano (B1); guarda desligada é guarda que não existe |
+| Assunto de commit fora de `escopo: frase` | `antes-de-rodar.mjs` | É o formato que o `git log` deste repo tem |
+
+E o que ele **faz**, sem recusar: roda a guarda pertinente ao caminho depois de cada escrita
+(`depois-de-escrever.mjs`), injeta as quatro armadilhas e o estado da grade no começo da sessão, e
+roda o portão do CI em segundo plano ao fim do turno, acordando o modelo se reprovar.
+
+As regras **não são do harness**: moram em `scripts/regras-de-guarda.mjs`, de onde os `check-*.mjs`
+também as leem. Produto não depende de ferramenta de quem edita — por isso o módulo está em
+`scripts/` e não em `.claude/`. E `tests/harness.test.ts` planta uma violação por regra: guarda que
+não reprova é pior que guarda nenhuma, porque dá a sensação de estar protegido.
 
 ## O que parece dívida e é decisão
 

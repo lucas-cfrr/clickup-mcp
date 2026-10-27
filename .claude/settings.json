@@ -1,0 +1,106 @@
+{
+  "permissions": {
+    "allow": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm lint)",
+      "Bash(pnpm format)",
+      "Bash(pnpm build)",
+      "Bash(pnpm test*)",
+      "Bash(pnpm check*)",
+      "Bash(node scripts/*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git show*)",
+      "Bash(git branch*)",
+      "Bash(git ls-files*)",
+      "Bash(gh pr view*)",
+      "Bash(gh pr diff*)",
+      "Bash(gh run list*)",
+      "Bash(gh run view*)"
+    ],
+    "ask": [
+      "Bash(pnpm add*)",
+      "Bash(pnpm remove*)",
+      "Bash(pnpm install*)",
+      "Bash(CLICKUP_INTEGRACAO=1*)"
+    ],
+    "deny": [
+      "Bash(git push*)",
+      "Bash(gh pr merge*)",
+      "Edit(tests/golden/**)",
+      "Write(tests/golden/**)",
+      "Read(~/.config/clickup-mcp/token)",
+      "Read(./.env)",
+      "Edit(./.env)",
+      "Edit(pnpm-lock.yaml)"
+    ],
+    "defaultMode": "default"
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".claude/hooks/rodar.sh .claude/hooks/antes-de-escrever.mjs",
+            "timeout": 15,
+            "statusMessage": "conferindo as armadilhas"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".claude/hooks/rodar.sh .claude/hooks/antes-de-rodar.mjs",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".claude/hooks/rodar.sh .claude/hooks/depois-de-escrever.mjs",
+            "timeout": 60,
+            "statusMessage": "rodando a guarda do caminho"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".claude/hooks/rodar.sh .claude/hooks/inicio-de-sessao.mjs",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".claude/hooks/rodar.sh .claude/hooks/ao-parar.mjs",
+            "timeout": 180,
+            "async": true,
+            "asyncRewake": true,
+            "rewakeSummary": "o portão do CI reprova como está"
+          }
+        ]
+      }
+    ]
+  }
+}
