@@ -23,7 +23,10 @@
     "check:segredo": "node scripts/check-sem-segredo.mjs",
     "check:migracoes": "node scripts/check-migration-numbering.mjs",
     "check:templates": "node --experimental-strip-types scripts/check-templates.mts",
-    "check": "pnpm check:core && pnpm check:stdout && pnpm check:segredo && pnpm check:migracoes && pnpm check:templates"
+    "check:copias": "node scripts/check-copias.mjs",
+    "check:dependencias": "node scripts/check-dependencias.mjs",
+    "check:idioma": "node scripts/check-idioma.mjs",
+    "check": "pnpm check:core && pnpm check:stdout && pnpm check:segredo && pnpm check:migracoes && pnpm check:templates && pnpm check:copias && pnpm check:dependencias && pnpm check:idioma"
   },
   "dependencies": {
     "@modelcontextprotocol/core": "2.3.1",

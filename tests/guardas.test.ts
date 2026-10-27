@@ -159,3 +159,89 @@ describe('as guardas de §9.3', () => {
     expect(rodar('check-sem-segredo.mjs').ok).toBe(true);
   });
 });
+
+/**
+ * As três guardas que nasceram com o harness: elas cobrem o que a §9.3 declarava
+ * **sem** guarda automática — procedência de cópia, justificativa de dependência
+ * e idioma da prosa. Valem o mesmo rito das outras: violação plantada, e numa
+ * raiz TEMPORÁRIA (`CLICKUP_MCP_RAIZ`), nunca no repo.
+ */
+describe('as guardas novas de §9.3', () => {
+  let raiz: string;
+
+  beforeEach(() => {
+    raiz = mkdtempSync(join(tmpdir(), 'clickup-mcp-novas-'));
+    cpSync(join(RAIZ, 'docs'), join(raiz, 'docs'), { recursive: true });
+    cpSync(join(RAIZ, 'package.json'), join(raiz, 'package.json'));
+    cpSync(join(RAIZ, 'scripts'), join(raiz, 'scripts'), { recursive: true });
+  });
+
+  afterEach(() => rmSync(raiz, { recursive: true, force: true }));
+
+  function rodarNaRaiz(script: string): { ok: boolean; saida: string } {
+    const r = spawnSync('node', [join('scripts', script)], {
+      cwd: RAIZ,
+      encoding: 'utf8',
+      env: { ...process.env, CLICKUP_MCP_RAIZ: raiz },
+    });
+    return { ok: r.status === 0, saida: `${r.stderr ?? ''}${r.stdout ?? ''}` };
+  }
+
+  it('passam no repo como ele está', () => {
+    for (const script of ['check-copias.mjs', 'check-dependencias.mjs', 'check-idioma.mjs']) {
+      expect(rodar(script).ok, `${script} reprovou no repo limpo`).toBe(true);
+    }
+  });
+
+  it('check-copias reprova cabeçalho de origem sem linha na tabela', () => {
+    writeFileSync(
+      join(raiz, 'scripts', 'copiado.mjs'),
+      '// origem: barca-db scripts/dev/qualquer.mjs @ 01/01/2026\nexport const x = 1;\n',
+    );
+    const r = rodarNaRaiz('check-copias.mjs');
+    expect(r.ok).toBe(false);
+    expect(r.saida).toMatch(/não está na tabela/);
+  });
+
+  it('check-copias reprova data que discorda da tabela — é a data que diz contra o que comparar', () => {
+    const alvo = join(raiz, 'scripts', 'check-migration-numbering.mjs');
+    writeFileSync(alvo, readFileSync(alvo, 'utf8').replace('@ 23/10/2026', '@ 01/01/2026'));
+    const r = rodarNaRaiz('check-copias.mjs');
+    expect(r.ok).toBe(false);
+    expect(r.saida).toMatch(/uma das duas datas está errada/);
+  });
+
+  it('check-dependencias reprova pacote sem linha em docs/dependencias.md', () => {
+    const pkg = JSON.parse(readFileSync(join(raiz, 'package.json'), 'utf8')) as {
+      dependencies: Record<string, string>;
+    };
+    pkg.dependencies['left-pad'] = '^1.0.0';
+    writeFileSync(join(raiz, 'package.json'), JSON.stringify(pkg, undefined, 2));
+    const r = rodarNaRaiz('check-dependencias.mjs');
+    expect(r.ok).toBe(false);
+    expect(r.saida).toMatch(/left-pad/);
+    expect(r.saida).toMatch(/alternativa descartada/);
+  });
+
+  it('check-idioma reprova um bloco de prosa em inglês', () => {
+    writeFileSync(
+      join(raiz, 'scripts', 'ingles.mjs'),
+      '/**\n * This should return the plan when the template is applied and there\n' +
+        ' * are no other assignments from the previous run.\n */\nexport const x = 1;\n',
+    );
+    const r = rodarNaRaiz('check-idioma.mjs');
+    expect(r.ok).toBe(false);
+    expect(r.saida).toMatch(/palavras inglesas/);
+  });
+
+  it('check-idioma deixa passar citação marcada com `idioma: en`', () => {
+    writeFileSync(
+      join(raiz, 'scripts', 'citacao.mjs'),
+      '// idioma: en — a mensagem do NixOS, citada como ela sai\n' +
+        '// Could not start dynamically linked executable: node. NixOS cannot run\n' +
+        '// dynamically linked executables intended for generic linux environments.\n' +
+        'export const x = 1;\n',
+    );
+    expect(rodarNaRaiz('check-idioma.mjs').ok).toBe(true);
+  });
+});
