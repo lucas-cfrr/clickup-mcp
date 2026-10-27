@@ -1,8 +1,12 @@
 # Plano de implementação — `clickup-mcp` v3
 
 23/10/2026 · deriva do [`ESCOPO-V3.md`](docs/ESCOPO-V3.md) e **não o re-decide**. Onde este plano
-discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **treze** pontos, todos
-achados de inspeção do código real (`clickup-cli`) ou da implementação das fases 0 a 3b, não opinião.
+discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **quinze** pontos,
+todos achados de inspeção do código real (`clickup-cli`), da implementação das fases 0 a 3b, ou de
+medição contra a API real, não opinião. O **▲14** é o único que nasce de **pedido de produto** e não
+de achado de código, e por isso é o único que **emenda o escopo** em vez de o detalhar. O **▲15** é o
+único que mora fora do §2: ele corrige uma inversão no §3.2 do escopo e fica colado na fase que a
+cumpre (§8), porque é lá que alguém vai lê-lo.
 
 **Fase 0 encerrada em 26/10/2026, por decisão**, com o código completo (44 testes verdes, CI verde,
 as quatro guardas reprovando violação plantada). **F2 e F3 do §3.1 ficaram abertos de propósito** — o
@@ -19,8 +23,18 @@ verdade, rendeu dois defeitos que nenhuma inspeção pegaria — a **rajada do b
 **falta de uma forma de esperar**, que fez o agente rodar treze `sleep` em shell. Os dois estão
 consertados e virados em teste, e o segundo rendeu o **▲13**.
 
-As fases renderam os **▲9** a **▲13**. Só falta a **fase 4** (as dashes), que **depende do F2** — o
-teste de dez minutos.
+As fases renderam os **▲9** a **▲13**. A **fase 4** (as dashes) **começou em 27/10/2026** pela
+**4.1**, o andaime — `vite` de arquivo único, o recurso `ui://`, a ponte do iframe e a guarda que lê o
+HTML construído (§8.1, e o **▲15** que ela achou no caminho). Ela **estava destravada**: o
+**F2 foi feito em 27/10/2026** e o resultado está no `README` com as versões — o exemplo oficial em
+stdio **renderizou no Claude Desktop**, e interativo. O cenário da issue `claude-ai-mcp#165` não se
+aplica.
+
+**E nasceu uma fase 4b**, de pedido de produto e não de achado de código: as **dashes de status** —
+vencidas, a vencer, total, e os dois gráficos por pessoa. Ela **emenda o §11 do escopo**, que punha
+estado do ClickUp fora "nem por discussão", e por isso tem o **▲14** inteiro dedicado ao porquê e à
+medição que a sustenta. Está depois da fase 4 de propósito: reaproveita o andaime da 4.1 e não
+mistura emenda de escopo com `vite`.
 
 **Revisado em 23/10/2026:** o **B1 foi decidido por inteiro** — repo privado
 `lucas-cfrr/clickup-mcp`, **repo único**, e o `master` com **checks obrigatórios no PR sem travar
@@ -221,6 +235,90 @@ aborta com frase — porque `template`, `template_sha`, `selo`, `vars`, `plan_ha
 É mais forte que o `sem_update` do escopo e mais honesto que não ter gatilho nenhum. Testado em
 `tests/schema.test.ts`.
 
+### ▲14 — Ler estado de tarefa **emenda** o §11, e a medição é o que autoriza a emenda
+
+**Decidido em 27/10/2026, por pedido**, e medido no mesmo dia. Este é o único ▲ que nasce de pedido e
+não de achado de código, e o único que **contradiz** uma decisão escrita — então o porquê vem antes do
+quê, e o decisor vem antes dos dois. Fica dito porque todo o resto deste plano tem decisor e data
+(`B1 — DECIDIDO em 23/10/2026`), e uma emenda sem eles leria como argumento que o implementador
+ganhou, em vez de escolha de produto.
+
+O §11 do escopo tem uma linha de tabela que diz: **"Estado do trabalho — progresso, atraso, volume
+por selo → ClickUp; o cache é do dashboard Python → Não aqui, e agora nem por discussão."** As dashes
+de status pedem exatamente isso. Não dá para implementá-las e deixar o §11 de pé sem que a próxima
+pessoa encontre código que contradiz o escopo e não saiba qual dos dois vale.
+
+**Os três impedimentos do §11.1, conferidos um por um.** Dois deles não eram sobre leitura:
+
+| Impedimento | Vale para leitura sob demanda? |
+|---|---|
+| "Não haveria de quem usar o token numa varredura de fundo" | **Não.** Não há varredura de fundo: há uma pessoa que abriu a dash e está olhando. O token é o dela |
+| "Não há processo — um sync noturno precisaria de um daemon" | **Não.** A leitura vive dentro da chamada, como `arvore` e `membros` já vivem. Nada de daemon |
+| "165–183 s de requisições contínuas para 11,4 mil tarefas deixaria qualquer `aplicar` sem ficha" | **Valia, e era o eixo. A medição o derrubou** — ver abaixo |
+
+**A medição, em 27/10/2026, contra a API real**, nos quatro spaces, `subtasks=true`, janela
+`[-30d, +30d]` — **segunda rodada, e é esta que vale**:
+
+| Pergunta | Tarefas | Requisições |
+|---|---|---|
+| **Vencidas no último mês** | **164** | — |
+| **A vencer nesta semana** | **83** | — |
+| **Em aberto** (o denominador) | **275** | — |
+| *A varredura inteira, que responde as três* | *579 lidas* | **6** |
+
+O impedimento do volume era sobre **11,4 mil tarefas no workspace inteiro**. A janela de um mês dos
+quatro spaces de selo tem **579 tarefas** e custa **6 requisições** — contra uma rajada de 15 no balde.
+O §11.1 não estava errado; ele media outra coisa.
+
+**A primeira rodada errou por 2,8×, e o erro era de conceito.** Ela deu **453** vencidas. Na API do
+ClickUp cada status tem um `type` — `open`, `custom`, `done`, `closed` — e `include_closed=false`
+exclui **só** o tipo `closed`: **tarefa em status de tipo `done` continua vindo**. Na janela medida são
+**298 `done` e 6 `closed` de 579**, ou seja **mais da metade**; no recorte de vencidas, **289 tarefas
+prontas estavam sendo contadas como vencidas**.
+
+Isso não é contagem inflada — é o número de manchete da dash medindo a coisa errada, e virou o teste
+nomeado da 4b.2. E tem uma assimetria que explica por que o defeito era difícil de ver: **"a vencer
+nesta semana" quase não mudou** (84 → 83), porque tarefa com vencimento no futuro raramente já está
+pronta. Só o recorte de **vencidas** colapsa — que é justamente o que a dash existe para mostrar.
+
+**E o número reorganiza o desenho, em três consequências que nenhuma estimativa daria:**
+
+1. **Uma varredura só, de 6 requisições, responde tudo.** Como o acervo inteiro com data custa 6, não
+   se faz uma consulta por janela (que custaria 5 + 1 + 6 = 12): faz-se **uma** varredura sem filtro
+   de data e as três janelas saem como **filtro local**. Metade do custo, e um único ponto de verdade.
+2. **Então o controle de janela também é de graça.** Era a ressalva que eu tinha escrito antes de
+   medir — "mudar de 30 para 90 dias é consulta nova, e a interface tem de mostrar que custa". **Não
+   é**: com os quatro recortes pré-calculados na mesma varredura, trocar de janela é refiltrar o que
+   já está no iframe. Nenhum controle da dash gasta requisição depois da primeira.
+3. **O "total janelado" que eu ia recomendar é desnecessário.** O total absoluto cabe. A recomendação
+   de janelar o denominador existia só para fugir de uma paginação que, medida, tem 6 páginas.
+
+**"Em aberto" é a definição que a dash usa, e ela substitui "total".** Decidido em 27/10/2026: o
+denominador da dash **não** se chama "tarefas totais" — chama-se **tarefas em aberto**, e é
+*tarefa que tem data de vencimento **e** cujo status tem tipo diferente de `done` (e de `closed`)*.
+A troca de nome não é cosmética: "total" numa tela é lido como *todas as tarefas*, e este número
+nunca foi isso — tarefa sem data de vencimento é invisível para a dash inteira, por pedido
+(§8b.1). Chamando de "em aberto", o que o número exclui fica dito pelo próprio nome, e o ponto cego
+deixa de precisar de legenda.
+
+**A varredura é janelada, e isso é o que dá validade de prazo à emenda.** A dash filtra até o último
+mês, então a janela é `[-30d, +30d]` — e a consequência importa mais que o parâmetro: a varredura
+passa a ser limitada pelo **fluxo** (um mês de produção de template, ~500 tarefas) e **não cresce com
+o histórico**. A primeira rodada mediu `due_date_gt=1`, sem teto superior, que é o que cresceria para
+sempre: `posts-instagram` são 124 tarefas com data por execução, e o acervo só encolhe quando alguém
+fecha tarefa — que é justamente o que a dash existe para revelar que não está acontecendo. Com janela,
+o teto de páginas da 4b.2 deixa de ser defesa contra deriva e passa a ser rede de segurança.
+
+**O que a emenda NÃO autoriza, e precisa ficar escrito junto:** o §11.1 continua de pé para o que ele
+de fato decidia — **não há sync, não há cache de estado, não há varredura de fundo, e o acervo
+histórico continua sendo do dashboard Python.** Incluir `done`/`closed`, ou tirar o teto superior da
+janela, devolve o problema de volume que o §11.1 descreve — porque aí o número vira o acervo
+histórico. A emenda é estreita de propósito: **leitura sob demanda, dos quatro spaces de selo, de
+tarefas em aberto com data de vencimento, numa janela de um mês para trás.** Fora disso, §11.
+
+**E a ponte do §11.2 não inverte.** A direção continua "o dashboard consome daqui". Esta dash não é um
+segundo dashboard: é o estado que **o selo** precisa mostrar ao lado da procedência que só existe aqui.
+
 ### ▲13 — Dar progresso sem dar **espera** empurra quem chama para o `sleep`
 
 Isto não é teoria: aconteceu em 26/10/2026, no primeiro uso real do produto. O desenho da 3b.4 —
@@ -360,7 +458,7 @@ plantada. O que resta são três itens, e nenhum é código:
 | # | O que | Quem | Como se sabe que fechou |
 |---|---|---|---|
 | **F1** | **Acoplar nos três hosts** e rodar `meu_acesso` em cada um: Claude Code, Claude Desktop e um terceiro (Cursor ou VS Code). Os quatro trechos de config estão no `README` | só na máquina de alguém | `meu_acesso` responde impressão digital nos três. O handshake está provado em processo filho; o que o host de verdade acrescenta é surpresa de caminho absoluto, de `node` fora do `PATH` do app e de permissão |
-| **F2** | **Tarefa 0.8 (B3), o teste de dez minutos**: app de exemplo em stdio no Claude Desktop | só na máquina de alguém, com o Desktop | Os três campos do fim do `README` preenchidos (data, versão do Desktop, resultado). **É o que destrava ou adia a fase 4 inteira** |
+| ~~**F2**~~ | ~~**Tarefa 0.8 (B3), o teste de dez minutos**~~ → **FEITO em 27/10/2026: renderizou**, e interativo (o globo do `server-map` responde a arrasto) | feito na máquina com o Desktop | ✔ Os três campos do fim do `README` preenchidos: 27/10/2026, Claude Desktop **3.6556.2 (Linux)**, `@modelcontextprotocol/server-map` 2.0.4. **A fase 4 está destravada**, e o cenário da issue `claude-ai-mcp#165` não se aplica a servidor stdio aqui |
 | **F3** | **Decidir o ▲8**: aceitar sem branch protection, pôr um `pre-push`, ou transferir o repo para a `LOGOS-Editora` | decisão | Está escrito aqui. A de melhor retorno é a transferência: resolve o ruleset **e** o risco de §10 (convidar colaborador um a um para a grade de selo) |
 
 O **B2 está resolvido** (token registrado e conferido contra a API), então **a fase 1 está
@@ -462,18 +560,166 @@ Entrega: criação real, assíncrona, retomável, registrada.
 
 ## 8. Fase 4 — As dashes
 
-**Só começa se B3 deu verde.** Entrega: as 4 views de §3.3.
+**B3 deu verde em 27/10/2026** (F2, registrado no `README` com as versões): o exemplo oficial em
+stdio renderizou no Claude Desktop, e interativo. Entrega: as 4 views de §3.3. A quinta view — a
+dash de **status** — é a **fase 4b**, porque emenda o escopo (**▲14**) e precisa de leitura de estado
+de tarefa, que nenhuma ferramenta de hoje faz.
 
 | # | Tarefa | Pronto quando |
 |---|---|---|
-| 4.1 | `vite` + `vite-plugin-singlefile`, tokens `--cu-*` embutidos, **zero origem externa**; `registerAppResource` com `text/html;profile=mcp-app`; **sem `ui.domain`** | Teste: o HTML não tem `src=` nem `href=` externo |
-| 4.2 | `plano` — custo na linha de cima, árvore, datas legíveis, responsáveis por nome, **qual linha casou com qual tarefa**, origem de variável, e o botão que chama `aplicar` com o `plan_hash` | Renderiza; `app.connect()` antes do handler; altura não-zero |
+| 4.1 ✔ | `vite` + `vite-plugin-singlefile`, tokens `--cu-*` embutidos, **zero origem externa**; `registerAppResource` com `text/html;profile=mcp-app`; **sem `ui.domain`** | **Feito em 27/10/2026.** `tests/apps.test.ts`: 7 casos sobre o HTML **construído**, e a violação plantada (um `<link>` para o Google Fonts) reprova |
+| 4.2 | `plano` — custo na linha de cima, árvore, datas legíveis, responsáveis por nome, **qual linha casou com qual tarefa**, origem de variável, e o botão que chama `aplicar` com o `plan_hash` | Renderiza; handler **antes** do `app.connect()` (ver ▲15); altura não-zero |
 | 4.3 | `execucao` — progresso em requisições por `callServerTool('status_execucao')`, **sem gastar ficha do ClickUp** | Atualiza sem tocar a API |
 | 4.4 | `selo_grade` — grade clicável chamando **exatamente os 4 deltas** da fase 1 | Nenhuma segunda implementação de escrita |
 | 4.5 | `conferencia` — a deriva em tabela, com ação de corrigir por linha | — |
 | 4.6 | **O teste de §3.4, para cada ferramenta com `_meta.ui`**: o `content` de texto **sozinho** contém os campos essenciais | Verde; e as mesmas ferramentas respondem completas **no Claude Code e num terceiro host** |
 
 Primeira página + agregado na resposta inicial; detalhe por `callServerTool` (§3.2).
+
+### 8.1 O que a 4.1 entregou, e as três decisões que ela tomou
+
+**Feito em 27/10/2026.** O andaime, e as decisões que as views 4.2–4.5 herdam sem reabrir:
+
+- **O fonte das dashes mora em `apps/`, fora de `src/`.** É o único código do repo que roda no
+  navegador, e não no processo do servidor: `pnpm typecheck` precisa de DOM ali e de Node aqui (daí
+  `apps/tsconfig.json` e `typecheck:apps`). A guarda de `stdout` continua valendo onde ela importa,
+  que é `src/`; o `no-console` do `oxlint` é global e cobre os dois.
+- **Um build de `vite` por view**, em `scripts/construir-apps.mjs`. O `vite-plugin-singlefile` só
+  desliga o code splitting com **uma** entrada; com as views dividindo `apps/comum/`, um build
+  multi-entrada deixaria o chunk compartilhado fora do HTML. Isso **não falha no build** — falha como
+  app que não renderiza na máquina de outra pessoa, que é o sintoma mais caro que esta fase tem.
+- **Uma ferramenta de diagnóstico, `diagnostico_de_app`**, com `_meta.ui` apontando para o andaime.
+  Andaime que não se consegue renderizar não é andaime: o que o B3 mediu foi o exemplo oficial da
+  Anthropic, não o nosso. Ela responde a pergunta que custa a tarde — *o host declarou a extensão de
+  UI?* — e responde **em texto**, que é o §3.4 pelo caminho mais curto.
+
+**E renderizou, em 27/10/2026, no modo agente do Claude** (`local-agent-mode-clickup`, host
+`Claude 1.0.0`). Isto é a prova que o teste de arquivo não dá, e é o B3 aplicado ao **nosso** app em
+vez do exemplo oficial — os quatro passos que o andaime mede deram verde na tela: handshake fechado,
+`ontoolresult` chegou, altura de **251 px** (não-zero) e o mime aceito. De quebra, mata a suspeita de
+tamanho: **215 KB de recurso hidratam sem problema**, então as views 4.2–4.5 não precisam orçar o
+bundle — só a resposta de ferramenta, que é o que o §3.6 já manda orçar.
+
+O `callServerTool` fechou o quarto passo no mesmo dia, com um clique no botão do andaime: a volta
+funciona e o `autoResize` reportou a altura nova (251 px → 416 px).
+
+Dois achados operacionais vieram junto, e os dois são trabalho poupado nas views 4.2–4.5:
+
+- **O modo agente não era reconhecido** pelo `identificarHost` e caía em `outro`, que declara
+  `renderizaApp: false` — o servidor achava que este host não renderiza enquanto ele renderizava.
+  Corrigido por **prefixo**: o nome traz o conector no fim (`local-agent-mode-clickup`), e casar a
+  string inteira daria um host novo a cada servidor acoplado.
+- **O texto que chega ao app não é o mesmo nos dois caminhos.** Por `callServerTool` vem o
+  `comoTexto` da ferramenta, em prosa; por `ontoolresult` vem o `structuredContent` serializado em
+  JSON. Quem monta o bloco encaminhado é o host, não nós — então **view lê `structuredContent`**, e
+  o texto fica para falha e depuração. Está escrito no `texto()` de `apps/comum/ponte.ts`, que é
+  onde alguém vai tropeçar nisso. O §3.4 não muda: lá o texto é o que vai para quem **não** tem app,
+  e esse caminho não passa pelo host do iframe.
+
+A guarda, `tests/apps.test.ts`, lê o HTML **construído** e não o fonte, nas duas direções da tabela
+`APPS` × `apps/*.html` × `dist/apps/*.html`. O motivo é o do item do meio: ninguém escreve uma URL
+externa à mão num app: ela entra pelo `vite`. E `tests/preparar-apps.ts` constrói antes da suíte,
+sempre — artefato velho faria a guarda aprovar um app que não é o do repositório, e falta de
+`dist/apps/` a faria reprovar por motivo falso, que é como guarda perde credibilidade.
+
+### ▲15 — O handler vem **antes** do `connect`, não depois
+
+O §3.2 do escopo e o critério de pronto da 4.2 diziam "**`app.connect()` antes de registrar
+handler**". **Está invertido**, e a fonte é a doc do próprio pacote que a tarefa manda usar: o
+`@modelcontextprotocol/ext-apps` 2.0.3 repete, em cada setter de notificação, *"Register handlers
+before calling `connect` to avoid missing notifications"* — e o `App` chega a **lançar erro** se o
+mesmo método for registrado duas vezes.
+
+O motivo é de corrida, não de estilo: o host manda o `ui/notifications/tool-result` logo depois do
+handshake, e quem registra o `ontoolresult` **depois** do `connect` perde o primeiro dado — a dash
+nasce vazia e o sintoma é "o app abriu mas não mostra nada", que se parece com erro de dado.
+
+Por isso `apps/comum/ponte.ts` recebe o handler **como argumento** de `conectar()`: a ordem deixa de
+ser disciplina de quem escreve a view e passa a ser impossível de errar. As views 4.2–4.5 não
+registram handler nenhum à mão.
+
+---
+
+## 8b. Fase 4b — As dashes de status (**▲14**)
+
+**Emenda o §11 do escopo**, e o ▲14 é a justificativa inteira — não começar sem lê-lo. Entrega: uma
+dash que responde, para os quatro spaces de selo, *o que está vencido, o que vence nesta semana,
+quantas estão em aberto, e como isso se distribui por pessoa*. **Nada escreve no ClickUp.**
+
+**"Em aberto" quer dizer:** tem data de vencimento **e** o tipo do status não é `done` nem `closed`
+(▲14). É o denominador da dash, e **não** se chama "total" de propósito.
+
+Depende da **4.1** (o andaime de arquivo único) e de mais nada da fase 4 — as outras quatro views são
+independentes desta.
+
+**Os quatro spaces**, que a sua tabela fixou e que o `selos.yaml:94-96` esperava desde 23/10 ("os
+outros quatro ficam sem `space_padrao` até saírem do `arvore` — id de space chutado criaria lista no
+lugar errado").
+
+O `Logos Publishing` fica fora, e o motivo **não** é recorte de dash: **`Logos Publishing` é o Logos
+US, e o selo `logos` deste cadastro é o Logos BR** (space "Logos Editora"). São duas operações, não
+dois nomes da mesma. Então ele não está excluído da dash — ele **não é um selo deste cadastro**, e no
+dia em que for, entra pelo caminho normal: um selo novo no `selos.yaml` com o `space_padrao` dele, e a
+dash o mostra **sem uma linha de código nova**. É o que a 4b.1 compra ao proibir id de space em
+`src/`. Vale uma consequência de nomenclatura: com duas operações Logos no mundo, o `nome: Logos` do
+cadastro fica ambíguo para quem lê de fora — não é problema hoje (o slug `logos` é único e `lerSelo`
+já recusa slug ambíguo, tarefa 1.1), e é o tipo de coisa que custa caro de renomear depois que virou
+`assignee` em plano registrado.
+
+| Selo (slug no cadastro) | Space | ID |
+|---|---|---|
+| `realpolitik` | RealPolitik | `90177808971` |
+| `logos` | Logos Editora | `90177781035` |
+| `timeless` | Timeless | `90177808978` |
+| `psicologia` | Clube de Psicologia | `90177808977` |
+
+| # | Tarefa | Pronto quando |
+|---|---|---|
+| 4b.1 | Os quatro `space_padrao` entram no `selos.yaml` **por delta da fase 1**, não por edição à mão — é a maquinaria que já existe e que gera o commit legível. E o mapa selo→space passa a ser **lido do cadastro**, nunca constante em código: é dado de equipe (§4.1) | ✔ `lerSelo('logos').space_padrao` devolve o id · ✔ um teste afirma que **nenhum id de space está escrito em `src/`** · ✔ selo sem `space_padrao` (hoje, nenhum dos quatro) é **recusado com a frase que diz onde preencher**, não ignorado |
+| 4b.2 | `core/clickup/tarefas.ts`: a varredura paginada do `GET /team/{id}/task`, com `space_ids[]` repetido para os quatro, **janela `[-30d, +30d]`** em `due_date_gt`/`due_date_lt`, `include_closed=false`, `subtasks` **explícito**. Passa pelo cliente da 3a.1 — logo tem balde, retry e 429 de graça | ✔ **uma** varredura responde os três números, e o teste afirma que trocar de recorte **não dispara requisição** · ✔ **o tipo do status é filtrado aqui, não na tela**: `done` e `closed` fora, e há um teste com tarefa `done` vencida afirmando que ela **não** conta como vencida — é o defeito que a primeira medição tinha · ✔ a última página é detectada por `last_page`, com caso para "exatamente 100 na última" (contar `length < 100` erraria aí) · ✔ **teto de páginas com recusa**: acima dele a resposta diz que o acervo passou do que o ▲14 mediu e que a saída é o cache do Python (§11.2), em vez de varrer calado |
+| 4b.3 | `consultar_status`, a ferramenta — **o texto primeiro** (§3.4). Devolve os recortes pré-calculados na mesma varredura (vencidas no mês, esta semana, próximos 30 dias, e o **em aberto** como denominador), por selo e por pessoa, mais detalhe **limitado** | ✔ o teste da 3a.6 roda para esta ferramenta também: cabe nos **80 mil caracteres** do Claude Code · ✔ as **571 tarefas cruas nunca cruzam a fronteira do MCP** — o que sai é agregado, e isso é medido · ✔ o texto sozinho tem os três números e os cinco maiores por pessoa |
+| 4b.4 | A dash `status`: chips de selo, chips de pessoa, seletor de janela, e os **dois gráficos** (tarefas por pessoa · vencidas por pessoa) em **SVG inline desenhado à mão** — biblioteca de chart é origem externa e a CSP recusa (armadilha 3). Barra **horizontal**, porque os nomes são longos: a 1.5 descobriu isso com `Gustavo Sanches Moreira Osório` | ✔ **todo** filtro é local: zero `callServerTool` depois da resposta inicial · ✔ o número de **tarefas sem responsável** está na tela ao lado dos gráficos, não em nota de pé — são 68 das 275, um quarto do denominador · ✔ `subtasks` à vista, porque incluir ou não muda todos os números · ✔ os **status de tipo `custom`** aparecem listados com a contagem de cada (§8b.1, achado 3) |
+| 4b.5 | A guarda do orçamento: um teste que afirma que a dash inteira custa **≤ 8 requisições** e que ela **não pode** rebaixar o balde abaixo da reserva de escrita do `aplicar` | ✔ a violação plantada (uma varredura sem teto de páginas) **reprova** · ✔ com uma execução ativa, `consultar_status` **recusa ou degrada dizendo**, em vez de roubar ficha de quem está criando |
+
+### 8b.1 As três armadilhas de contagem desta fase
+
+Não são detalhe de implementação — são o que faz alguém olhar a tela e dizer "esse número está
+errado", que é como uma dash de status morre.
+
+1. **A soma por pessoa não fecha com o denominador, e está certo assim.** Medido nas 275 em aberto:
+   **20 pessoas** e **68 sem responsável** — tarefa sem responsável não entra em pessoa nenhuma, e
+   tarefa com duas entra em duas. **Um quarto do denominador não tem a quem atribuir**, então o número
+   de órfãs vai na tela ao lado dos gráficos, não numa nota de pé.
+2. **`subtasks` muda tudo.** Num `posts-instagram` cada post tem subtarefas; incluir ou não é a
+   diferença entre contar o post e contar o trabalho. Escolha **explícita e dita na tela**, nunca
+   default silencioso.
+3. **63 das 275 em aberto têm status de tipo `custom`, e isso é a pergunta que falta.** O `type` só
+   marca `done` e `closed` como terminais, então um status customizado que na prática encerra o
+   trabalho — "Publicado", "Aprovado" — conta como **em aberto**. São **23% do denominador**. A
+   definição está mecanicamente precisa; se ela é *semanticamente* certa depende de quais status
+   customizados os quatro spaces usam, e isso é pergunta para quem conhece o fluxo, não para medição.
+   **Adiado por decisão, em 27/10/2026: o mapeamento dos `custom` fica para depois**, e até lá o tipo
+   `custom` conta como em aberto. Isto **não** é dúvida pendente da 4b — é escolha, e o que a sustenta
+   é a dash **listar os status de tipo `custom` que encontrou** com a contagem de cada: é o que torna o
+   mapeamento posterior uma leitura de tela em vez de uma investigação.
+4. **O denominador chama-se "em aberto", e o nome é a mitigação.** Tem data **e** status de tipo
+   diferente de `done`/`closed`. Chamá-lo de "total" era o erro: numa tela, "total" é lido como
+   *todas as tarefas*, e tarefa **sem data de vencimento é invisível** para a dash inteira (por
+   pedido). Com o nome certo, o ponto cego fica dito pelo próprio rótulo. Ligar `done`, ou tirar o
+   teto da janela, devolve o problema de volume do §11.1 — e nesse dia a resposta é o cache do
+   Python, não mais páginas aqui.
+
+### 8b.2 Uma dash, e não uma por selo — a avaliação pedida
+
+A pergunta era se o filtro pode ser interativo ou se precisa de uma dash por selo. **Uma dash,
+interativa**, por três razões de mecânica:
+
+1. **Os quatro spaces custam o mesmo que um.** `space_ids[]` é repetível numa consulta só, e cada
+   tarefa volta com o `space.id` dela. Uma dash por selo **multiplicaria as requisições por quatro
+   para mostrar menos**.
+2. **Filtrar dentro do iframe é de graça.** O app não faz `fetch` (armadilha 3), e não precisa: o dado
+   já chegou por `ontoolresult`. Clicar num chip é filtro de array.
+3. **O payload cabe** — agregado é dezenas de linhas, não 571 tarefas (4b.3).
 
 ---
 
@@ -485,8 +731,16 @@ B1 ✔ (repo privado, repo único, master sem trava de push — 23/10)
 B2 (token)    ──┬──> F1 (selo) ──> F2 (plano+paridade) ──> F3a (ler+custo) ──> F3b (aplicar)
 F0 (fundação) ──┘   0.1 ✔                                                           │
    └── 0.7 goldens (fazer já)                                                       │
-   └── 0.8/B3 teste de 10 min ──────────────────────────────> F4 (apps) <────────────┘
+   └── 0.8/B3 teste de 10 min ✔ (27/10) ───────────────────> F4 (apps) <────────────┘
+                                                                  │
+                                                            4.1 ✔ (andaime)
+                                                                  │
+                                                                  └──> F4b (status, ▲14)
 ```
+
+A **F4b** pende só da **4.1** — o andaime de arquivo único, **fechado em 27/10/2026**. As views 4.2 a 4.5 e a dash de status são
+frentes independentes: se houver duas pessoas, é o segundo ponto do projeto em que a segunda rende
+(o primeiro foi 3a.1/3a.2).
 
 Dá para paralelizar pouco, e vale dizer onde: **0.7 e 0.8 são independentes de todo o resto** e
 podem sair hoje; **1.5 (a resolução dos nomes do CSV)** é trabalho humano que roda em paralelo com
@@ -505,7 +759,9 @@ qualquer código para manter.
 |---|---|---|
 | Paridade falhando por data/fuso | **alta** se `TZ` não for pinado | ▲2. Um teste que falharia em UTC é a guarda |
 | ~~Nomes do CSV sem resolução limpa (fase 1.5)~~ | **eliminado em 23/10/2026** | Medido contra os 73 membros reais: **20 de 20 resolvem sozinhos**, zero ambíguos. O `rotulo` (▲1) continua necessário por outro motivo — `Emily` e `Emily Lima` são dois rótulos da mesma pessoa |
-| App não renderiza (issue #165) | média | §3.5: nada do núcleo é afetado, fase 4 espera. **Não** construir HTTP+SPA para contornar |
+| ~~App não renderiza (issue #165)~~ | **eliminado em 27/10/2026** | Medido no Desktop 3.6556.2: renderizou e é interativo. O plano B (fase 4 espera, **sem** HTTP+SPA) fica escrito porque continua sendo a resposta certa se um host futuro falhar |
+| **A dash de status pedir mais do que a emenda do ▲14 autoriza** — fechadas, acervo histórico, outro space | **média**, e é pedido de produto, não bug | O limite está escrito no ▲14 e tem guarda na 4b.5. Quando pedirem acervo histórico, a resposta é o cache do Python (§11.2), não mais páginas aqui |
+| **Contagem por pessoa que "não fecha"** com o total | **alta** — 151 das 571 tarefas não têm responsável | §8b.1: o número de órfãs vai na tela. É mitigação de interface, não de cálculo |
 | Par de versões `ext-apps` × `server`/`core` incompatível no `pnpm install` | média | Cair para `ext-apps@1.7.5` + `@modelcontextprotocol/sdk ^1.24.0` (§9.2 já prevê). Decidir no install, não antes |
 | Fase 3b maior que o previsto | média | ▲4 já a cortou pela metade. Dentro dela, a ordem é 3b.1→3b.5 (retomada) **antes** de 3b.6–3b.8 |
 | `resource templates` (`clickup-mcp://templates/{slug}`) não suportado na versão instalada | média | §10.2 já marca como a conferir. Toda leitura tem ferramenta equivalente, então o custo é zero |

@@ -212,7 +212,25 @@ pnpm typecheck
 pnpm lint          # oxlint + oxfmt --check
 pnpm test
 pnpm check         # as 8 guardas: core, stdout, segredo, migrações, templates, cópias, dependências, idioma
+pnpm build:apps    # só as dashes (o `pnpm build` já faz isto no fim)
 ```
+
+As dashes (fase 4) moram em `apps/`, **fora de `src/`**: é o único código deste repo que roda no
+navegador, dentro do iframe do host, e não no processo do servidor. O build é um `vite` por view, com
+`vite-plugin-singlefile`, e sai em `dist/apps/<view>.html` — **arquivo único, sem nenhuma origem
+externa**, porque a CSP do iframe é deny-by-default e recurso externo simplesmente não carrega. A
+guarda é `tests/apps.test.ts`, que lê o HTML **construído**: olhar o fonte aprovaria o caso que de
+fato acontece, que é o `vite` deixar um chunk de fora.
+
+**Renderizou em 27/10/2026** — o andaime da 4.1, no modo agente do Claude (host `Claude 1.0.0`,
+cliente `local-agent-mode-clickup`): handshake fechado, `ontoolresult` entregue, altura de 251 px e o
+recurso de 215 KB hidratado. É o mesmo tipo de registro do teste de dez minutos abaixo, e vale pelo
+mesmo motivo: é medição, não dedução.
+
+Quando uma dash não aparecer, a primeira pergunta não é "o que quebrou no servidor" e sim "este host
+renderiza app?". Quem responde é a ferramenta `diagnostico_de_app`: ela diz se o host declarou a
+extensão `io.modelcontextprotocol/ui`, qual o mime do recurso e quais apps estão construídos — e
+responde **em texto**, inclusive no Claude Code, que não renderiza app nenhum.
 
 Quem edita este repo pelo **Claude Code** herda o harness de `.claude/`: hooks que recusam, no
 momento da escrita, o que o CI reprovaria depois — `console.log` em `src/`, edição em

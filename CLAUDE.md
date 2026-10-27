@@ -27,6 +27,21 @@ externos. Daí: HTML de **arquivo único** (`vite-plugin-singlefile`), zero orig
 **não faz `fetch` para nada** — todo dado entra por `ontoolresult` e `app.callServerTool()`. E
 **nada de `ui.domain`**: não existe para servidor local stdio. (Fase 4.)
 
+E duas coisas medidas no host em 27/10/2026, que economizam uma tarde cada. A primeira: **o texto que
+chega ao app não é o mesmo nos dois caminhos.** Por `callServerTool` vem a prosa do `comoTexto` da
+ferramenta; por `ontoolresult` vem o `structuredContent` serializado em JSON. Quem monta o bloco
+encaminhado é o host. Então **view lê `estruturado()`**, e o texto fica para falha e depuração — uma
+tela montada a partir do texto funciona no botão e mostra JSON cru na primeira abertura. (O §3.4 não
+muda: lá o texto é o que vai para quem **não** tem app, e esse caminho não passa pelo host do
+iframe.)
+
+A segunda morde na hora de construir: o `vite-plugin-singlefile` só desliga o code
+splitting quando o build tem **uma** entrada. Com as views dividindo `apps/comum/`, um build
+multi-entrada deixaria o chunk compartilhado fora do HTML — e isso não falha no build, falha como app
+que não renderiza na máquina de outra pessoa. Daí `scripts/construir-apps.mjs` rodar **um build por
+view**, e a guarda ler o HTML construído. O fonte das dashes mora em `apps/`, fora de `src/`, porque é
+o único código do repo que roda no navegador e não no processo do servidor.
+
 **4. As datas usam meio-dia local.** `toMs` combina a data com 12:00 **local** para o fuso não
 deslocar o dia exibido no ClickUp. Consequência: os testes **só passam com `TZ=America/Sao_Paulo`**,
 pinado em `vitest.config.ts` e no CI. Em `TZ=UTC` a paridade inteira reprova com sintoma de bug de
@@ -68,6 +83,7 @@ não tem o nosso contexto.
 | Golden file nunca reformatado | `.prettierignore` + `tests/golden.test.ts` | Reformatar é apagar a especificação. Aconteceu em 23/10/2026 |
 | Cópia de outro repo tem procedência | `check:copias` | Casa a tabela de `docs/copias.md` com o cabeçalho `origem: … @ data` nas DUAS direções: lista errada é pior que lista nenhuma |
 | Dependência nova tem justificativa | `check:dependencias` + `--frozen-lockfile` | O lockfile já tinha guarda; a linha em `docs/dependencias.md` com motivo e alternativa descartada não tinha |
+| HTML de app sem **nenhuma** origem externa | `tests/apps.test.ts`, lendo o HTML **construído** | Armadilha 3. Quem introduz origem externa num app quase nunca escreve a URL à mão: ela entra pelo `vite`, como chunk que não foi inlinado. Olhar o fonte aprovaria exatamente esses casos |
 | Prosa em pt-BR | `check:idioma` | Conta palavra funcional inglesa por bloco de comentário. **Não** julga identificador — a regra dele é "vem de fora?", e é revisão: ver `docs/idioma.md` |
 
 ## O harness de `.claude/`, e o que ele recusa
