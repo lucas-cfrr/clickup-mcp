@@ -10,9 +10,10 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { FORMA_DO_TOKEN } from './regras-de-guarda.mjs';
 
 const RAIZ = new URL('..', import.meta.url).pathname;
-const TOKEN = /pk_\d{4,}_[A-Za-z0-9]{16,}/;
+const TOKEN = FORMA_DO_TOKEN;
 
 // `--others --exclude-standard` inclui o que ainda não foi commitado e não está no
 // .gitignore. Sem isso a guarda passa na máquina (onde o arquivo é novo) e reprova
