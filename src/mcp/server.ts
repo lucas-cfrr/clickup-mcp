@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/server';
+import { getUiCapability, registerAppTool } from '@modelcontextprotocol/ext-apps/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import type { Ambiente } from '../core/ambiente.ts';
@@ -18,6 +19,12 @@ import {
   SAIDA as SAIDA_MANUTENCAO,
 } from './tools/manutencao.ts';
 import { registrarRecursos } from './recursos.ts';
+import { registrarApps, uriDoApp } from './apps.ts';
+import {
+  comoTexto as diagnosticoComoTexto,
+  diagnostico,
+  SAIDA as SAIDA_DIAGNOSTICO,
+} from './tools/diagnostico_de_app.ts';
 import { CAPACIDADES } from './capacidades.ts';
 import {
   aplicar,
@@ -620,6 +627,36 @@ export function criarServidor(ambiente: Ambiente): McpServer {
         return { texto: textoDeManutencao(saida), estruturado: saida };
       }),
   );
+
+  // O andaime da fase 4: a ferramenta que aponta o app, e o app que ela aponta.
+  // O `registerAppTool` existe para gerar o `_meta.ui` no formato de cada host —
+  // montá-lo à mão é o que o §3.6 manda não fazer. E **sem `ui.domain`**: não
+  // existe para servidor local stdio.
+  registerAppTool(
+    servidor,
+    'diagnostico_de_app',
+    {
+      title: 'Diagnóstico das dashes',
+      description:
+        'Diz se as dashes deste servidor conseguem renderizar no host conectado: se ele declarou a ' +
+        'extensão de UI do MCP, qual o mime do recurso e quais apps estão registrados e construídos. ' +
+        'Use quando uma dash não aparecer, antes de procurar o problema no servidor. Responde ' +
+        'completa em texto; não lê e não escreve nada no ClickUp.',
+      inputSchema: z.object({}),
+      outputSchema: SAIDA_DIAGNOSTICO,
+      _meta: { ui: { resourceUri: uriDoApp('andaime') } },
+    },
+    async () =>
+      responder('diagnostico_de_app', async () => {
+        const host = identificarHost(servidor.server.getClientVersion()?.name);
+        const saida = diagnostico({
+          host: host.bruto === '' ? host.nome : host.bruto,
+          extensaoDeUi: getUiCapability(servidor.server.getClientCapabilities()) !== undefined,
+        });
+        return { texto: diagnosticoComoTexto(saida), estruturado: saida };
+      }),
+  );
+  registrarApps(servidor);
 
   // Os recursos do §10.2 — bônus, com ferramenta equivalente para cada um.
   registrarRecursos(servidor, ambiente, bancoDoServidor);

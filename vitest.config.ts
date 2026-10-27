@@ -9,6 +9,9 @@ process.env.TZ = 'America/Sao_Paulo';
 export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts', 'src/**/*.test.ts'],
+    // Os apps da fase 4 são construídos antes da suíte: duas guardas leem o HTML
+    // construído, e falta de `dist/apps/` as faria reprovar por motivo falso.
+    globalSetup: ['tests/preparar-apps.ts'],
     environment: 'node',
     env: { TZ: 'America/Sao_Paulo' },
   },

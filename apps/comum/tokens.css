@@ -1,0 +1,141 @@
+/*
+ * Os tokens `--cu-*` deste produto, e o motivo de eles existirem em vez de usar
+ * direto as variáveis do host.
+ *
+ * O host do MCP App manda as suas próprias variáveis (`--color-text-primary`,
+ * `--font-sans`, …) pelo `hostContext.styles`, e usá-las direto seria mais curto.
+ * Só que elas podem **não vir**: o `styles` é opcional no protocolo, e nenhum
+ * host é obrigado a mandá-lo. Então cada `--cu-*` é a variável do host **com um
+ * valor de reserva nosso** — a dash não fica invisível num host que só manda o
+ * tema.
+ *
+ * E nada de fonte externa: a CSP do iframe é deny-by-default (armadilha 3), e
+ * `@font-face` apontando para fora simplesmente não carrega. A reserva é a
+ * fonte do sistema, que é a única que existe lá dentro de graça.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  --cu-fundo: var(--color-background-primary, #ffffff);
+  --cu-fundo-2: var(--color-background-secondary, #f6f6f7);
+  --cu-fundo-3: var(--color-background-tertiary, #ededf0);
+  --cu-texto: var(--color-text-primary, #16161a);
+  --cu-texto-fraco: var(--color-text-secondary, #62626b);
+  --cu-borda: var(--color-border-primary, #dededf);
+  --cu-perigo: var(--color-text-danger, #b42318);
+  --cu-sucesso: var(--color-text-success, #0f7b47);
+  --cu-aviso: var(--color-text-warning, #a35b00);
+
+  --cu-fonte: var(--font-sans, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
+  --cu-fonte-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  --cu-corpo: var(--font-text-md-size, 14px);
+  --cu-miudo: var(--font-text-sm-size, 12.5px);
+  --cu-titulo: var(--font-heading-sm-size, 17px);
+
+  --cu-raio: var(--border-radius-md, 8px);
+  --cu-esp-1: 4px;
+  --cu-esp-2: 8px;
+  --cu-esp-3: 16px;
+}
+
+/*
+ * O tema escuro de reserva. Vale só quando o host mandou `theme: 'dark'` (o
+ * `applyDocumentTheme` da ponte põe o `data-theme`) E não mandou as variáveis —
+ * se mandou, as dele ganham, porque o `var()` acima resolve antes do fallback.
+ */
+[data-theme='dark'] {
+  --cu-fundo: var(--color-background-primary, #1a1a1d);
+  --cu-fundo-2: var(--color-background-secondary, #23232a);
+  --cu-fundo-3: var(--color-background-tertiary, #2d2d36);
+  --cu-texto: var(--color-text-primary, #f2f2f5);
+  --cu-texto-fraco: var(--color-text-secondary, #a5a5b0);
+  --cu-borda: var(--color-border-primary, #3a3a44);
+  --cu-perigo: var(--color-text-danger, #ff8a7a);
+  --cu-sucesso: var(--color-text-success, #5fd79b);
+  --cu-aviso: var(--color-text-warning, #e9b161);
+}
+
+body {
+  margin: 0;
+  /*
+   * Altura não-zero é requisito, não estética: iframe de altura 0 é uma das duas
+   * causas comuns de "a chamada aparece e o app não" (§3.2 do escopo). O
+   * `min-height` garante que o `ResizeObserver` do `autoResize` tenha o que
+   * reportar antes de o primeiro dado chegar.
+   */
+  min-height: 120px;
+  padding: var(--cu-esp-3);
+  background: var(--cu-fundo);
+  color: var(--cu-texto);
+  font-family: var(--cu-fonte);
+  font-size: var(--cu-corpo);
+  line-height: 1.5;
+}
+
+h1 {
+  margin: 0 0 var(--cu-esp-2);
+  font-size: var(--cu-titulo);
+}
+
+.cu-fraco {
+  color: var(--cu-texto-fraco);
+  font-size: var(--cu-miudo);
+}
+
+.cu-erro {
+  padding: var(--cu-esp-2) var(--cu-esp-3);
+  border: 1px solid var(--cu-borda);
+  border-left: 3px solid var(--cu-perigo);
+  border-radius: var(--cu-raio);
+  color: var(--cu-perigo);
+  white-space: pre-wrap;
+}
+
+.cu-cartao {
+  padding: var(--cu-esp-2) var(--cu-esp-3);
+  border: 1px solid var(--cu-borda);
+  border-radius: var(--cu-raio);
+  background: var(--cu-fundo-2);
+}
+
+.cu-mono {
+  font-family: var(--cu-fonte-mono);
+  font-size: var(--cu-miudo);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cu-botao {
+  padding: var(--cu-esp-1) var(--cu-esp-3);
+  border: 1px solid var(--cu-borda);
+  border-radius: var(--cu-raio);
+  background: var(--cu-fundo-3);
+  color: var(--cu-texto);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cu-botao:disabled {
+  color: var(--cu-texto-fraco);
+  cursor: progress;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th,
+td {
+  padding: var(--cu-esp-1) var(--cu-esp-2);
+  border-bottom: 1px solid var(--cu-borda);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  color: var(--cu-texto-fraco);
+  font-size: var(--cu-miudo);
+  font-weight: 600;
+}

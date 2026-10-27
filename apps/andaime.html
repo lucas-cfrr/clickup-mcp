@@ -1,0 +1,28 @@
+<!doctype html>
+<!--
+  O andaime da fase 4 (tarefa 4.1).
+
+  Não é uma das quatro views do §3.3: é a view de DIAGNÓSTICO, e existe porque um
+  andaime que não se consegue renderizar não é andaime. Ela prova, num host de
+  verdade e antes de qualquer dash, as quatro coisas que a 4.2 vai supor: que o
+  handshake fecha, que o `ontoolresult` chega, que o `callServerTool` volta, e
+  que a altura não é zero.
+
+  Nenhum `src=` ou `href=` para fora: o `vite-plugin-singlefile` embute script e
+  CSS, porque a CSP do iframe é deny-by-default (armadilha 3). A guarda disso é
+  tests/apps.test.ts, que lê o HTML construído.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clickup-mcp — andaime</title>
+  </head>
+  <body>
+    <main id="raiz">
+      <h1>Andaime</h1>
+      <p class="cu-fraco">Conectando ao host…</p>
+    </main>
+    <script type="module" src="./andaime.ts"></script>
+  </body>
+</html>

@@ -39,7 +39,8 @@ import { join, relative } from 'node:path';
 // `CLICKUP_MCP_RAIZ` é a mesma saída que `check-templates.mts` usa: é o que deixa o
 // meta-teste plantar a violação numa raiz TEMPORÁRIA, em vez de sujar este repo.
 const RAIZ = process.env['CLICKUP_MCP_RAIZ'] ?? new URL('..', import.meta.url).pathname;
-const ONDE = ['src', 'scripts', 'tests'];
+// `apps/` entrou na fase 4: o fonte das dashes é prosa deste repo como qualquer outro.
+const ONDE = ['apps', 'src', 'scripts', 'tests'];
 const LIMIAR = 3;
 const INGLESAS =
   /\b(the|and|with|this|that|from|when|which|should|because|are|were|their|these|those|would|will|about|only|other|also|into|than|been|does|doesn't|don't)\b/g;
@@ -130,4 +131,4 @@ if (problemas.length > 0) {
   );
   process.exit(1);
 }
-process.stderr.write('ok: a prosa de src/, scripts/ e tests/ está em pt-BR\n');
+process.stderr.write('ok: a prosa de apps/, src/, scripts/ e tests/ está em pt-BR\n');
