@@ -18,6 +18,24 @@ interface Conversa {
   readonly stderr: string;
 }
 
+/** Quanto esperar no máximo antes de desistir — rede, não cronômetro. */
+const TETO_DA_CONVERSA_MS = 8000;
+
+/**
+ * Conversa JSON-RPC com o servidor subido num processo filho.
+ *
+ * A espera é por **mensagem completa**, não por tempo: manda o `initialize`, e
+ * só manda o resto quando a resposta de `id: 1` chega inteira; termina quando as
+ * três respostas chegaram. A versão anterior usava `setTimeout` fixo (200 ms e
+ * 900 ms) e falhava 1 em 3 rodadas da suíte inteira, sempre com
+ * `SyntaxError: Unexpected end of JSON input`: sob contenção de CPU a última
+ * resposta ainda estava no meio do caminho, e o teste dava `JSON.parse` num
+ * pedaço de linha. O sintoma acusava o servidor por um defeito do teste.
+ *
+ * E o `stdout` devolvido tem **só linhas completas**: o resto do buffer, se
+ * sobrar, é descartado. Linha pela metade é artefato de leitura, e deixá-la
+ * passar é o que transformava carga da máquina em falha de protocolo.
+ */
 function conversar(env: Record<string, string> = {}): Promise<Conversa> {
   return new Promise((resolver, rejeitar) => {
     const filho = spawn('node', ['dist/server.js', '--stdio'], {
@@ -26,13 +44,62 @@ function conversar(env: Record<string, string> = {}): Promise<Conversa> {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 
-    let stdout = '';
+    const linhas: string[] = [];
+    const idsVistos = new Set<number>();
+    let parcial = '';
     let stderr = '';
-    filho.stdout.setEncoding('utf8').on('data', (d: string) => (stdout += d));
-    filho.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
-    filho.on('error', rejeitar);
+    let encerrado = false;
+    let pediuORestante = false;
+
+    const encerrar = () => {
+      if (encerrado) return;
+      encerrado = true;
+      clearTimeout(teto);
+      filho.kill();
+      resolver({ stdout: linhas.length > 0 ? `${linhas.join('\n')}\n` : '', stderr });
+    };
+
+    const teto = setTimeout(encerrar, TETO_DA_CONVERSA_MS);
 
     const enviar = (o: unknown) => filho.stdin.write(`${JSON.stringify(o)}\n`);
+
+    filho.stdout.setEncoding('utf8').on('data', (pedaco: string) => {
+      parcial += pedaco;
+      const partes = parcial.split('\n');
+      parcial = partes.pop() ?? ''; // o que não terminou em \n ainda não é mensagem
+      for (const linha of partes.filter(Boolean)) {
+        linhas.push(linha);
+        try {
+          const id = (JSON.parse(linha) as { id?: number }).id;
+          if (typeof id === 'number') idsVistos.add(id);
+        } catch {
+          // Linha completa e não-JSON é exatamente o que este arquivo existe
+          // para pegar: deixa passar para a asserção falhar com a linha à mão.
+        }
+      }
+
+      // O handshake: só depois do initialize respondido é que o resto vale.
+      if (idsVistos.has(1) && !idsVistos.has(2) && !pediuORestante) {
+        pediuORestante = true;
+        enviar({ jsonrpc: '2.0', method: 'notifications/initialized' });
+        enviar({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+        enviar({
+          jsonrpc: '2.0',
+          id: 3,
+          method: 'tools/call',
+          params: { name: 'meu_acesso', arguments: {} },
+        });
+      }
+
+      if (idsVistos.has(1) && idsVistos.has(2) && idsVistos.has(3)) encerrar();
+    });
+
+    filho.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
+    filho.on('error', rejeitar);
+    // Servidor que morre sozinho não é motivo de esperar o teto: as asserções
+    // dizem mais que um timeout.
+    filho.on('exit', encerrar);
+
     enviar({
       jsonrpc: '2.0',
       id: 1,
@@ -43,15 +110,6 @@ function conversar(env: Record<string, string> = {}): Promise<Conversa> {
         clientInfo: { name: 'claude-code', version: '0' },
       },
     });
-    setTimeout(() => {
-      enviar({ jsonrpc: '2.0', method: 'notifications/initialized' });
-      enviar({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-      enviar({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'meu_acesso', arguments: {} } });
-    }, 200);
-    setTimeout(() => {
-      filho.kill();
-      resolver({ stdout, stderr });
-    }, 900);
   });
 }
 
