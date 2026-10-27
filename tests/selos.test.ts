@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ambienteDeTeste } from './ajuda.ts';
 import { ErroDeValidacao, ErroEsperado } from '../src/core/erros.ts';
 import {
   caminhoDoArquivoDeSelos,
@@ -36,7 +37,7 @@ describe('cadastro de selo: schema (1.1)', () => {
     // Esta é a guarda contra um commit que deixe o cadastro ilegível: ele é
     // editado à mão e por ferramenta, e um YAML inválido aqui só apareceria no
     // meio de um plano.
-    const selos = lerSelos();
+    const selos = lerSelos(ambienteDeTeste());
     expect(Object.keys(selos)).toEqual(['realpolitik', 'logos', 'timeless', 'psicologia', 'teste']);
 
     for (const [slug, selo] of Object.entries(selos)) {
@@ -145,6 +146,8 @@ describe('cadastro de selo: arquivo (1.2)', () => {
   let dir: string;
   let caminho: string;
 
+  const amb = () => ambienteDeTeste({ caminhoDoCadastro: caminho });
+
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'clickup-mcp-selos-'));
     caminho = join(dir, 'selos.yaml');
@@ -154,27 +157,27 @@ describe('cadastro de selo: arquivo (1.2)', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   it('acha o selo sem diferenciar acento e maiúscula (§4.3)', () => {
-    expect(lerSelo('LOGOS', caminho).slug).toBe('logos');
-    expect(lerSelo('Psicología', caminho).slug).toBe('psicologia');
+    expect(lerSelo(amb(), 'LOGOS').slug).toBe('logos');
+    expect(lerSelo(amb(), 'Psicología').slug).toBe('psicologia');
   });
 
   it('selo inexistente lista os que existem', () => {
-    const erro = pegarErro(() => lerSelo('marte', caminho));
+    const erro = pegarErro(() => lerSelo(amb(), 'marte'));
     expect(erro).toBeInstanceOf(ErroEsperado);
     expect((erro as ErroEsperado).frase).toContain('logos, psicologia');
   });
 
   it('relê o arquivo a cada leitura — `git pull` é visto sem reiniciar', () => {
-    expect(Object.keys(lerSelos(caminho))).toEqual(['logos', 'psicologia']);
+    expect(Object.keys(lerSelos(amb()))).toEqual(['logos', 'psicologia']);
     writeFileSync(caminho, `${CADASTRO}timeless:\n  nome: Timeless\n  grade: {}\n`, 'utf8');
-    expect(Object.keys(lerSelos(caminho))).toEqual(['logos', 'psicologia', 'timeless']);
+    expect(Object.keys(lerSelos(amb()))).toEqual(['logos', 'psicologia', 'timeless']);
   });
 
   it('comentário e âncora sobrevivem a um delta (§4.4)', () => {
-    const mudou = editarArquivoDeSelos((doc) => {
+    const mudou = editarArquivoDeSelos(amb(), (doc) => {
       doc.addIn(['logos', 'grade', 'Design'], { id: 999, nome: 'Ana Clara', rotulo: 'Ana' });
       return true;
-    }, caminho);
+    });
 
     const texto = readFileSync(caminho, 'utf8');
     expect(mudou).toBe(true);
@@ -184,22 +187,22 @@ describe('cadastro de selo: arquivo (1.2)', () => {
     expect(texto).toContain('*time_copy');
     expect(texto).toContain('Ana Clara');
     // A célula vazia continua lá: o delta não apaga o que não foi enviado.
-    expect(lerSelos(caminho)['logos']?.grade['Edicao']).toEqual([]);
+    expect(lerSelos(amb())['logos']?.grade['Edicao']).toEqual([]);
   });
 
   it('mutação que não muda nada não grava (pedir o que já está lá)', () => {
     const antes = readFileSync(caminho, 'utf8');
-    expect(editarArquivoDeSelos(() => false, caminho)).toBe(false);
+    expect(editarArquivoDeSelos(amb(), () => false)).toBe(false);
     expect(readFileSync(caminho, 'utf8')).toBe(antes);
   });
 
   it('delta que produziria cadastro inválido não chega ao disco', () => {
     const antes = readFileSync(caminho, 'utf8');
     const erro = pegarErro(() =>
-      editarArquivoDeSelos((doc) => {
+      editarArquivoDeSelos(amb(), (doc) => {
         doc.setIn(['logos', 'grade', 'Up'], []);
         return true;
-      }, caminho),
+      }),
     );
     expect(erro).toBeInstanceOf(ErroDeValidacao);
     expect(readFileSync(caminho, 'utf8')).toBe(antes);
@@ -211,18 +214,20 @@ describe('cadastro de selo: arquivo (1.2)', () => {
       `logos:\n<<<<<<< HEAD\n  nome: Logos\n=======\n  nome: LOGOS\n>>>>>>> outro\n`,
       'utf8',
     );
-    const erro = pegarErro(() => lerSelos(caminho));
+    const erro = pegarErro(() => lerSelos(amb()));
     expect(erro.message).toContain('marcador de conflito de merge na linha 2');
   });
 
   it('arquivo que não existe diz onde o cadastro mora', () => {
-    const erro = pegarErro(() => lerSelos(join(dir, 'nao-existe.yaml')));
+    const erro = pegarErro(() =>
+      lerSelos(ambienteDeTeste({ caminhoDoCadastro: join(dir, 'nao-existe.yaml') })),
+    );
     expect((erro as ErroEsperado).frase).toContain('CLICKUP_MCP_RAIZ');
   });
 
   it('YAML quebrado não vira erro de schema', () => {
     writeFileSync(caminho, 'logos:\n  nome: Logos\n   grade: {}\n', 'utf8');
-    expect(pegarErro(() => lerSelos(caminho)).message).toContain('não é YAML válido');
+    expect(pegarErro(() => lerSelos(amb())).message).toContain('não é YAML válido');
   });
 
   it('o caminho padrão é selos/selos.yaml na raiz do repo (B1b)', () => {

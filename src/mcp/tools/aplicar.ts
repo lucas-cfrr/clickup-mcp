@@ -5,6 +5,7 @@ import { type Balde, RITMO_PADRAO } from '../../core/clickup/balde.ts';
 import type { ClienteClickUp } from '../../core/clickup/client.ts';
 import { ErroEsperado, ehErroEsperado } from '../../core/erros.ts';
 import { comoDuracao, custoDoPlano } from '../../core/plano/custo.ts';
+import type { Ambiente } from '../../core/ambiente.ts';
 import { exigirDestinoPermitido } from '../../core/plano/destino.ts';
 import { planHash } from '../../core/plano/hash.ts';
 import { montarPlano } from '../../core/plano/montar.ts';
@@ -62,6 +63,8 @@ export type SaidaDeAplicar = z.infer<typeof SAIDA_APLICAR>;
 export type SaidaDeStatus = z.infer<typeof SAIDA_STATUS>;
 
 export interface Contexto {
+  /** Onde o cadastro, os templates e a allowlist moram — resolvido na borda (▲1). */
+  readonly ambiente: Ambiente;
   readonly db: DatabaseSync;
   readonly cliente: ClienteClickUp | undefined;
   readonly balde: Balde | undefined;
@@ -139,8 +142,8 @@ export async function aplicar(
     );
   }
 
-  const destino = exigirDestinoPermitido(args.destino);
-  const { plano, sha, selo, start, variaveis } = montarPlano(args);
+  const destino = exigirDestinoPermitido(c.ambiente, args.destino);
+  const { plano, sha, selo, start, variaveis } = montarPlano({ ambiente: c.ambiente, ...args });
 
   const hashDeAgora = planHash(plano, c.tokenFp);
   if (args.plan_hash !== hashDeAgora) {
@@ -166,7 +169,7 @@ export async function aplicar(
   // tempo do host. Então ela recusa DIZENDO atrás de quem está e quanto falta.
   const ocupada = travaAtual(c.db, c.tokenFp);
   if (ocupada !== undefined) {
-    const falta = restanteDe(c.db, ocupada.execucaoId, c.balde?.ritmoPorMinuto);
+    const falta = restanteDe(c.ambiente, c.db, ocupada.execucaoId, c.balde?.ritmoPorMinuto);
     return {
       ...comum,
       iniciada: false,
@@ -371,7 +374,7 @@ export async function statusExecucao(
       .all(execucaoId) as unknown as { corpo_resumo: string | null; erro: string | null }[]
   ).map((p) => `${p.corpo_resumo ?? '(sem rótulo)'}: ${p.erro ?? 'sem detalhe'}`);
 
-  const previstas = previstasDe(c.db, execucaoId);
+  const previstas = previstasDe(c.ambiente, c.db, execucaoId);
   const restante =
     linha.status === 'aplicando' && previstas !== undefined
       ? comoDuracao(
@@ -430,7 +433,7 @@ export function textoDeStatus(s: SaidaDeStatus): string {
 }
 
 /** As requisições previstas, remontando o plano a partir da procedência. */
-function previstasDe(db: DatabaseSync, execucaoId: number): number | undefined {
+function previstasDe(ambiente: Ambiente, db: DatabaseSync, execucaoId: number): number | undefined {
   const linha = db
     .prepare('SELECT template, selo, vars FROM execucoes WHERE id = ?')
     .get(execucaoId) as unknown as { template: string; selo: string; vars: string } | undefined;
@@ -438,6 +441,7 @@ function previstasDe(db: DatabaseSync, execucaoId: number): number | undefined {
   try {
     const vars = JSON.parse(linha.vars) as Record<string, { valor: string }>;
     const { plano } = montarPlano({
+      ambiente,
       template: linha.template,
       ...(linha.selo === '(sem selo)' ? {} : { selo: linha.selo }),
       vars: Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, v.valor])),
@@ -451,11 +455,16 @@ function previstasDe(db: DatabaseSync, execucaoId: number): number | undefined {
   }
 }
 
-function restanteDe(db: DatabaseSync, execucaoId: number, ritmo = RITMO_PADRAO): string | undefined {
+function restanteDe(
+  ambiente: Ambiente,
+  db: DatabaseSync,
+  execucaoId: number,
+  ritmo = RITMO_PADRAO,
+): string | undefined {
   const linha = db.prepare('SELECT requisicoes FROM execucoes WHERE id = ?').get(execucaoId) as unknown as
     | { requisicoes: number }
     | undefined;
-  const previstas = previstasDe(db, execucaoId);
+  const previstas = previstasDe(ambiente, db, execucaoId);
   if (linha === undefined || previstas === undefined) return undefined;
   return comoDuracao(Math.max(0, Math.ceil(((previstas - linha.requisicoes) / ritmo) * 60)));
 }
@@ -529,6 +538,7 @@ export async function retomar(c: Contexto, execucaoId: number): Promise<SaidaDeR
 
   const vars = JSON.parse(linha.vars) as Record<string, { valor: string }>;
   const { plano } = montarPlano({
+    ambiente: c.ambiente,
     template: linha.template,
     ...(linha.selo === '(sem selo)' ? {} : { selo: linha.selo }),
     vars: Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, v.valor])),
@@ -545,7 +555,7 @@ export async function retomar(c: Contexto, execucaoId: number): Promise<SaidaDeR
   }
 
   const registro = registroDe(c.db, execucaoId);
-  const destino = exigirDestinoPermitido(linha.destino);
+  const destino = exigirDestinoPermitido(c.ambiente, linha.destino);
   const nos = enumerarNos(plano);
 
   const antes = c.cliente.requisicoes();

@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { ambienteDeTeste } from './ajuda.ts';
 import { ErroDeValidacao, ErroEsperado } from '../src/core/erros.ts';
 import { planHash } from '../src/core/plano/hash.ts';
 import { montarPlano } from '../src/core/plano/montar.ts';
 import type { ArquivoDeSelos } from '../src/core/selos/schema.ts';
 import { parsearTemplate } from '../src/core/template/parse.ts';
 import { resolverVariaveis, variaveisNecessarias } from '../src/core/template/vars.ts';
+
+/** O ambiente da suíte: a raiz deste repo, resolvida uma vez (▲1). */
+const AMB = ambienteDeTeste();
 import {
   lerTemplateCompleto,
   listarTemplates,
@@ -133,7 +137,7 @@ describe('precedência de variáveis (2.4)', () => {
 
 describe('as ferramentas de template (2.7)', () => {
   it('listar_templates mostra lista, contagem e variáveis', () => {
-    const s = listarTemplates();
+    const s = listarTemplates(AMB);
     expect(s.templates.map((t) => t.template)).toEqual([
       'box-do-mes',
       'conteudo-do-mes',
@@ -149,25 +153,31 @@ describe('as ferramentas de template (2.7)', () => {
   });
 
   it('ler_template devolve o YAML COM o comentário de uso', () => {
-    const s = lerTemplateCompleto('videos-youtube');
+    const s = lerTemplateCompleto(AMB, 'videos-youtube');
     expect(s.texto).toContain('# Uso: cucli list create videos-youtube');
     expect(s.sha).toMatch(/^[0-9a-f]{64}$/);
     expect(s.variaveis).toEqual(['selo']);
   });
 
   it('validar_template aprova os cinco de hoje', () => {
-    const s = validarTemplate();
+    const s = validarTemplate(AMB);
     expect(s.invalidos).toEqual([]);
     expect(s.validos).toHaveLength(5);
     expect(textoDeValidar(s)).toContain('5 template(s) válido(s)');
   });
 
   it('validar_template de um só', () => {
-    expect(validarTemplate('sprint').validos).toEqual([{ template: 'sprint', variaveis: ['numero'] }]);
+    expect(validarTemplate(AMB, 'sprint').validos).toEqual([{ template: 'sprint', variaveis: ['numero'] }]);
   });
 
   it('planejar conta o plano inteiro e respeita o limite do texto', () => {
-    const s = planejar({ template: 'posts-instagram', selo: 'logos', start: '2026-11-01', limite: 3 });
+    const s = planejar({
+      ambiente: AMB,
+      template: 'posts-instagram',
+      selo: 'logos',
+      start: '2026-11-01',
+      limite: 3,
+    });
 
     expect(s.tarefas_mae).toBe(30);
     expect(s.total_de_tarefas).toBe(120);
@@ -199,20 +209,26 @@ describe('as ferramentas de template (2.7)', () => {
     ] as const;
 
     for (const caso of casos) {
-      const doPlanejar = planejar({ ...caso, start: '2026-11-01', tokenFp: FP }).plan_hash;
-      const doAplicar = planHash(montarPlano({ ...caso, start: '2026-11-01' }).plano, FP);
+      const doPlanejar = planejar({ ambiente: AMB, ...caso, start: '2026-11-01', tokenFp: FP }).plan_hash;
+      const doAplicar = planHash(montarPlano({ ambiente: AMB, ...caso, start: '2026-11-01' }).plano, FP);
       expect(doPlanejar, caso.template).toBe(doAplicar);
     }
   });
 
   it('planejar mostra a ORIGEM de cada variável (§5.2)', () => {
-    const s = planejar({ template: 'videos-youtube', selo: 'Logos', start: '2026-11-01' });
+    const s = planejar({ ambiente: AMB, template: 'videos-youtube', selo: 'Logos', start: '2026-11-01' });
     expect(s.variaveis['selo']).toEqual({ valor: 'Logos', origem: 'argumento' });
     expect(textoDePlanejar(s)).toContain('(argumento)');
   });
 
   it('planejar diz qual linha casou com qual tarefa — a mitigação do "contém"', () => {
-    const s = planejar({ template: 'videos-youtube', selo: 'logos', start: '2026-11-01', limite: 1 });
+    const s = planejar({
+      ambiente: AMB,
+      template: 'videos-youtube',
+      selo: 'logos',
+      start: '2026-11-01',
+      limite: 1,
+    });
 
     expect(s.linhas_que_casaram).toEqual({ Roteiro: 4, Copy: 4, Edicao: 4, Postagem: 4 });
     const texto = textoDePlanejar(s);
@@ -225,23 +241,23 @@ describe('as ferramentas de template (2.7)', () => {
   it('o CUSTO é a primeira linha do texto (§8.2)', () => {
     // Era "o custo entra na 3a.4" até a 3a.4 existir. Agora é o número com que
     // se decide aplicar um selo agora e os outros quatro depois.
-    const texto = textoDePlanejar(planejar({ template: 'sprint', vars: { numero: 12 } }));
+    const texto = textoDePlanejar(planejar({ ambiente: AMB, template: 'sprint', vars: { numero: 12 } }));
     expect(texto.split('\n')[0]).toMatch(/^Custo: 8 requisições, ~\d+s a 85\/min\.$/);
   });
 
   it('planejar sem a variável obrigatória recusa, dizendo a precedência', () => {
-    const erro = pegarErro(() => planejar({ template: 'sprint' }));
+    const erro = pegarErro(() => planejar({ ambiente: AMB, template: 'sprint' }));
     expect(erro).toBeInstanceOf(ErroDeValidacao);
     expect((erro as ErroDeValidacao).frase).toContain('precedência');
   });
 
   it('planejar com selo inexistente recusa listando os cadastrados', () => {
-    const erro = pegarErro(() => planejar({ template: 'videos-youtube', selo: 'marte' }));
+    const erro = pegarErro(() => planejar({ ambiente: AMB, template: 'videos-youtube', selo: 'marte' }));
     expect((erro as ErroEsperado).frase).toContain('realpolitik, logos, timeless, psicologia, teste');
   });
 
   it('planejar do sprint não precisa de selo, e não atribui ninguém', () => {
-    const s = planejar({ template: 'sprint', vars: { numero: 12 }, start: '2026-11-01' });
+    const s = planejar({ ambiente: AMB, template: 'sprint', vars: { numero: 12 }, start: '2026-11-01' });
     expect(s.selo).toBeUndefined();
     expect(s.linhas_que_casaram).toEqual({});
     expect(s.avisos).toEqual([]);

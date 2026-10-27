@@ -18,8 +18,11 @@ import {
   textoDeAplicar,
   textoDeStatus,
 } from '../src/mcp/tools/aplicar.ts';
-import { bancoDeTeste } from './ajuda.ts';
+import { ambienteDeTeste, bancoDeTeste } from './ajuda.ts';
 import { clienteFalso, type ClienteFalso } from './ajuda-clickup.ts';
+
+/** O ambiente da suíte: a raiz deste repo, resolvida uma vez (▲1). */
+const AMB = ambienteDeTeste();
 
 const FP = 'pk_…abc123def456';
 const DESTINO = 'space:90177957205';
@@ -145,6 +148,7 @@ describe('a espera nas ferramentas (3b.9)', () => {
   afterEach(() => fechar());
 
   const contexto = (cliente: ClienteFalso): Contexto => ({
+    ambiente: AMB,
     db,
     cliente,
     balde: undefined,
@@ -164,7 +168,10 @@ describe('a espera nas ferramentas (3b.9)', () => {
     vars: { numero: '12' },
     start: START,
     destino: DESTINO,
-    plan_hash: planHash(montarPlano({ template: 'sprint', vars: { numero: '12' }, start: START }).plano, FP),
+    plan_hash: planHash(
+      montarPlano({ ambiente: AMB, template: 'sprint', vars: { numero: '12' }, start: START }).plano,
+      FP,
+    ),
     confirmar: true,
   });
 

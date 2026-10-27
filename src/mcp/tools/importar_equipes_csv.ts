@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { lerCacheDeMembros } from '../../core/clickup/membros.ts';
 import { ErroEsperado } from '../../core/erros.ts';
 import type { GitSelos } from '../../core/selos/git.ts';
+import type { Ambiente } from '../../core/ambiente.ts';
 import { importarEquipesCsv } from '../../core/selos/importar.ts';
 
 export const SAIDA = z.object({
@@ -35,12 +36,12 @@ export type Saida = z.infer<typeof SAIDA>;
  * de `aplicar`.
  */
 export function importar(opcoes: {
+  readonly ambiente: Ambiente;
   readonly db: DatabaseSync;
   readonly git: GitSelos;
   readonly caminhoDoCsv: string;
   readonly aplicar?: boolean;
   readonly colunaChave?: string | undefined;
-  readonly caminho?: string | undefined;
 }): Saida {
   const membros = lerCacheDeMembros(opcoes.db);
   if (membros.length === 0) {
@@ -51,11 +52,11 @@ export function importar(opcoes: {
   }
 
   const r = importarEquipesCsv({
+    ambiente: opcoes.ambiente,
     caminhoDoCsv: opcoes.caminhoDoCsv,
     membros,
     aplicar: opcoes.aplicar ?? false,
     git: opcoes.git,
-    ...(opcoes.caminho === undefined ? {} : { caminho: opcoes.caminho }),
     ...(opcoes.colunaChave === undefined ? {} : { colunaChave: opcoes.colunaChave }),
   });
 

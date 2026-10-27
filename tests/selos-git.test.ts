@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ambienteDeTeste } from './ajuda.ts';
 import { ErroEsperado } from '../src/core/erros.ts';
 import { editarSeloComCommit } from '../src/core/selos/arquivo.ts';
 import { CAMINHO_RELATIVO_DO_CADASTRO, gitDosSelos } from '../src/core/selos/git.ts';
@@ -23,6 +24,8 @@ describe('cadastro de selo: git (1.3)', () => {
   let raiz: string;
   let remoto: string;
   let caminho: string;
+
+  const amb = () => ambienteDeTeste({ raiz });
 
   function git(dir: string, ...args: readonly string[]): string {
     return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -51,8 +54,8 @@ describe('cadastro de selo: git (1.3)', () => {
 
   const delta = () =>
     editarSeloComCommit({
-      git: gitDosSelos(raiz),
-      caminho,
+      ambiente: amb(),
+      git: gitDosSelos(amb()),
       mensagem: 'selo(logos): + Kevin em Design',
       mutacao: (doc) => {
         doc.addIn(['logos', 'grade', 'Design'], { id: 234567, nome: 'Kevin Camargo', rotulo: 'Kevin' });
@@ -61,7 +64,7 @@ describe('cadastro de selo: git (1.3)', () => {
     });
 
   it('estaSujo vê a edição à mão, e só a do cadastro', () => {
-    const g = gitDosSelos(raiz);
+    const g = gitDosSelos(amb());
     expect(g.estaSujo()).toBe(false);
 
     writeFileSync(join(raiz, 'outro.txt'), 'nada a ver', 'utf8');
@@ -102,7 +105,7 @@ describe('cadastro de selo: git (1.3)', () => {
     // A prova de que não houve push: o remoto continua no primeiro commit, e o
     // clone está UM commit à frente. `push` é do humano (§4.4).
     expect(git(remoto, 'rev-list', '--count', 'master').trim()).toBe('1');
-    expect(gitDosSelos(raiz).atrasDoRemoto().aFrente).toBe(1);
+    expect(gitDosSelos(amb()).atrasDoRemoto().aFrente).toBe(1);
   });
 
   it('o commit do delta leva só o cadastro, mesmo com outra coisa no índice', () => {
@@ -117,8 +120,8 @@ describe('cadastro de selo: git (1.3)', () => {
 
   it('mutação sem mudança não commita', () => {
     const r = editarSeloComCommit({
-      git: gitDosSelos(raiz),
-      caminho,
+      ambiente: amb(),
+      git: gitDosSelos(amb()),
       mensagem: 'selo(logos): + Kevin em Design',
       mutacao: () => false,
     });
@@ -143,20 +146,20 @@ describe('cadastro de selo: git (1.3)', () => {
     git(outro, 'commit', '--quiet', '-am', 'selo(timeless): nasce');
     git(outro, 'push', '--quiet');
 
-    const antes = gitDosSelos(raiz).atrasDoRemoto();
+    const antes = gitDosSelos(amb()).atrasDoRemoto();
     expect(antes).toEqual({ semRemoto: false, atras: 0, aFrente: 0, buscadoEm: undefined });
 
     // Depois de uma busca explícita (do humano, ou de outra ferramenta), o aviso
     // aparece — com a data da busca.
     git(raiz, 'fetch', '--quiet');
-    const depois = gitDosSelos(raiz).atrasDoRemoto();
+    const depois = gitDosSelos(amb()).atrasDoRemoto();
     expect(depois.atras).toBe(1);
     expect(depois.buscadoEm).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
   it('branch sem upstream não é "atrás de nada"', () => {
     git(raiz, 'checkout', '--quiet', '-b', 'solta');
-    expect(gitDosSelos(raiz).atrasDoRemoto()).toEqual({
+    expect(gitDosSelos(amb()).atrasDoRemoto()).toEqual({
       semRemoto: true,
       atras: 0,
       aFrente: 0,
@@ -169,7 +172,7 @@ describe('cadastro de selo: git (1.3)', () => {
     try {
       const erro = (() => {
         try {
-          gitDosSelos(semGit).estaSujo();
+          gitDosSelos(ambienteDeTeste({ raiz: semGit })).estaSujo();
         } catch (e) {
           return e as Error;
         }

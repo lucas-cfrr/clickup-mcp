@@ -17,8 +17,11 @@ import { agregadoDoMes } from '../src/mcp/recursos.ts';
 import { montarPlano } from '../src/core/plano/montar.ts';
 import { aplicar, type Contexto } from '../src/mcp/tools/aplicar.ts';
 import { comoSaida, comoTexto } from '../src/mcp/tools/manutencao.ts';
-import { bancoDeTeste } from './ajuda.ts';
+import { ambienteDeTeste, bancoDeTeste } from './ajuda.ts';
 import { clienteFalso, type ClienteFalso } from './ajuda-clickup.ts';
+
+/** O ambiente da suíte: a raiz deste repo, resolvida uma vez (▲1). */
+const AMB = ambienteDeTeste();
 
 const RAIZ = new URL('..', import.meta.url).pathname;
 /** Montado em pedaços: a guarda `check:segredo` procura a FORMA de um token. */
@@ -50,6 +53,7 @@ describe('guardrails (3b.7)', () => {
   afterEach(() => fechar());
 
   const contexto = (cliente: ClienteFalso): Contexto => ({
+    ambiente: AMB,
     db,
     cliente,
     balde: undefined,
@@ -62,7 +66,10 @@ describe('guardrails (3b.7)', () => {
       caminho.endsWith('/field') && metodo === 'GET' ? { fields: [] } : { id: 'x1' },
     );
   const hash = () =>
-    planHash(montarPlano({ template: 'sprint', vars: { numero: '12' }, start: START }).plano, FP);
+    planHash(
+      montarPlano({ ambiente: AMB, template: 'sprint', vars: { numero: '12' }, start: START }).plano,
+      FP,
+    );
 
   it('`aplicar` sem `confirmar: true` RECUSA, mesmo com o hash certo', async () => {
     const cliente = clienteOk();
@@ -146,34 +153,38 @@ describe('guardrails (3b.7)', () => {
 describe('manutenção (3b.6)', () => {
   let db: DatabaseSync;
   let fechar: () => void;
-  const ANTES = process.env['XDG_DATA_HOME'];
   let dados: string;
+  /**
+   * O ambiente é **dito**, não induzido por `XDG_DATA_HOME` (▲1). Antes disto o
+   * teste mexia na env do processo e desfazia no `afterEach` — e o backup ia
+   * para onde `diretorioDeBackups()` resolvesse, que é o que tornava a ordem dos
+   * testes capaz de importar.
+   */
+  let amb: ReturnType<typeof ambienteDeTeste>;
 
   beforeEach(() => {
     dados = mkdtempSync(join(tmpdir(), 'clickup-mcp-dados-'));
-    process.env['XDG_DATA_HOME'] = dados;
     const t = bancoDeTeste();
     db = t.db;
     fechar = t.fechar;
+    amb = ambienteDeTeste({ caminhoDoBanco: t.caminho, diretorioDeBackups: join(dados, 'backups') });
   });
 
   afterEach(() => {
     fechar();
     rmSync(dados, { recursive: true, force: true });
-    if (ANTES === undefined) delete process.env['XDG_DATA_HOME'];
-    else process.env['XDG_DATA_HOME'] = ANTES;
   });
 
   it('o backup do dia é feito uma vez, e repetir não refaz', () => {
     const quando = '2026-11-01T12:00:00.000Z';
-    apagarBackup(nomeDoBackup(quando));
+    apagarBackup(amb, nomeDoBackup(quando));
 
-    const primeiro = backupDoDia(db, quando);
+    const primeiro = backupDoDia(amb, db, quando);
     expect(primeiro.novo).toBe(true);
     expect(primeiro.caminho).toContain('dados-2026-11-01.db');
 
     // Uma vez por dia basta: o host liga e mata o processo muitas vezes.
-    expect(backupDoDia(db, quando).novo).toBe(false);
+    expect(backupDoDia(amb, db, quando).novo).toBe(false);
   });
 
   it('a retenção apaga chamada velha e NÃO toca na procedência', () => {
@@ -191,7 +202,7 @@ describe('manutenção (3b.6)', () => {
       "INSERT INTO chamadas (at, ferramenta, duracao_ms, ok) VALUES ('2020-01-01T12:00:00.000Z', 'velha', 1, 1)",
     ).run();
 
-    const r = manutencao(db, '2026-11-01T12:00:00.000Z');
+    const r = manutencao(amb, db, '2026-11-01T12:00:00.000Z');
 
     expect(r.chamadas_apagadas).toBe(1);
     expect(r.chamadas).toBe(1);
@@ -202,11 +213,11 @@ describe('manutenção (3b.6)', () => {
   });
 
   it('o resumo conta o arquivo, e o texto diz se o backup era de hoje', () => {
-    const r = manutencao(db, '2026-11-02T12:00:00.000Z');
+    const r = manutencao(amb, db, '2026-11-02T12:00:00.000Z');
     expect(r.backups.length).toBeGreaterThan(0);
     expect(comoTexto(comoSaida(r))).toContain('Backup feito');
 
-    const segundo = manutencao(db, '2026-11-02T12:00:00.000Z');
+    const segundo = manutencao(amb, db, '2026-11-02T12:00:00.000Z');
     expect(comoTexto(comoSaida(segundo))).toContain('já existia');
   });
 });

@@ -1,6 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { capacidadeDoBalde, criarBalde, RITMO_PADRAO, TETO_DO_CLICKUP } from '../src/core/clickup/balde.ts';
+import {
+  capacidadeDoBalde,
+  criarBalde,
+  RITMO_PADRAO,
+  ritmoConfigurado,
+  TETO_DO_CLICKUP,
+} from '../src/core/clickup/balde.ts';
 import { criarCliente } from '../src/core/clickup/client.ts';
 import { ErroEsperado } from '../src/core/erros.ts';
 import { bancoDeTeste } from './ajuda.ts';
@@ -284,40 +290,31 @@ describe('balde de fichas (3a.2)', () => {
     expect(await b.consumir()).toBe(30_000);
   });
 
-  it('o ritmo vem da env, e env inválida é recusada com frase', () => {
-    const antes = process.env['CLICKUP_RATE_LIMIT'];
-    try {
-      process.env['CLICKUP_RATE_LIMIT'] = '40';
-      expect(criarBalde({ db, tokenFp: FP, relogio: relogioFalso(AGORA) }).ritmoPorMinuto).toBe(40);
+  /**
+   * O ritmo **configurado** é validado por `ritmoConfigurado`, que recebe o texto
+   * cru: quem lê `CLICKUP_RATE_LIMIT` é a borda, e o núcleo não conhece ambiente
+   * (▲1). O teste ganhou com isso — não mexe mais na env do processo, que era
+   * estado global que tornava a ordem dos testes capaz de importar.
+   */
+  it('o ritmo configurado é validado, e valor inválido é recusado com frase', () => {
+    expect(ritmoConfigurado('40')).toBe(40);
+    expect(ritmoConfigurado('  40  ')).toBe(40);
+    // Ausente e vazio caem no padrão, que é o que o servidor usa sem config.
+    expect(ritmoConfigurado(undefined)).toBe(RITMO_PADRAO);
+    expect(ritmoConfigurado('')).toBe(RITMO_PADRAO);
 
-      process.env['CLICKUP_RATE_LIMIT'] = 'rápido';
-      const erro = (() => {
-        try {
-          criarBalde({ db, tokenFp: FP });
-        } catch (e) {
-          return e as Error;
-        }
-        return undefined;
-      })();
-      expect(erro).toBeInstanceOf(ErroEsperado);
-      expect(erro?.message).toContain('CLICKUP_RATE_LIMIT inválido');
+    const erro = pegarErroSync(() => ritmoConfigurado('rápido'));
+    expect(erro).toBeInstanceOf(ErroEsperado);
+    expect(erro?.message).toContain('CLICKUP_RATE_LIMIT inválido');
 
-      // E ritmo que não cabe abaixo do teto é recusado: com 100, a janela de
-      // 60 s já passaria de 100 por causa da rajada.
-      process.env['CLICKUP_RATE_LIMIT'] = '100';
-      const naoCabe = (() => {
-        try {
-          criarBalde({ db, tokenFp: FP });
-        } catch (e) {
-          return e as Error;
-        }
-        return undefined;
-      })();
-      expect(naoCabe?.message).toContain('não cabe');
-    } finally {
-      if (antes === undefined) delete process.env['CLICKUP_RATE_LIMIT'];
-      else process.env['CLICKUP_RATE_LIMIT'] = antes;
-    }
+    // E ritmo que não cabe abaixo do teto é recusado: com 100, a janela de
+    // 60 s já passaria de 100 por causa da rajada.
+    expect(pegarErroSync(() => ritmoConfigurado('100'))?.message).toContain('não cabe');
+  });
+
+  it('o balde recebe o ritmo pronto, e sem ele cai no padrão', () => {
+    expect(criarBalde({ db, tokenFp: FP, ritmoPorMinuto: 40 }).ritmoPorMinuto).toBe(40);
+    expect(criarBalde({ db, tokenFp: FP }).ritmoPorMinuto).toBe(RITMO_PADRAO);
   });
 });
 
@@ -357,4 +354,14 @@ async function pegarErro(f: () => Promise<unknown>): Promise<Error> {
     return e as Error;
   }
   throw new Error('esperava um erro, e não houve nenhum');
+}
+
+/** O irmão síncrono do `pegarErro`: `ritmoConfigurado` não devolve promessa. */
+function pegarErroSync(f: () => unknown): Error | undefined {
+  try {
+    f();
+  } catch (e) {
+    return e as Error;
+  }
+  return undefined;
 }

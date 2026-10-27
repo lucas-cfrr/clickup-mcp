@@ -14,7 +14,7 @@
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { caminhoDoBanco, diretorioDeBackups } from '../lib/config.ts';
+import type { Ambiente } from './ambiente.ts';
 import { agora } from '../lib/db.ts';
 
 export const DIAS_DE_RETENCAO_DE_CHAMADAS = 90;
@@ -42,23 +42,31 @@ export function nomeDoBackup(quando: string): string {
  * dia": uma vez por dia basta, e repetir a cada boot gastaria disco para nada —
  * o host liga e mata o processo muitas vezes por dia.
  */
-export function backupDoDia(db: DatabaseSync, quando: string = agora()): { caminho: string; novo: boolean } {
-  const dir = diretorioDeBackups();
+export function backupDoDia(
+  ambiente: Ambiente,
+  db: DatabaseSync,
+  quando: string = agora(),
+): { caminho: string; novo: boolean } {
+  const dir = ambiente.diretorioDeBackups;
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const caminho = join(dir, nomeDoBackup(quando));
 
   if (existsSync(caminho)) return { caminho, novo: false };
 
   // `VACUUM INTO` não aceita parâmetro: o caminho vai no SQL. Ele vem de
-  // `diretorioDeBackups` + data, nunca de entrada de ferramenta.
+  // `Ambiente.diretorioDeBackups` + data, nunca de entrada de ferramenta.
   db.exec(`VACUUM INTO '${caminho.replace(/'/g, "''")}'`);
   return { caminho, novo: true };
 }
 
-export function manutencao(db: DatabaseSync, quando: string = agora()): ResumoDaManutencao {
+export function manutencao(
+  ambiente: Ambiente,
+  db: DatabaseSync,
+  quando: string = agora(),
+): ResumoDaManutencao {
   const backup = (() => {
     try {
-      return backupDoDia(db, quando);
+      return backupDoDia(ambiente, db, quando);
     } catch {
       // Disco cheio ou diretório sem permissão não deve derrubar a manutenção:
       // a retenção e o resumo continuam valendo.
@@ -74,14 +82,14 @@ export function manutencao(db: DatabaseSync, quando: string = agora()): ResumoDa
 
   let tamanho = 0;
   try {
-    tamanho = Math.round(statSync(caminhoDoBanco()).size / 1024);
+    tamanho = Math.round(statSync(ambiente.caminhoDoBanco).size / 1024);
   } catch {
     tamanho = 0;
   }
 
   let backups: string[] = [];
   try {
-    backups = readdirSync(diretorioDeBackups())
+    backups = readdirSync(ambiente.diretorioDeBackups)
       .filter((n) => n.startsWith('dados-') && n.endsWith('.db'))
       .sort()
       .reverse();
@@ -117,21 +125,25 @@ export function registrarChamada(
 }
 
 /** Para o boot: só faz backup se o banco já existir — não cria arquivo por nada. */
-export function backupNoBoot(abrir: () => DatabaseSync, quando: string = agora()): string | undefined {
-  if (!existsSync(caminhoDoBanco())) return undefined;
-  const dir = diretorioDeBackups();
+export function backupNoBoot(
+  ambiente: Ambiente,
+  abrir: () => DatabaseSync,
+  quando: string = agora(),
+): string | undefined {
+  if (!existsSync(ambiente.caminhoDoBanco)) return undefined;
+  const dir = ambiente.diretorioDeBackups;
   if (existsSync(join(dir, nomeDoBackup(quando)))) return undefined;
   try {
-    return backupDoDia(abrir(), quando).caminho;
+    return backupDoDia(ambiente, abrir(), quando).caminho;
   } catch {
     return undefined;
   }
 }
 
 /** Usado só pela suíte: apaga um backup para testar o caminho do "novo". */
-export function apagarBackup(nome: string): void {
+export function apagarBackup(ambiente: Ambiente, nome: string): void {
   try {
-    unlinkSync(join(diretorioDeBackups(), nome));
+    unlinkSync(join(ambiente.diretorioDeBackups, nome));
   } catch {
     // não existir é o estado desejado
   }

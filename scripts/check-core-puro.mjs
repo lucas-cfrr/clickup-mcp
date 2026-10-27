@@ -10,6 +10,13 @@
  *
  * O motivo de valer a guarda: é o que garante que a ferramenta MCP e o app
  * chamem a MESMA função do core, em vez de duas implementações que divergem.
+ *
+ * **As duas últimas regras são o ▲1 do `docs/DIVIDA-TECNICA.md`**: o núcleo não
+ * lê o ambiente, nem direto (`process.env`) nem pela porta dos fundos
+ * (importando `src/lib/config.ts`, que é quem lê). Sem a segunda, a primeira
+ * seria teatro — era exatamente por `lib/config.ts` que `destino.ts`,
+ * `manutencao.ts` e os dois `arquivo.ts` dependiam de env sem citá-la. O que o
+ * núcleo precisa saber do mundo chega como `Ambiente`, resolvido na borda.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -22,6 +29,8 @@ const REGRAS = [
   [/from\s+['"].*\/mcp\//, 'importa de src/mcp/'],
   [/\bconsole\s*\./, 'usa console.*'],
   [/\bprocess\s*\.\s*exit\s*\(/, 'chama process.exit'],
+  [/\bprocess\s*\.\s*env\b/, 'lê process.env — receba um Ambiente (▲1)'],
+  [/from\s+['"].*\/lib\/config/, 'importa src/lib/config.ts, que é quem lê o ambiente (▲1)'],
 ];
 
 function* arquivos(dir) {

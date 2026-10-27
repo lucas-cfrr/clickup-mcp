@@ -6,7 +6,7 @@
  * configurar é uma lista no lugar errado, que alguém tem de apagar à mão no
  * ClickUp — e não há ferramenta de apagar neste produto, em nenhuma versão.
  */
-import { escopoDeEscrita } from '../../lib/config.ts';
+import type { Ambiente } from '../ambiente.ts';
 import { ErroEsperado } from '../erros.ts';
 
 export interface Destino {
@@ -29,9 +29,9 @@ export function parsearDestino(bruto: string): Destino {
  * Recusa destino fora da allowlist. A frase diz **o que está permitido**, porque
  * o conserto é configurar a env no host — e sem isso dito, a recusa parece bug.
  */
-export function exigirDestinoPermitido(bruto: string): Destino {
+export function exigirDestinoPermitido(ambiente: Ambiente, bruto: string): Destino {
   const destino = parsearDestino(bruto);
-  const permitidos = escopoDeEscrita();
+  const permitidos = ambiente.escopoDeEscrita;
 
   const ok = permitidos.some((p) => p.tipo === destino.tipo && p.id === destino.id);
   if (!ok) {

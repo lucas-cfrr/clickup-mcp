@@ -97,7 +97,7 @@ export function criarBalde(opcoes: {
   readonly ritmoPorMinuto?: number;
   readonly relogio?: Relogio;
 }): Balde {
-  const ritmo = opcoes.ritmoPorMinuto ?? ritmoDaEnv();
+  const ritmo = opcoes.ritmoPorMinuto ?? RITMO_PADRAO;
   const capacidade = capacidadeDoBalde(ritmo);
   const porMs = ritmo / 60_000;
   const relogio = opcoes.relogio ?? RELOGIO_REAL;
@@ -205,8 +205,14 @@ export function criarBalde(opcoes: {
   };
 }
 
-function ritmoDaEnv(): number {
-  const bruto = process.env['CLICKUP_RATE_LIMIT']?.trim();
+/**
+ * Valida o ritmo **configurado**, recebendo o texto cru em vez de ler a env:
+ * quem lê `CLICKUP_RATE_LIMIT` é a borda, e o núcleo não conhece ambiente (▲1).
+ * As duas frases moram aqui porque é aqui que estão as duas constantes que elas
+ * citam — e uma recusa que não diz o teto nem o padrão não ajuda ninguém.
+ */
+export function ritmoConfigurado(cru: string | undefined): number {
+  const bruto = cru?.trim();
   if (!bruto) return RITMO_PADRAO;
   const n = Number(bruto);
   if (!Number.isFinite(n) || n <= 0) {

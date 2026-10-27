@@ -13,6 +13,7 @@
  *    sequência em bloco. É o §4.1 pedindo diff legível: tirar o Kevin do Copy do
  *    Logos tem de ser **uma linha** num diff.
  */
+import type { Ambiente } from '../ambiente.ts';
 import { ErroEsperado } from '../erros.ts';
 import { editarSeloComCommit, escreverCelula, lerSelos } from './arquivo.ts';
 import { lerTabelaDeEquipes } from './csv.ts';
@@ -43,15 +44,15 @@ export interface ResultadoDaImportacao {
 }
 
 export function importarEquipesCsv<M extends CandidatoAMembro>(opcoes: {
+  readonly ambiente: Ambiente;
   readonly caminhoDoCsv: string;
   readonly membros: readonly M[];
   readonly aplicar: boolean;
   readonly git?: GitSelos | undefined;
-  readonly caminho?: string | undefined;
   readonly colunaChave?: string | undefined;
 }): ResultadoDaImportacao {
   const tabela = lerTabelaDeEquipes(opcoes.caminhoDoCsv, opcoes.colunaChave);
-  const selos = lerSelos(opcoes.caminho);
+  const selos = lerSelos(opcoes.ambiente);
   const avisos: string[] = [];
 
   // A coluna do CSV casa com o selo pelo `nome` (`RealPolitik`), e com o slug
@@ -132,9 +133,9 @@ export function importarEquipesCsv<M extends CandidatoAMembro>(opcoes: {
   }
 
   const r = editarSeloComCommit({
+    ambiente: opcoes.ambiente,
     git: opcoes.git,
     mensagem: mensagemDoCommit,
-    ...(opcoes.caminho === undefined ? {} : { caminho: opcoes.caminho }),
     mutacao: (documento) => {
       for (const c of celulas) escreverCelula(documento, c.selo, c.linha, c.pessoas);
       return celulas.length > 0;

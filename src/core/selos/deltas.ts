@@ -17,6 +17,7 @@
  *   vista por último. O cadastro guarda id, e id morto é atribuição
  *   silenciosamente ignorada pela API (§4.3).
  */
+import type { Ambiente } from '../ambiente.ts';
 import { editarSeloComCommit, escreverCelula, lerSelo, noDePessoa } from './arquivo.ts';
 import type { GitSelos } from './git.ts';
 import { ErroEsperado } from '../erros.ts';
@@ -41,10 +42,11 @@ export interface ResultadoDoDelta {
 }
 
 interface Comum {
+  /** Onde o cadastro mora, resolvido na borda (▲1) — nunca opcional. */
+  readonly ambiente: Ambiente;
   readonly selo: string;
   readonly linha: string;
   readonly git: GitSelos;
-  readonly caminho?: string | undefined;
 }
 
 /** Acha a linha da grade **sem diferenciar acento e maiúscula**, como o selo. */
@@ -74,7 +76,7 @@ function exigirLinha(
 }
 
 export function adicionarTarefaAoSelo(opcoes: Comum): ResultadoDoDelta {
-  const { slug, selo } = lerSelo(opcoes.selo, opcoes.caminho);
+  const { slug, selo } = lerSelo(opcoes.ambiente, opcoes.selo);
   const existente = acharLinha(selo.grade, opcoes.linha);
   const mensagem = `selo(${slug}): + linha ${opcoes.linha}`;
 
@@ -105,7 +107,7 @@ export function adicionarTarefaAoSelo(opcoes: Comum): ResultadoDoDelta {
 }
 
 export function removerTarefaDoSelo(opcoes: Comum): ResultadoDoDelta {
-  const { slug, selo } = lerSelo(opcoes.selo, opcoes.caminho);
+  const { slug, selo } = lerSelo(opcoes.ambiente, opcoes.selo);
   const existente = acharLinha(selo.grade, opcoes.linha);
 
   if (existente === undefined) {
@@ -144,7 +146,7 @@ export function removerTarefaDoSelo(opcoes: Comum): ResultadoDoDelta {
 export function atribuirPessoa(
   opcoes: Comum & { readonly pessoa: string; readonly membros: readonly MembroDoCache[] },
 ): ResultadoDoDelta {
-  const { slug, selo } = lerSelo(opcoes.selo, opcoes.caminho);
+  const { slug, selo } = lerSelo(opcoes.ambiente, opcoes.selo);
   const linha = exigirLinha(selo.grade, opcoes.linha, slug);
   const membro = resolverPessoa(opcoes.pessoa, opcoes.membros);
 
@@ -197,7 +199,7 @@ export function atribuirPessoa(
 export function desatribuirPessoa(
   opcoes: Comum & { readonly pessoa: string; readonly membros: readonly MembroDoCache[] },
 ): ResultadoDoDelta {
-  const { slug, selo } = lerSelo(opcoes.selo, opcoes.caminho);
+  const { slug, selo } = lerSelo(opcoes.ambiente, opcoes.selo);
   const linha = exigirLinha(selo.grade, opcoes.linha, slug);
   const atuais = selo.grade[linha] ?? [];
   const mensagem = `selo(${slug}): - ${opcoes.pessoa.trim()} de ${linha}`;
@@ -291,10 +293,5 @@ function aplicar(
   mensagem: string,
   mutacao: Parameters<typeof editarSeloComCommit>[0]['mutacao'],
 ): { mudou: boolean; commit: string | undefined } {
-  return editarSeloComCommit({
-    git: opcoes.git,
-    mensagem,
-    mutacao,
-    ...(opcoes.caminho === undefined ? {} : { caminho: opcoes.caminho }),
-  });
+  return editarSeloComCommit({ ambiente: opcoes.ambiente, git: opcoes.git, mensagem, mutacao });
 }

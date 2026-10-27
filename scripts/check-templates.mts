@@ -21,11 +21,17 @@ import { lerTodosOsTemplates } from '../src/core/template/arquivo.ts';
 import { hoje } from '../src/core/template/datas.ts';
 import { buildPlan } from '../src/core/template/plano.ts';
 import { variaveisNecessarias } from '../src/core/template/vars.ts';
+import { resolverAmbiente } from '../src/lib/config.ts';
+
+// A guarda é borda, como o servidor: é ela que resolve o ambiente (▲1) — e é por
+// isso que `CLICKUP_MCP_RAIZ` continua apontando a raiz temporária em que o
+// teste planta as três violações.
+const ambiente = resolverAmbiente();
 
 const problemas: string[] = [];
 
 try {
-  const selos = lerSelos();
+  const selos = lerSelos(ambiente);
   process.stderr.write(`ok: selos/selos.yaml válido (${Object.keys(selos).length} selos)\n`);
 } catch (erro) {
   problemas.push(`selos/selos.yaml: ${ehErroEsperado(erro) ? erro.frase : String(erro)}`);
@@ -33,7 +39,7 @@ try {
 
 let validados = 0;
 try {
-  for (const t of lerTodosOsTemplates()) {
+  for (const t of lerTodosOsTemplates(ambiente)) {
     const variaveis = variaveisNecessarias(t.template);
     try {
       buildPlan({

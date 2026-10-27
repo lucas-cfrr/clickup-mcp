@@ -25,7 +25,6 @@
  *    tentativa é uma requisição de verdade no teto do ClickUp, e não contá-la é
  *    justamente como o balde deixa de proteger numa sequência de 5xx.
  */
-import { ONDE_POR_O_TOKEN } from '../../lib/config.ts';
 import { ErroEsperado } from '../erros.ts';
 import type { Balde } from './balde.ts';
 import { RELOGIO_REAL, type Relogio } from './balde.ts';
@@ -96,6 +95,11 @@ export function criarCliente(opcoes: {
   readonly balde?: Balde | undefined;
   readonly relogio?: Relogio;
   readonly tentativas?: number;
+  /**
+   * A frase de §2.3, que o 401 repete. Vem de fora porque ela tem o caminho do
+   * arquivo de token dentro, e esse caminho é ambiente — que o núcleo não lê (▲1).
+   */
+  readonly ondePorOToken?: string;
 }): ClienteClickUp {
   const base = opcoes.base ?? BASE_PADRAO;
   const buscar: Buscador = opcoes.buscador ?? ((url, init) => fetch(url, init));
@@ -153,7 +157,7 @@ export function criarCliente(opcoes: {
       break;
     }
 
-    if (!resposta.ok) throw erroDeStatus(resposta.status, metodo, caminho);
+    if (!resposta.ok) throw erroDeStatus(resposta.status, metodo, caminho, opcoes.ondePorOToken);
 
     const texto = await resposta.text();
     if (texto.trim() === '') return {} as T;
@@ -228,12 +232,17 @@ function numero(resposta: Response, cabecalho: string): number | undefined {
   return Number(bruto.trim());
 }
 
-function erroDeStatus(status: number, metodo: string, caminho: string): ErroDoClickUp {
+function erroDeStatus(
+  status: number,
+  metodo: string,
+  caminho: string,
+  ondePorOToken: string | undefined,
+): ErroDoClickUp {
   const onde = `${metodo} ${caminho}`;
   const como = (mensagem: string, dica?: string) => new ErroDoClickUp(mensagem, dica, { status });
 
   if (status === 401) {
-    return como(`o ClickUp recusou o token (401 em ${onde}).`, ONDE_POR_O_TOKEN);
+    return como(`o ClickUp recusou o token (401 em ${onde}).`, ondePorOToken);
   }
   if (status === 403) {
     return como(

@@ -2,11 +2,15 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ambienteDeTeste } from './ajuda.ts';
 import { ErroEsperado } from '../src/core/erros.ts';
 import { escopoDeEscrita, lerToken, SPACE_DE_TESTES } from '../src/lib/config.ts';
 import { impressaoDigital, pareceTokenDoClickUp } from '../src/lib/fingerprint.ts';
 import { identificarHost } from '../src/lib/host.ts';
 import { comoTexto, meuAcesso } from '../src/mcp/tools/meu_acesso.ts';
+
+/** O ambiente da suíte: a raiz deste repo, resolvida uma vez (▲1). */
+const AMB = ambienteDeTeste();
 
 // Montado em pedaços de propósito: a guarda `check:segredo` procura a FORMA de um
 // token e não tem como saber que este é falso. Um literal aqui a faria reprovar o
@@ -83,7 +87,7 @@ describe('token', () => {
 
   it('meu_acesso NÃO devolve o valor do token em nenhum campo', () => {
     process.env['CLICKUP_TOKEN'] = TOKEN;
-    const saida = meuAcesso(identificarHost('claude-code'));
+    const saida = meuAcesso(AMB, identificarHost('claude-code'));
     const serializado = JSON.stringify(saida) + comoTexto(saida);
 
     expect(serializado).not.toContain(TOKEN);
@@ -93,7 +97,7 @@ describe('token', () => {
   });
 
   it('sem token, meu_acesso diz ONDE pôr o token', () => {
-    const saida = meuAcesso(identificarHost('claude-code'));
+    const saida = meuAcesso(AMB, identificarHost('claude-code'));
     expect(saida.tem_token).toBe(false);
     expect(comoTexto(saida)).toMatch(/CLICKUP_TOKEN/);
     expect(comoTexto(saida)).toMatch(/modo 600/);
@@ -101,7 +105,7 @@ describe('token', () => {
 
   it('com arquivo frouxo, meu_acesso DIZ o problema em vez de calar', () => {
     escreverToken(0o644);
-    const saida = meuAcesso(identificarHost('claude-code'));
+    const saida = meuAcesso(AMB, identificarHost('claude-code'));
     expect(saida.tem_token).toBe(false);
     expect(saida.aviso).toMatch(/chmod 600/);
   });

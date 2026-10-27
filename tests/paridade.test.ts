@@ -2,11 +2,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
+import { ambienteDeTeste } from './ajuda.ts';
 import { lerSelos } from '../src/core/selos/arquivo.ts';
 import type { Pessoa } from '../src/core/selos/schema.ts';
 import { lerTemplate } from '../src/core/template/arquivo.ts';
 import { deIso } from '../src/core/template/datas.ts';
 import { buildPlan, type Plano, type TarefaDoPlano } from '../src/core/template/plano.ts';
+
+/** O ambiente da suíte: a raiz deste repo, resolvida uma vez (▲1). */
+const AMB = ambienteDeTeste();
 
 /**
  * **O teste que decide o porte** (tarefa 2.6). Os 21 golden files de
@@ -94,8 +98,8 @@ function responsaveis(valor: unknown, caminho = ''): readonly string[] {
 }
 
 function planoDe(slug: string, selo?: { nome: string; slug: string }): Plano {
-  const { template } = lerTemplate(slug);
-  const grade = selo ? lerSelos()[selo.slug]?.grade : undefined;
+  const { template } = lerTemplate(AMB, slug);
+  const grade = selo ? lerSelos(AMB)[selo.slug]?.grade : undefined;
   return buildPlan({
     template,
     variaveis: selo ? { selo: selo.nome } : { numero: '12' },

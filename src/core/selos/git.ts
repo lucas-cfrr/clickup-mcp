@@ -18,6 +18,7 @@
 import { execFileSync } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import type { Ambiente } from '../ambiente.ts';
 import { ErroEsperado } from '../erros.ts';
 
 export interface EstadoDoRemoto {
@@ -42,14 +43,23 @@ export interface GitSelos {
 /** O caminho do cadastro relativo à raiz do repo — é o que vai no `git commit --`. */
 export const CAMINHO_RELATIVO_DO_CADASTRO = 'selos/selos.yaml';
 
-export function gitDosSelos(raiz: string, caminhoRelativo: string = CAMINHO_RELATIVO_DO_CADASTRO): GitSelos {
+export function gitDosSelos(
+  ambiente: Ambiente,
+  caminhoRelativo: string = CAMINHO_RELATIVO_DO_CADASTRO,
+): GitSelos {
+  const raiz = ambiente.raiz;
+
   // `GIT_DIR`/`GIT_WORK_TREE` herdados apontariam para OUTRO repositório e o `-C`
   // não os sobrepõe — então saem do ambiente. (Zerá-los com string vazia não
   // serve: git as trata como definidas, e todo comando falha.)
-  const ambiente = { ...process.env };
-  delete ambiente['GIT_DIR'];
-  delete ambiente['GIT_WORK_TREE'];
-  delete ambiente['GIT_INDEX_FILE'];
+  //
+  // O ambiente herdado vem em `Ambiente.envDoProcesso` e não de `process.env`:
+  // qual ambiente o processo filho vê é decisão da borda (▲1), e foi exatamente
+  // um `GIT_DIR` herdado que custou a tarefa 1.3.
+  const env = { ...ambiente.envDoProcesso };
+  delete env['GIT_DIR'];
+  delete env['GIT_WORK_TREE'];
+  delete env['GIT_INDEX_FILE'];
 
   function git(...argumentos: readonly string[]): string {
     try {
@@ -57,7 +67,7 @@ export function gitDosSelos(raiz: string, caminhoRelativo: string = CAMINHO_RELA
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
         env: {
-          ...ambiente,
+          ...env,
           // Sem prompt de credencial: em stdio, pedir senha travaria o processo.
           GIT_TERMINAL_PROMPT: '0',
           // Leitura não deve escrever lock no índice.

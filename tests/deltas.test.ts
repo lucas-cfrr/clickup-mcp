@@ -23,7 +23,7 @@ import {
   textoDeListar,
   textoDoDelta,
 } from '../src/mcp/tools/selos.ts';
-import { bancoDeTeste } from './ajuda.ts';
+import { ambienteDeTeste, bancoDeTeste } from './ajuda.ts';
 
 const MEMBROS: readonly MembroDoCache[] = [
   { id: 1, username: 'Kevin Camargo', email: 'kevin@barca.cc' },
@@ -78,7 +78,8 @@ describe('os quatro deltas (1.6)', () => {
 
   afterEach(() => rmSync(raiz, { recursive: true, force: true }));
 
-  const comum = () => ({ git: gitDosSelos(raiz), caminho });
+  const amb = () => ambienteDeTeste({ raiz });
+  const comum = () => ({ ambiente: amb(), git: gitDosSelos(amb()) });
   const comMembros = () => ({ ...comum(), membros: MEMBROS });
   const commits = () => Number(git('rev-list', '--count', 'HEAD').trim());
   const assunto = () => git('log', '-1', '--format=%s').trim();
@@ -90,7 +91,7 @@ describe('os quatro deltas (1.6)', () => {
       expect(r.mudou).toBe(true);
       expect(commits()).toBe(2);
       expect(assunto()).toBe('selo(logos): + linha Roteiro');
-      expect(lerSelos(caminho)['logos']?.grade['Roteiro']).toEqual([]);
+      expect(lerSelos(amb())['logos']?.grade['Roteiro']).toEqual([]);
       expect(readFileSync(caminho, 'utf8')).toContain('Roteiro: []');
     });
 
@@ -125,7 +126,7 @@ describe('os quatro deltas (1.6)', () => {
 
       expect(r.mudou).toBe(true);
       expect(assunto()).toBe('selo(logos): - linha Copy (2 pessoa(s) saíram com ela)');
-      expect(lerSelos(caminho)['logos']?.grade['Copy']).toBeUndefined();
+      expect(lerSelos(amb())['logos']?.grade['Copy']).toBeUndefined();
     });
 
     it('linha que não existe não é erro: diz as que existem', () => {
@@ -143,7 +144,7 @@ describe('os quatro deltas (1.6)', () => {
 
       expect(r.mudou).toBe(true);
       expect(assunto()).toBe('selo(logos): + Gabriela Leal em Design');
-      expect(lerSelos(caminho)['logos']?.grade['Design']).toEqual([
+      expect(lerSelos(amb())['logos']?.grade['Design']).toEqual([
         { id: 2, nome: 'Gabriela de Moraes Leal', rotulo: 'Gabriela Leal' },
       ]);
       // Célula que estava vazia vira bloco com uma pessoa por linha.
@@ -157,7 +158,7 @@ describe('os quatro deltas (1.6)', () => {
 
       // Guardar `rotulo: '1'` seria inventar um texto de origem que ninguém
       // digitou, e a projeção `id → rotulo` do ▲1 devolveria um número.
-      expect(lerSelos(caminho)['teste']?.grade['Copy']).toEqual([{ id: 1, nome: 'Kevin Camargo' }]);
+      expect(lerSelos(amb())['teste']?.grade['Copy']).toEqual([{ id: 1, nome: 'Kevin Camargo' }]);
       // E a mensagem do commit usa o nome, não o id: é ela que o `git log` mostra.
       expect(r.mensagem).toBe('selo(teste): + Kevin Camargo em Copy');
     });
@@ -168,7 +169,7 @@ describe('os quatro deltas (1.6)', () => {
       const texto = readFileSync(caminho, 'utf8');
       expect(texto).toContain('      # o Gabriel entrou aqui em outubro');
       expect(texto).toContain('      - { id: 4, nome: Ana Clara }');
-      expect(lerSelos(caminho)['logos']?.grade['Copy']).toHaveLength(3);
+      expect(lerSelos(amb())['logos']?.grade['Copy']).toHaveLength(3);
     });
 
     it('quem já está na célula: nada muda, nada commita', () => {
@@ -219,7 +220,7 @@ describe('os quatro deltas (1.6)', () => {
 
       expect(r.mudou).toBe(true);
       expect(assunto()).toBe('selo(logos): - Gabriela Leal de Copy');
-      expect(lerSelos(caminho)['logos']?.grade['Copy']).toEqual([
+      expect(lerSelos(amb())['logos']?.grade['Copy']).toEqual([
         { id: 1, nome: 'Kevin Camargo', rotulo: 'Kevin' },
       ]);
     });
@@ -229,7 +230,7 @@ describe('os quatro deltas (1.6)', () => {
 
       expect(r.mudou).toBe(true);
       // A célula fica vazia, e a LINHA fica (§4.3).
-      expect(lerSelos(caminho)['logos']?.grade['Edicao']).toEqual([]);
+      expect(lerSelos(amb())['logos']?.grade['Edicao']).toEqual([]);
       expect(readFileSync(caminho, 'utf8')).toContain('Edicao: []');
     });
 
@@ -281,7 +282,12 @@ describe('os quatro deltas (1.6)', () => {
     afterEach(() => fechar());
 
     it('o delta devolve a célula DEPOIS da mudança, e lembra do push', () => {
-      const s = deltas.atribuir({ db, git: gitDosSelos(raiz), caminho }, 'logos', 'Design', 'Ana Clara');
+      const s = deltas.atribuir(
+        { ambiente: amb(), db, git: gitDosSelos(amb()) },
+        'logos',
+        'Design',
+        'Ana Clara',
+      );
       const texto = textoDoDelta(s);
 
       expect(s.celula).toEqual(['Ana Clara (id 4)']);
@@ -290,7 +296,7 @@ describe('os quatro deltas (1.6)', () => {
     });
 
     it('listar_selos conta linhas e pessoas, e DIZ as linhas sem ninguém', () => {
-      const s = listarSelos(caminho);
+      const s = listarSelos(amb());
       expect(s.selos.map((x) => x.selo)).toEqual(['logos', 'teste']);
       expect(s.selos[0]).toMatchObject({ nome: 'Logos', linhas: 3, pessoas: 3, linhas_vazias: ['Design'] });
       expect(textoDeListar(s)).toContain('sem ninguém: Design');
@@ -301,7 +307,7 @@ describe('os quatro deltas (1.6)', () => {
     });
 
     it('ler_selo mostra o rótulo ao lado do nome de hoje e avisa do "contém"', () => {
-      const texto = textoDeLer(lerSeloCompleto('LOGOS', caminho));
+      const texto = textoDeLer(lerSeloCompleto(amb(), 'LOGOS'));
       expect(texto).toContain('Gabriela de Moraes Leal (Gabriela Leal)');
       expect(texto).toContain('(ninguém)');
       expect(texto).toContain('Copy Combo');

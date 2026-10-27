@@ -1,11 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
+import type { Ambiente } from '../core/ambiente.ts';
 import { criarBalde } from '../core/clickup/balde.ts';
 import { type ClienteClickUp, criarCliente } from '../core/clickup/client.ts';
 import { ehErroEsperado } from '../core/erros.ts';
 import { gitDosSelos } from '../core/selos/git.ts';
-import { escopoDeEscrita, lerToken, raizDoRepo } from '../lib/config.ts';
+import { lerToken, resolverAmbiente } from '../lib/config.ts';
 import { impressaoDigital } from '../lib/fingerprint.ts';
 import { bancoDoServidor } from '../lib/db.ts';
 import { identificarHost } from '../lib/host.ts';
@@ -71,7 +72,7 @@ import { comoTexto, meuAcesso, SAIDA as SAIDA_MEU_ACESSO } from './tools/meu_ace
 
 const VERSAO = '0.1.0';
 
-export function criarServidor(): McpServer {
+export function criarServidor(ambiente: Ambiente): McpServer {
   const servidor = new McpServer({ name: 'clickup-mcp', version: VERSAO }, { capabilities: CAPACIDADES });
 
   // O nome e a descrição de cada ferramenta são lidos por modelos que não são o
@@ -90,7 +91,7 @@ export function criarServidor(): McpServer {
     },
     async () => {
       const host = identificarHost(servidor.server.getClientVersion()?.name);
-      const saida = meuAcesso(host);
+      const saida = meuAcesso(ambiente, host);
       return { content: [{ type: 'text', text: comoTexto(saida) }], structuredContent: saida };
     },
   );
@@ -125,7 +126,7 @@ export function criarServidor(): McpServer {
       responder('membros', async () => {
         const saida = await membros({
           db: bancoDoServidor(),
-          cliente: clienteDoToken(),
+          cliente: clienteDoToken(ambiente),
           atualizar: args.atualizar ?? false,
           procurar: args.procurar,
           incluirAusentes: args.incluir_ausentes ?? false,
@@ -163,8 +164,9 @@ export function criarServidor(): McpServer {
     async (args) =>
       responder('importar_equipes_csv', async () => {
         const saida = importar({
+          ambiente,
           db: bancoDoServidor(),
-          git: gitDosSelos(raizDoRepo()),
+          git: gitDosSelos(ambiente),
           caminhoDoCsv: args.caminho,
           aplicar: args.aplicar ?? false,
           colunaChave: args.coluna_chave,
@@ -186,7 +188,7 @@ export function criarServidor(): McpServer {
     },
     async () =>
       responder('listar_selos', async () => {
-        const saida = listarSelos();
+        const saida = listarSelos(ambiente);
         return { texto: textoDeListar(saida), estruturado: saida };
       }),
   );
@@ -206,7 +208,7 @@ export function criarServidor(): McpServer {
     },
     async (args) =>
       responder('ler_selo', async () => {
-        const saida = lerSeloCompleto(args.selo);
+        const saida = lerSeloCompleto(ambiente, args.selo);
         return { texto: textoDeLer(saida), estruturado: saida };
       }),
   );
@@ -224,7 +226,7 @@ export function criarServidor(): McpServer {
     },
     async () =>
       responder('listar_templates', async () => {
-        const saida = listarTemplates();
+        const saida = listarTemplates(ambiente);
         return { texto: textoDeListarTemplates(saida), estruturado: saida };
       }),
   );
@@ -246,7 +248,7 @@ export function criarServidor(): McpServer {
     },
     async (args) =>
       responder('ler_template', async () => {
-        const saida = lerTemplateCompleto(args.template);
+        const saida = lerTemplateCompleto(ambiente, args.template);
         return { texto: textoDeLerTemplate(saida), estruturado: saida };
       }),
   );
@@ -267,7 +269,7 @@ export function criarServidor(): McpServer {
     },
     async (args) =>
       responder('validar_template', async () => {
-        const saida = validarTemplate(args.template);
+        const saida = validarTemplate(ambiente, args.template);
         return { texto: textoDeValidar(saida), estruturado: saida };
       }),
   );
@@ -316,6 +318,7 @@ export function criarServidor(): McpServer {
     async (args) =>
       responder('planejar', async () => {
         const saida = planejar({
+          ambiente,
           template: args.template,
           selo: args.selo,
           vars: args.vars,
@@ -345,7 +348,7 @@ export function criarServidor(): McpServer {
     },
     async (args) =>
       responder('arvore', async () => {
-        const saida = await arvore({ cliente: clienteDoToken(), space: args.space });
+        const saida = await arvore({ cliente: clienteDoToken(ambiente), space: args.space });
         return { texto: arvoreComoTexto(saida), estruturado: saida };
       }),
   );
@@ -374,8 +377,9 @@ export function criarServidor(): McpServer {
     async (args) =>
       responder('conferir_selos', async () => {
         const saida = conferir({
+          ambiente,
           db: bancoDoServidor(),
-          git: gitDosSelos(raizDoRepo()),
+          git: gitDosSelos(ambiente),
           selo: args.selo,
         });
         return { texto: conferirComoTexto(saida), estruturado: saida };
@@ -425,7 +429,7 @@ export function criarServidor(): McpServer {
     async (args, extra) =>
       responder('aplicar', async () => {
         const host = identificarHost(servidor.server.getClientVersion()?.name).nome;
-        const saida = await aplicar(contextoDoClickUp(host, extra.mcpReq.signal), {
+        const saida = await aplicar(contextoDoClickUp(ambiente, host, extra.mcpReq.signal), {
           confirmar: args.confirmar,
           template: args.template,
           destino: args.destino,
@@ -465,7 +469,7 @@ export function criarServidor(): McpServer {
     async (args, extra) =>
       responder('status_execucao', async () => {
         const saida = await statusExecucao(
-          contextoDoClickUp(undefined, extra.mcpReq.signal),
+          contextoDoClickUp(ambiente, undefined, extra.mcpReq.signal),
           args.execucao_id,
           args.aguardar_segundos,
         );
@@ -487,7 +491,10 @@ export function criarServidor(): McpServer {
     },
     async (args, extra) =>
       responder('retomar_execucao', async () => {
-        const saida = await retomar(contextoDoClickUp(undefined, extra.mcpReq.signal), args.execucao_id);
+        const saida = await retomar(
+          contextoDoClickUp(ambiente, undefined, extra.mcpReq.signal),
+          args.execucao_id,
+        );
         return { texto: textoDeRetomar(saida), estruturado: saida };
       }),
   );
@@ -505,7 +512,7 @@ export function criarServidor(): McpServer {
     },
     async (args) =>
       responder('minhas_execucoes', async () => {
-        const saida = minhasExecucoes(contextoDoClickUp(), args.limite ?? 20);
+        const saida = minhasExecucoes(contextoDoClickUp(ambiente), args.limite ?? 20);
         return { texto: textoDeMinhas(saida), estruturado: saida };
       }),
   );
@@ -585,7 +592,7 @@ export function criarServidor(): McpServer {
         responder(d.nome, async () => {
           const args = bruto as { selo: string; linha: string; pessoa?: string };
           const saida = d.fn(
-            { db: bancoDoServidor(), git: gitDosSelos(raizDoRepo()) },
+            { ambiente, db: bancoDoServidor(), git: gitDosSelos(ambiente) },
             args.selo,
             args.linha,
             args.pessoa ?? '',
@@ -609,13 +616,13 @@ export function criarServidor(): McpServer {
     },
     async () =>
       responder('manutencao', async () => {
-        const saida = manutencaoComoSaida(manutencao(bancoDoServidor()));
+        const saida = manutencaoComoSaida(manutencao(ambiente, bancoDoServidor()));
         return { texto: textoDeManutencao(saida), estruturado: saida };
       }),
   );
 
   // Os recursos do §10.2 — bônus, com ferramenta equivalente para cada um.
-  registrarRecursos(servidor, bancoDoServidor);
+  registrarRecursos(servidor, ambiente, bancoDoServidor);
 
   return servidor;
 }
@@ -628,8 +635,8 @@ export function criarServidor(): McpServer {
  * persistido por impressão digital de token (§8.7), e é por isso que o banco é
  * aberto aqui — na primeira vez que alguém de fato vai falar com a API.
  */
-function clienteDoToken(): ClienteClickUp | undefined {
-  return contextoDoClickUp().cliente;
+function clienteDoToken(ambiente: Ambiente): ClienteClickUp | undefined {
+  return contextoDoClickUp(ambiente).cliente;
 }
 
 /**
@@ -638,11 +645,12 @@ function clienteDoToken(): ClienteClickUp | undefined {
  * impressão vêm `undefined` e cada ferramenta recusa com a frase dela — é o
  * §2.3: ausência de token não derruba o servidor, só impede a escrita.
  */
-function contextoDoClickUp(host?: string, signal?: AbortSignal): Contexto {
+function contextoDoClickUp(ambiente: Ambiente, host?: string, signal?: AbortSignal): Contexto {
   const db = bancoDoServidor();
   const token = lerToken();
   if (!token) {
     return {
+      ambiente,
       db,
       cliente: undefined,
       balde: undefined,
@@ -652,10 +660,11 @@ function contextoDoClickUp(host?: string, signal?: AbortSignal): Contexto {
   }
 
   const tokenFp = impressaoDigital(token.valor);
-  const balde = criarBalde({ db, tokenFp });
+  const balde = criarBalde({ db, tokenFp, ritmoPorMinuto: ambiente.ritmoPorMinuto });
   return {
+    ambiente,
     db,
-    cliente: criarCliente({ token: token.valor, balde }),
+    cliente: criarCliente({ token: token.valor, balde, ondePorOToken: ambiente.ondePorOToken }),
     balde,
     tokenFp,
     ...(host === undefined ? {} : { host }),
@@ -726,16 +735,18 @@ async function responder(
  * A frase sai em `stderr`, que é onde o host mostra o log dele (§2.2) — e é com
  * ela que se descobre o problema, em vez de com um servidor que "não aparece".
  */
-export function verificarBoot(): void {
-  // Ordem importa: a allowlist primeiro, porque é a verificação que não depende
-  // de haver token nenhum.
-  const destinos = escopoDeEscrita();
+export function verificarBoot(ambiente: Ambiente): void {
+  // A allowlist já foi parseada por `resolverAmbiente()`, que é o que torna
+  // `CLICKUP_WRITE_SCOPE` malformado fatal ANTES daqui (▲1): um valor errado
+  // derruba o boot com a frase que diz o conserto, e não na primeira ferramenta
+  // que por acaso tocasse nele.
+  const destinos = ambiente.escopoDeEscrita;
   const token = lerToken();
 
   // O backup do dia (§6), e só se o banco JÁ existir: um servidor que nunca
   // escreveu nada não tem o que salvar, e criar o arquivo no boot contrariaria
   // a abertura preguiçosa.
-  const backup = backupNoBoot(() => bancoDoServidor());
+  const backup = backupNoBoot(ambiente, () => bancoDoServidor());
   if (backup !== undefined) logger.info({ backup }, 'backup do dia feito');
 
   logger.info(
@@ -756,8 +767,11 @@ export function iniciar(): void {
   // `process.exit` só no caminho de erro fatal de boot, e ANTES de o transporte
   // conectar (§2.2). Depois disso, erro vira resposta JSON-RPC, não saída.
   try {
-    verificarBoot();
-    serveStdio(() => criarServidor(), {
+    // O ambiente é resolvido UMA vez, aqui na borda, e viaja como argumento
+    // (▲1). `src/core/` não lê `process.env`, e a guarda reprova quem voltar a.
+    const ambiente = resolverAmbiente();
+    verificarBoot(ambiente);
+    serveStdio(() => criarServidor(ambiente), {
       onerror: (erro) => logger.error({ erro: erro.message }, 'erro fora de banda no transporte'),
     });
     logger.info({ versao: VERSAO }, 'clickup-mcp no ar (stdio)');

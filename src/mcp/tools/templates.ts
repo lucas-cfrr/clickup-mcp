@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { custoDoPlano } from '../../core/plano/custo.ts';
+import type { Ambiente } from '../../core/ambiente.ts';
 import { exigirDestinoPermitido } from '../../core/plano/destino.ts';
 import { planHash } from '../../core/plano/hash.ts';
 import { montarPlano } from '../../core/plano/montar.ts';
@@ -92,9 +93,9 @@ export type SaidaDeLer = z.infer<typeof SAIDA_LER>;
 export type SaidaDeValidar = z.infer<typeof SAIDA_VALIDAR>;
 export type SaidaDePlanejar = z.infer<typeof SAIDA_PLANEJAR>;
 
-export function listarTemplates(): SaidaDeListar {
+export function listarTemplates(ambiente: Ambiente): SaidaDeListar {
   return {
-    templates: lerTodosOsTemplates().map((t) => ({
+    templates: lerTodosOsTemplates(ambiente).map((t) => ({
       template: t.slug,
       lista: t.template.list.name,
       tarefas: (t.template.tasks ?? []).length,
@@ -116,8 +117,8 @@ export function textoDeListarTemplates(s: SaidaDeListar): string {
   return linhas.join('\n');
 }
 
-export function lerTemplateCompleto(ref: string): SaidaDeLer {
-  const t = lerTemplate(ref);
+export function lerTemplateCompleto(ambiente: Ambiente, ref: string): SaidaDeLer {
+  const t = lerTemplate(ambiente, ref);
   return {
     template: t.slug,
     sha: t.sha,
@@ -143,14 +144,14 @@ export function textoDeLerTemplate(s: SaidaDeLer): string {
  * `"exemplo"` em cada variável, **menos `dia` e `n`** — é o que faz uso de
  * `{{dia}}` fora de uma repetição continuar dando erro.
  */
-export function validarTemplate(ref?: string): SaidaDeValidar {
-  const slugs = ref ? [lerTemplate(ref).slug] : [...slugsDeTemplates()];
+export function validarTemplate(ambiente: Ambiente, ref?: string): SaidaDeValidar {
+  const slugs = ref ? [lerTemplate(ambiente, ref).slug] : [...slugsDeTemplates(ambiente)];
   const validos: SaidaDeValidar['validos'] = [];
   const invalidos: SaidaDeValidar['invalidos'] = [];
 
   for (const slug of slugs) {
     try {
-      const t = lerTemplate(slug);
+      const t = lerTemplate(ambiente, slug);
       const variaveis = variaveisNecessarias(t.template);
       buildPlan({
         template: t.template,
@@ -245,6 +246,7 @@ function arvoreEmTexto(tarefas: readonly TarefaDoPlano[], limite: number): strin
 }
 
 export function planejar(opcoes: {
+  readonly ambiente: Ambiente;
   readonly template: string;
   readonly selo?: string | undefined;
   readonly vars?: Readonly<Record<string, string | number | boolean>> | undefined;
@@ -262,6 +264,7 @@ export function planejar(opcoes: {
   // A MESMA função que o `aplicar` e a retomada chamam: é o que garante que o
   // `plan_hash` revisado aqui é o plano que vai ser criado lá (§4.2).
   const { plano, slug, sha, selo, start, variaveis } = montarPlano({
+    ambiente: opcoes.ambiente,
     template: opcoes.template,
     ...(opcoes.selo === undefined ? {} : { selo: opcoes.selo }),
     ...(opcoes.vars === undefined ? {} : { vars: opcoes.vars }),
@@ -286,7 +289,8 @@ export function planejar(opcoes: {
 
   // O destino é conferido AQUI, no planejar, e não só no aplicar: descobrir que
   // o space não é permitido depois de revisar 124 tarefas é descobrir tarde.
-  const destino = opcoes.destino === undefined ? undefined : exigirDestinoPermitido(opcoes.destino);
+  const destino =
+    opcoes.destino === undefined ? undefined : exigirDestinoPermitido(opcoes.ambiente, opcoes.destino);
 
   return {
     custo: custoDoPlano(plano),

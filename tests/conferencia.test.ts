@@ -9,7 +9,7 @@ import { conferirSelos, fraseDoGit } from '../src/core/selos/conferencia.ts';
 import type { MembroDoCache } from '../src/core/selos/deltas.ts';
 import { CAMINHO_RELATIVO_DO_CADASTRO, gitDosSelos } from '../src/core/selos/git.ts';
 import { comoTexto, conferir } from '../src/mcp/tools/conferir_selos.ts';
-import { bancoDeTeste } from './ajuda.ts';
+import { ambienteDeTeste, bancoDeTeste } from './ajuda.ts';
 
 const CADASTRO = `logos:
   nome: Logos
@@ -44,6 +44,8 @@ describe('conferir_selos (1.7)', () => {
   let remoto: string;
   let caminho: string;
 
+  const amb = () => ambienteDeTeste({ raiz });
+
   const git = (dir: string, ...args: readonly string[]) =>
     execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -67,7 +69,7 @@ describe('conferir_selos (1.7)', () => {
   afterEach(() => rmSync(join(raiz, '..'), { recursive: true, force: true }));
 
   const conferir1 = (selo?: string) =>
-    conferirSelos({ membros: MEMBROS, git: gitDosSelos(raiz), caminho, ...(selo ? { selo } : {}) });
+    conferirSelos({ ambiente: amb(), membros: MEMBROS, git: gitDosSelos(amb()), ...(selo ? { selo } : {}) });
 
   it('cada pessoa cai na lista CERTA, e em só uma', () => {
     const c = conferir1();
@@ -153,7 +155,7 @@ describe('conferir_selos (1.7)', () => {
   it('cache vazio é RECUSA, não um cadastro inteiro reportado como morto', () => {
     let erro: Error | undefined;
     try {
-      conferirSelos({ membros: [], git: gitDosSelos(raiz), caminho });
+      conferirSelos({ ambiente: amb(), membros: [], git: gitDosSelos(amb()) });
     } catch (e) {
       erro = e as Error;
     }
@@ -232,7 +234,7 @@ describe('conferir_selos (1.7)', () => {
           '2026-10-20T12:00:00.000Z',
         );
 
-        const s = conferir({ db: t.db, git: gitDosSelos(raiz), caminho });
+        const s = conferir({ ambiente: amb(), db: t.db, git: gitDosSelos(amb()) });
         const texto = comoTexto(s);
 
         expect(s.em_ordem).toBe(false);
@@ -264,7 +266,7 @@ describe('conferir_selos (1.7)', () => {
           '2026-10-02T12:00:00.000Z',
         );
 
-        const s = conferir({ db: t.db, git: gitDosSelos(raiz), caminho });
+        const s = conferir({ ambiente: amb(), db: t.db, git: gitDosSelos(amb()) });
         expect(s.em_ordem).toBe(true);
         expect(s.linhas_vazias).toHaveLength(1);
         expect(comoTexto(s)).toContain('Cadastro em ordem');

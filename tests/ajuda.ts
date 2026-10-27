@@ -2,7 +2,35 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { Ambiente } from '../src/core/ambiente.ts';
+import { RITMO_PADRAO } from '../src/core/clickup/balde.ts';
+import { ONDE_POR_O_TOKEN, SPACE_DE_TESTES } from '../src/lib/config.ts';
 import { aplicarSchema } from '../src/lib/db.ts';
+
+/**
+ * O `Ambiente` da suíte (▲1). Antes disto cada teste passava um `caminho` solto
+ * para cada função da cadeia — e **esquecer um** fazia o teste ler o cadastro de
+ * verdade em `selos/selos.yaml` e passar. Agora o tipo não deixa esquecer: quem
+ * precisa do cadastro recebe um `Ambiente`, e aqui ele é montado por inteiro.
+ *
+ * O padrão aponta para a raiz DESTE repo, que é o que a paridade e os goldens
+ * querem; quem testa escrita sobrescreve `caminhoDoCadastro` com um temporário.
+ */
+export function ambienteDeTeste(partes: Partial<Ambiente> = {}): Ambiente {
+  const raiz = partes.raiz ?? resolve(import.meta.dirname, '..');
+  return {
+    raiz,
+    caminhoDoCadastro: join(raiz, 'selos', 'selos.yaml'),
+    diretorioDeTemplates: join(raiz, 'templates'),
+    caminhoDoBanco: join(tmpdir(), 'clickup-mcp-sem-banco.db'),
+    diretorioDeBackups: join(tmpdir(), 'clickup-mcp-sem-backups'),
+    escopoDeEscrita: [{ tipo: 'space', id: SPACE_DE_TESTES }],
+    ritmoPorMinuto: RITMO_PADRAO,
+    ondePorOToken: ONDE_POR_O_TOKEN,
+    envDoProcesso: process.env,
+    ...partes,
+  };
+}
 
 /**
  * Banco de teste: arquivo temporário POR TESTE, e o bootstrap **recusa** caminho
