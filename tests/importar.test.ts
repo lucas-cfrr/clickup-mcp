@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ambienteDeTeste } from './ajuda.ts';
 import { ErroDeValidacao, ErroEsperado } from '../src/core/erros.ts';
 import { lerSelos } from '../src/core/selos/arquivo.ts';
 import { CAMINHO_RELATIVO_DO_CADASTRO, gitDosSelos } from '../src/core/selos/git.ts';
@@ -39,6 +40,8 @@ Postagem,Emily Lima,Emily
 describe('importar equipes.csv (1.5)', () => {
   let raiz: string;
   let caminho: string;
+
+  const amb = () => ambienteDeTeste({ raiz });
   let csv: string;
 
   const git = (dir: string, ...args: readonly string[]) =>
@@ -62,7 +65,13 @@ describe('importar equipes.csv (1.5)', () => {
   afterEach(() => rmSync(raiz, { recursive: true, force: true }));
 
   const importar = (aplicar: boolean) =>
-    importarEquipesCsv({ caminhoDoCsv: csv, membros: MEMBROS, aplicar, git: gitDosSelos(raiz), caminho });
+    importarEquipesCsv({
+      ambiente: amb(),
+      caminhoDoCsv: csv,
+      membros: MEMBROS,
+      aplicar,
+      git: gitDosSelos(amb()),
+    });
 
   it('a prévia não escreve e não commita', () => {
     const antes = readFileSync(caminho, 'utf8');
@@ -117,7 +126,7 @@ describe('importar equipes.csv (1.5)', () => {
       '      - { id: 1, nome: Gabriela de Moraes Leal, rotulo: Gabriela Leal }\n      - { id: 2, nome: Gabriel Ribeiro }',
     );
     // Célula vazia continua vazia, e a linha FICA (§4.3).
-    expect(lerSelos(caminho)['logos']?.grade['Design']).toEqual([]);
+    expect(lerSelos(amb())['logos']?.grade['Design']).toEqual([]);
   });
 
   it('nome longo continua numa linha só — o diff legível é o ponto do formato', () => {

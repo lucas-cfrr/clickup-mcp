@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { ambienteDeTeste } from './ajuda.ts';
 import { ErroDeValidacao, ErroEsperado } from '../src/core/erros.ts';
 import { lerTemplate, lerTodosOsTemplates, slugsDeTemplates } from '../src/core/template/arquivo.ts';
 import { parsearTemplate } from '../src/core/template/parse.ts';
+
+/** O ambiente da suíte: a raiz deste repo, resolvida uma vez (▲1). */
+const AMB = ambienteDeTeste();
 
 const MINIMO = 'list:\n  name: Lista\n';
 
 describe('parse de template (2.3)', () => {
   it('os 5 templates de hoje parseiam SEM EDIÇÃO — é o critério do §5.1', () => {
-    const todos = lerTodosOsTemplates();
+    const todos = lerTodosOsTemplates(AMB);
     expect(todos.map((t) => t.slug)).toEqual([
       'box-do-mes',
       'conteudo-do-mes',
@@ -27,7 +31,7 @@ describe('parse de template (2.3)', () => {
   });
 
   it('âncora e alias são resolvidos: `*lp` vira as mesmas subtarefas', () => {
-    const { template } = lerTemplate('box-do-mes');
+    const { template } = lerTemplate(AMB, 'box-do-mes');
     const lp = template.tasks?.find((t) => t.name === 'LP Box do Mês');
     const combo = template.tasks?.find((t) => t.name === 'LP Combo Box do Mês');
     expect(lp?.subtasks?.map((s) => s.name)).toEqual(['Copy', 'Web']);
@@ -35,7 +39,7 @@ describe('parse de template (2.3)', () => {
   });
 
   it('o sha é do TEXTO: mudar um comentário muda o sha', () => {
-    const t = lerTemplate('sprint');
+    const t = lerTemplate(AMB, 'sprint');
     expect(t.sha).toMatch(/^[0-9a-f]{64}$/);
     // O comentário faz parte do que foi revisado, então entra no sha.
     const outro = parsearTemplate(`# outro comentário\n${t.texto}`, 'x');
@@ -139,13 +143,13 @@ describe('parse de template (2.3)', () => {
   });
 
   it('template que não existe lista os que existem', () => {
-    const erro = pegarErro(() => lerTemplate('sprintt'));
+    const erro = pegarErro(() => lerTemplate(AMB, 'sprintt'));
     expect((erro as ErroEsperado).frase).toContain('box-do-mes, conteudo-do-mes');
   });
 
   it('a extensão é opcional na referência', () => {
-    expect(lerTemplate('sprint.yaml').slug).toBe('sprint');
-    expect(slugsDeTemplates()).toHaveLength(5);
+    expect(lerTemplate(AMB, 'sprint.yaml').slug).toBe('sprint');
+    expect(slugsDeTemplates(AMB)).toHaveLength(5);
   });
 });
 

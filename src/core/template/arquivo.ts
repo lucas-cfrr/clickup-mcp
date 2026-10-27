@@ -7,11 +7,15 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
-import { raizDoRepo } from '../../lib/config.ts';
+import type { Ambiente } from '../ambiente.ts';
 import { ErroEsperado } from '../erros.ts';
 import { parsearTemplate, type Template } from './parse.ts';
 
-export function diretorioDeTemplates(raiz: string = raizDoRepo()): string {
+/**
+ * A `raiz` é **obrigatória**: quem monta o caminho é a borda, uma vez, e o
+ * resultado viaja em `Ambiente.diretorioDeTemplates` (▲1).
+ */
+export function diretorioDeTemplates(raiz: string): string {
   return join(raiz, 'templates');
 }
 
@@ -29,8 +33,8 @@ export interface TemplateEmDisco {
   readonly template: Template;
 }
 
-export function slugsDeTemplates(raiz?: string): readonly string[] {
-  const dir = diretorioDeTemplates(raiz);
+export function slugsDeTemplates(ambiente: Ambiente): readonly string[] {
+  const dir = ambiente.diretorioDeTemplates;
   let entradas: string[];
   try {
     entradas = readdirSync(dir);
@@ -46,10 +50,10 @@ export function slugsDeTemplates(raiz?: string): readonly string[] {
     .sort();
 }
 
-export function lerTemplate(ref: string, raiz?: string): TemplateEmDisco {
-  const dir = diretorioDeTemplates(raiz);
+export function lerTemplate(ambiente: Ambiente, ref: string): TemplateEmDisco {
+  const dir = ambiente.diretorioDeTemplates;
   const slug = ref.trim().replace(/\.ya?ml$/, '');
-  const disponiveis = slugsDeTemplates(raiz);
+  const disponiveis = slugsDeTemplates(ambiente);
   if (!disponiveis.includes(slug)) {
     throw new ErroEsperado(
       `template '${ref}' não existe em ${dir}/.`,
@@ -69,6 +73,6 @@ export function lerTemplate(ref: string, raiz?: string): TemplateEmDisco {
 }
 
 /** Todos, já validados — é o que o CI usa para reprovar template inválido. */
-export function lerTodosOsTemplates(raiz?: string): readonly TemplateEmDisco[] {
-  return slugsDeTemplates(raiz).map((slug) => lerTemplate(slug, raiz));
+export function lerTodosOsTemplates(ambiente: Ambiente): readonly TemplateEmDisco[] {
+  return slugsDeTemplates(ambiente).map((slug) => lerTemplate(ambiente, slug));
 }

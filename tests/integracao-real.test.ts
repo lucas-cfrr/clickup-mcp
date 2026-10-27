@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ambienteDeTeste } from './ajuda.ts';
 import { criarBalde } from '../src/core/clickup/balde.ts';
 import { type ClienteClickUp, criarCliente } from '../src/core/clickup/client.ts';
 import { planHash } from '../src/core/plano/hash.ts';
@@ -10,6 +11,9 @@ import { lerToken } from '../src/lib/config.ts';
 import { impressaoDigital } from '../src/lib/fingerprint.ts';
 import { montarPlano } from '../src/core/plano/montar.ts';
 import { aplicar, type Contexto, statusExecucao } from '../src/mcp/tools/aplicar.ts';
+
+/** O ambiente da suíte: a raiz deste repo, resolvida uma vez (▲1). */
+const AMB = ambienteDeTeste();
 
 /**
  * Tarefa 3b.8: **integração real, manual, atrás de flag.**
@@ -48,7 +52,7 @@ describe.skipIf(!LIGADA)('integração real (3b.8)', () => {
     const tokenFp = impressaoDigital(token.valor);
     const balde = criarBalde({ db, tokenFp });
     cliente = criarCliente({ token: token.valor, balde });
-    contexto = { db, cliente, balde, tokenFp, agendar: (p) => trabalhos.push(p) };
+    contexto = { ambiente: AMB, db, cliente, balde, tokenFp, agendar: (p) => trabalhos.push(p) };
   });
 
   afterAll(async () => {
@@ -66,6 +70,7 @@ describe.skipIf(!LIGADA)('integração real (3b.8)', () => {
 
   it('cria um sprint de verdade no space de testes, e apaga depois', async () => {
     const { plano } = montarPlano({
+      ambiente: AMB,
       template: 'sprint',
       vars: { numero: '99-integra' },
       start: '2026-11-01',

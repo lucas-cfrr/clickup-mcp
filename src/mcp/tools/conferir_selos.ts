@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { lerCacheDeMembros } from '../../core/clickup/membros.ts';
+import type { Ambiente } from '../../core/ambiente.ts';
 import { type Conferencia, conferirSelos, fraseDoGit } from '../../core/selos/conferencia.ts';
 import type { GitSelos } from '../../core/selos/git.ts';
 
@@ -45,16 +46,16 @@ export type Saida = z.infer<typeof SAIDA>;
  * conserta nada**: a correção é delta, e delta é escolha de quem conhece o time.
  */
 export function conferir(opcoes: {
+  readonly ambiente: Ambiente;
   readonly db: DatabaseSync;
   readonly git: GitSelos;
   readonly selo?: string | undefined;
-  readonly caminho?: string | undefined;
 }): Saida {
   const c = conferirSelos({
+    ambiente: opcoes.ambiente,
     membros: lerCacheDeMembros(opcoes.db, { incluirAusentes: true }),
     git: opcoes.git,
     ...(opcoes.selo === undefined ? {} : { selo: opcoes.selo }),
-    ...(opcoes.caminho === undefined ? {} : { caminho: opcoes.caminho }),
   });
 
   const aviso = fraseDoGit(c.git);

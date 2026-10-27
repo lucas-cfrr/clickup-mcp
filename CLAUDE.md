@@ -46,10 +46,33 @@ Descrição vaga em `aplicar` custa escrita errada num host que não tem o nosso
 |---|---|---|
 | Nada em `src/` escreve em `stdout` | `check:stdout` + teste dinâmico | Armadilha 1 |
 | `src/core/` não conhece o protocolo | `check:core` | É o que garante que ferramenta e app chamem a **mesma** função, em vez de duas que divergem |
+| `src/core/` não lê ambiente — nem `process.env`, nem importando `lib/config.ts` | `check:core` (duas regras) | O que o núcleo precisa do mundo chega como `Ambiente`, resolvido em `resolverAmbiente()`. **As duas regras são uma só defesa**: sem proibir o import, o núcleo volta a depender de env pela porta dos fundos — que é como `destino.ts` e `manutencao.ts` dependiam, sem citá-la |
 | Não há `DELETE` nas tabelas de registro | Gatilhos no `schema.sql` | Registro reescrito por acidente é procedência perdida. Exceção **única e declarada**: retenção de `chamadas` |
 | Alteração de schema com prefixo de **data** | `check:migracoes` | `NNN_` colide quando duas pessoas abrem PR na mesma semana |
 | Segredo nunca em arquivo rastreado | `check:segredo` | Procura a **forma** `pk_<dígitos>_<alfanum>`, não a substring `pk_` — senão reprovaria a própria documentação |
 | Golden file nunca reformatado | `.prettierignore` + `tests/golden.test.ts` | Reformatar é apagar a especificação. Aconteceu em 23/10/2026 |
+
+## O que parece dívida e é decisão
+
+Cinco coisas que uma análise crítica levanta e que **não** se conserta. Estão aqui para ninguém
+"arrumar" na próxima passada — era o §8 do `docs/DIVIDA-TECNICA.md`, que foi retirado quando o que
+nele era trabalho virou issue. Isto não era trabalho: é guarda contra trabalho indesejado.
+
+- **Os quatro deltas, em vez de um `atribuir_selo` genérico.** Um modelo que recebe o objeto inteiro
+  reenvia o que ele *acha* que havia, e a linha que ele não conhecia some sem erro nenhum. As quatro
+  funções são pequenas e chatas de propósito (`src/core/selos/deltas.ts`, cabeçalho).
+- **O texto como contrato, com `comoTexto` por ferramenta.** Parece duplicação de formatação, mas o
+  app é enfeite e o texto é o contrato (§3.4): nem todo host renderiza app.
+- **A projeção `core → snake_case` em cada `tools/*.ts`.** São dois contratos diferentes — o interno
+  e o que vai no `outputSchema` — e colapsá-los faria renomear campo interno virar quebra de API de
+  ferramenta. (E o `outputSchema` é levado a sério: `z.object` vira `additionalProperties: false`,
+  então campo que o código põe e o schema não declara faz o host **descartar a resposta inteira**.
+  `tests/contrato-de-saida.test.ts` é a guarda disso, e nasceu de um defeito real.)
+- **Os `...(x === undefined ? {} : { x })`.** São consequência de `exactOptionalPropertyTypes`, que é
+  escolha de `tsconfig`. Se um dia incomodarem o suficiente, o que se discute é o flag, não as ~40
+  ocorrências.
+- **O casamento de linha do selo por "contém"** — já é a armadilha 2 acima, e é o caso em que mexer
+  parece mais tentador.
 
 ## O que NÃO existe aqui, de propósito
 

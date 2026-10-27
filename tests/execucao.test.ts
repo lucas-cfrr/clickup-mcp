@@ -20,20 +20,23 @@ import {
   textoDeMinhas,
   textoDeStatus,
 } from '../src/mcp/tools/aplicar.ts';
-import { bancoDeTeste } from './ajuda.ts';
+import { ambienteDeTeste, bancoDeTeste } from './ajuda.ts';
 import { clienteFalso, type ClienteFalso } from './ajuda-clickup.ts';
+
+/** O ambiente da suíte: a raiz deste repo, resolvida uma vez (▲1). */
+const AMB = ambienteDeTeste();
 
 const FP = 'pk_…abc123def456';
 const DESTINO = 'space:90177957205';
 const START = '2026-11-01';
 
 function plano(slug: string, selo = 'logos'): Plano {
-  const { template } = lerTemplate(slug);
-  const grade = lerSelos()[selo]?.grade;
+  const { template } = lerTemplate(AMB, slug);
+  const grade = lerSelos(AMB)[selo]?.grade;
   const temSelo = template.assign_by_team !== undefined;
   return buildPlan({
     template,
-    variaveis: temSelo ? { selo: lerSelos()[selo]?.nome ?? selo } : { numero: '12' },
+    variaveis: temSelo ? { selo: lerSelos(AMB)[selo]?.nome ?? selo } : { numero: '12' },
     start: deIso(START),
     ...(temSelo && grade ? { fonte: { selo, grade } } : {}),
   });
@@ -157,6 +160,7 @@ describe('aplicar assíncrono e status (3b.4)', () => {
   afterEach(() => fechar());
 
   const contexto = (cliente: ClienteFalso): Contexto => ({
+    ambiente: AMB,
     db,
     cliente,
     balde: undefined,
@@ -166,7 +170,7 @@ describe('aplicar assíncrono e status (3b.4)', () => {
   });
 
   const hashDe = (slug: string, selo?: string, vars?: Record<string, string>) =>
-    planHash(montarPlano({ template: slug, selo, vars, start: START }).plano, FP);
+    planHash(montarPlano({ ambiente: AMB, template: slug, selo, vars, start: START }).plano, FP);
 
   it('devolve o execucao_id NA HORA, e o trabalho roda depois', async () => {
     const { cliente } = clickUpFalso();
@@ -214,7 +218,7 @@ describe('aplicar assíncrono e status (3b.4)', () => {
   it('hash de OUTRO token recusa', async () => {
     const { cliente } = clickUpFalso();
     const deOutro = planHash(
-      montarPlano({ template: 'sprint', vars: { numero: '12' }, start: START }).plano,
+      montarPlano({ ambiente: AMB, template: 'sprint', vars: { numero: '12' }, start: START }).plano,
       'pk_…outro',
     );
     const erro = await pegarErroAsync(async () =>
@@ -250,7 +254,7 @@ describe('aplicar assíncrono e status (3b.4)', () => {
   it('sem token, recusa dizendo onde pôr o token', async () => {
     const erro = await pegarErroAsync(async () =>
       aplicar(
-        { db, cliente: undefined, balde: undefined, tokenFp: undefined },
+        { ambiente: AMB, db, cliente: undefined, balde: undefined, tokenFp: undefined },
         { template: 'sprint', vars: { numero: '12' }, destino: DESTINO, plan_hash: 'x' },
       ),
     );
@@ -358,6 +362,7 @@ describe('retomar sem duplicar (3b.5)', () => {
   afterEach(() => fechar());
 
   const contexto = (cliente: ClienteFalso): Contexto => ({
+    ambiente: AMB,
     db,
     cliente,
     balde: undefined,
@@ -373,7 +378,7 @@ describe('retomar sem duplicar (3b.5)', () => {
     // INCERTA, porque pode ter chegado do outro lado.
     const primeiro = clickUpFalso({ falharNaTarefa: 40 });
     const hash = planHash(
-      montarPlano({ template: 'posts-instagram', selo: 'logos', start: START }).plano,
+      montarPlano({ ambiente: AMB, template: 'posts-instagram', selo: 'logos', start: START }).plano,
       FP,
     );
 
@@ -431,7 +436,7 @@ describe('retomar sem duplicar (3b.5)', () => {
     // perdeu. A reconciliação acha pelo par (mãe, nome) e marca como criada.
     const primeiro = clickUpFalso();
     const hash = planHash(
-      montarPlano({ template: 'conteudo-do-mes', selo: 'logos', start: START }).plano,
+      montarPlano({ ambiente: AMB, template: 'conteudo-do-mes', selo: 'logos', start: START }).plano,
       FP,
     );
     await aplicar(contexto(primeiro.cliente), {
@@ -469,7 +474,7 @@ describe('retomar sem duplicar (3b.5)', () => {
   it('retomar execução concluída não faz nada', async () => {
     const { cliente } = clickUpFalso();
     const hash = planHash(
-      montarPlano({ template: 'sprint', vars: { numero: '12' }, start: START }).plano,
+      montarPlano({ ambiente: AMB, template: 'sprint', vars: { numero: '12' }, start: START }).plano,
       FP,
     );
     await aplicar(contexto(cliente), {
@@ -491,7 +496,7 @@ describe('retomar sem duplicar (3b.5)', () => {
   it('retomar com o plano MUDADO recusa, em vez de criar uma mistura dos dois', async () => {
     const { cliente } = clickUpFalso();
     const hash = planHash(
-      montarPlano({ template: 'sprint', vars: { numero: '12' }, start: START }).plano,
+      montarPlano({ ambiente: AMB, template: 'sprint', vars: { numero: '12' }, start: START }).plano,
       FP,
     );
     await aplicar(contexto(cliente), {

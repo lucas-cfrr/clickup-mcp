@@ -9,16 +9,19 @@ import { lerSelos } from '../src/core/selos/arquivo.ts';
 import { lerTemplate } from '../src/core/template/arquivo.ts';
 import { deIso } from '../src/core/template/datas.ts';
 import { buildPlan, type Plano } from '../src/core/template/plano.ts';
-import { bancoDeTeste } from './ajuda.ts';
+import { ambienteDeTeste, bancoDeTeste } from './ajuda.ts';
 import { clienteFalso, type ClienteFalso } from './ajuda-clickup.ts';
 
+/** O ambiente da suíte: a raiz deste repo, resolvida uma vez (▲1). */
+const AMB = ambienteDeTeste();
+
 function plano(slug: string, inicio = '2026-11-01', selo = 'logos'): Plano {
-  const { template } = lerTemplate(slug);
-  const grade = lerSelos()[selo]?.grade;
+  const { template } = lerTemplate(AMB, slug);
+  const grade = lerSelos(AMB)[selo]?.grade;
   const temSelo = template.assign_by_team !== undefined || template.assign_by_selo === true;
   return buildPlan({
     template,
-    variaveis: temSelo ? { selo: lerSelos()[selo]?.nome ?? selo } : { numero: '12' },
+    variaveis: temSelo ? { selo: lerSelos(AMB)[selo]?.nome ?? selo } : { numero: '12' },
     start: deIso(inicio),
     ...(temSelo && grade ? { fonte: { selo, grade } } : {}),
   });

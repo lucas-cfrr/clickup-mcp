@@ -2,7 +2,12 @@ import { constants } from 'node:fs';
 import { accessSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { Ambiente } from '../core/ambiente.ts';
+import { ritmoConfigurado } from '../core/clickup/balde.ts';
 import { ErroEsperado } from '../core/erros.ts';
+import type { Destino } from '../core/plano/destino.ts';
+import { caminhoDoArquivoDeSelos } from '../core/selos/arquivo.ts';
+import { diretorioDeTemplates } from '../core/template/arquivo.ts';
 
 /** Onde pôr o token — a frase que toda recusa de escrita repete (§2.3). */
 export const ONDE_POR_O_TOKEN = [
@@ -86,10 +91,7 @@ export function lerToken(): Token | undefined {
  */
 export const SPACE_DE_TESTES = '90177957205';
 
-export interface Destino {
-  readonly tipo: 'space' | 'folder';
-  readonly id: string;
-}
+export type { Destino };
 
 export function escopoDeEscrita(): readonly Destino[] {
   const bruto = process.env['CLICKUP_WRITE_SCOPE']?.trim();
@@ -119,4 +121,28 @@ export function escopoDeEscrita(): readonly Destino[] {
 
 export function garantirDiretorio(caminho: string): void {
   mkdirSync(caminho, { recursive: true, mode: 0o700 });
+}
+
+/**
+ * **▲1: o ambiente, resolvido numa chamada só, na borda.** É aqui — e só aqui —
+ * que `process.env` é lido para configuração; `src/core/` recebe o resultado e
+ * a guarda `pnpm check:core` reprova quem voltar a adivinhar.
+ *
+ * Resolver tudo de uma vez tem uma consequência que vale: `CLICKUP_WRITE_SCOPE`
+ * ou `CLICKUP_RATE_LIMIT` escritos errado **falham no boot**, com a frase que diz
+ * o conserto, e não na primeira ferramenta que por acaso tocar naquele valor.
+ */
+export function resolverAmbiente(): Ambiente {
+  const raiz = raizDoRepo();
+  return {
+    raiz,
+    caminhoDoCadastro: caminhoDoArquivoDeSelos(raiz),
+    diretorioDeTemplates: diretorioDeTemplates(raiz),
+    caminhoDoBanco: caminhoDoBanco(),
+    diretorioDeBackups: diretorioDeBackups(),
+    escopoDeEscrita: escopoDeEscrita(),
+    ritmoPorMinuto: ritmoConfigurado(process.env['CLICKUP_RATE_LIMIT']),
+    ondePorOToken: ONDE_POR_O_TOKEN,
+    envDoProcesso: process.env,
+  };
 }

@@ -133,6 +133,27 @@ describe('as guardas de §9.3', () => {
     expect(rodar('check-core-puro.mjs').saida).toMatch(/process\.exit/);
   });
 
+  /**
+   * As duas regras do ▲1. A segunda é a que importa: sem ela, a primeira seria
+   * teatro — o núcleo continuaria dependendo de env, só que pela porta dos
+   * fundos, que é exatamente como `destino.ts`, `manutencao.ts` e os dois
+   * `arquivo.ts` dependiam dela sem citá-la.
+   */
+  it('check-core-puro reprova process.env dentro de core/ (▲1)', () => {
+    appendFileSync(ALVO, "\nconst r = process.env['CLICKUP_RATE_LIMIT'];\n");
+    const r = rodar('check-core-puro.mjs');
+    expect(r.ok).toBe(false);
+    expect(r.saida).toMatch(/process\.env/);
+    expect(r.saida).toMatch(/Ambiente/);
+  });
+
+  it('check-core-puro reprova import de lib/config dentro de core/ (▲1)', () => {
+    appendFileSync(ALVO, "\nimport { raizDoRepo } from '../lib/config.ts';\n");
+    const r = rodar('check-core-puro.mjs');
+    expect(r.ok).toBe(false);
+    expect(r.saida).toMatch(/lib\/config\.ts/);
+  });
+
   it('nenhuma guarda confunde prosa com código: `pk_` em comentário passa', () => {
     appendFileSync(ALVO, '\n// o token tem a forma pk_<id>_<segredo> e nunca aparece aqui\n');
     expect(rodar('check-sem-segredo.mjs').ok).toBe(true);

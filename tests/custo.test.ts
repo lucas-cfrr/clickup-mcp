@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ambienteDeTeste } from './ajuda.ts';
 import { limparCacheDaArvore, lerArvore } from '../src/core/clickup/arvore.ts';
 import { comoDuracao, custoDoPlano } from '../src/core/plano/custo.ts';
 import { exigirDestinoPermitido, parsearDestino } from '../src/core/plano/destino.ts';
@@ -13,13 +14,16 @@ import { identificarHost } from '../src/lib/host.ts';
 import { planejar, textoDePlanejar } from '../src/mcp/tools/templates.ts';
 import { clienteFalso, relogioFalso } from './ajuda-clickup.ts';
 
+/** O ambiente da suíte: a raiz deste repo, resolvida uma vez (▲1). */
+const AMB = ambienteDeTeste();
+
 function plano(slug: string, inicio: string, selo = 'logos'): Plano {
-  const { template } = lerTemplate(slug);
-  const grade = lerSelos()[selo]?.grade;
+  const { template } = lerTemplate(AMB, slug);
+  const grade = lerSelos(AMB)[selo]?.grade;
   const temSelo = template.assign_by_team !== undefined || template.assign_by_selo === true;
   return buildPlan({
     template,
-    variaveis: temSelo ? { selo: lerSelos()[selo]?.nome ?? selo } : { numero: '12' },
+    variaveis: temSelo ? { selo: lerSelos(AMB)[selo]?.nome ?? selo } : { numero: '12' },
     start: deIso(inicio),
     ...(temSelo && grade ? { fonte: { selo, grade } } : {}),
   });
@@ -208,11 +212,11 @@ describe('plan_hash (3a.5)', () => {
 
 describe('allowlist de destino (3a.5)', () => {
   it('o padrão é só o space de testes', () => {
-    expect(exigirDestinoPermitido('space:90177957205')).toEqual({ tipo: 'space', id: '90177957205' });
+    expect(exigirDestinoPermitido(AMB, 'space:90177957205')).toEqual({ tipo: 'space', id: '90177957205' });
   });
 
   it('destino fora da lista é recusado, dizendo o que está permitido', () => {
-    const erro = pegarErro(() => exigirDestinoPermitido('space:12345'));
+    const erro = pegarErro(() => exigirDestinoPermitido(AMB, 'space:12345'));
     expect(erro).toBeInstanceOf(ErroEsperado);
     expect((erro as ErroEsperado).frase).toContain('space:90177957205');
     expect((erro as ErroEsperado).frase).toContain('CLICKUP_WRITE_SCOPE');
@@ -224,12 +228,19 @@ describe('allowlist de destino (3a.5)', () => {
   });
 
   it('planejar confere o destino já no plano, não só no aplicar', () => {
-    const s = planejar({ template: 'sprint', vars: { numero: 1 }, destino: 'space:90177957205' });
+    const s = planejar({
+      ambiente: AMB,
+      template: 'sprint',
+      vars: { numero: 1 },
+      destino: 'space:90177957205',
+    });
     expect(s.destino).toBe('space:90177957205');
     expect(textoDePlanejar(s)).toContain('Destino conferido: space:90177957205');
 
     expect(
-      pegarErro(() => planejar({ template: 'sprint', vars: { numero: 1 }, destino: 'space:999' })),
+      pegarErro(() =>
+        planejar({ ambiente: AMB, template: 'sprint', vars: { numero: 1 }, destino: 'space:999' }),
+      ),
     ).toBeInstanceOf(ErroEsperado);
   });
 });
@@ -298,7 +309,7 @@ describe('árvore do workspace (3a.3)', () => {
 describe('teto de resposta do host mais restrito (3a.6)', () => {
   it('o planejar de posts-instagram inteiro CABE no orçamento do Claude Code', () => {
     const host = identificarHost('claude-code');
-    const s = planejar({ template: 'posts-instagram', selo: 'logos', start: '2026-11-01' });
+    const s = planejar({ ambiente: AMB, template: 'posts-instagram', selo: 'logos', start: '2026-11-01' });
 
     // A resposta é texto + structuredContent: o teto vale para os dois juntos.
     const tamanho = textoDePlanejar(s).length + JSON.stringify(s).length;
@@ -307,8 +318,14 @@ describe('teto de resposta do host mais restrito (3a.6)', () => {
   });
 
   it('e cabe com folga: o `limite` é o que impede a árvore de 120 tarefas', () => {
-    const comLimite = planejar({ template: 'posts-instagram', selo: 'logos', start: '2026-11-01' });
+    const comLimite = planejar({
+      ambiente: AMB,
+      template: 'posts-instagram',
+      selo: 'logos',
+      start: '2026-11-01',
+    });
     const semLimite = planejar({
+      ambiente: AMB,
       template: 'posts-instagram',
       selo: 'logos',
       start: '2026-11-01',

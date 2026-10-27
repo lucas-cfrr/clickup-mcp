@@ -16,14 +16,19 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Document, parseDocument } from 'yaml';
-import { raizDoRepo } from '../../lib/config.ts';
+import type { Ambiente } from '../ambiente.ts';
 import { ErroEsperado } from '../erros.ts';
 import type { GitSelos } from './git.ts';
 import { normalizar } from './nomes.ts';
 import { type ArquivoDeSelos, type Pessoa, type Selo, validarSelos } from './schema.ts';
 
-/** Repo único (B1b): o cadastro mora neste repo, não num diretório configurável. */
-export function caminhoDoArquivoDeSelos(raiz: string = raizDoRepo()): string {
+/**
+ * Repo único (B1b): o cadastro mora neste repo, não num diretório configurável.
+ *
+ * A `raiz` é **obrigatória** — quem monta o caminho é a borda, uma vez, e o
+ * resultado viaja em `Ambiente.caminhoDoCadastro` (▲1).
+ */
+export function caminhoDoArquivoDeSelos(raiz: string): string {
   return join(raiz, 'selos', 'selos.yaml');
 }
 
@@ -56,10 +61,11 @@ function lerTexto(caminho: string): string {
 }
 
 /** O documento `yaml` cru, para a escrita preservar comentário e âncora. */
-export function lerDocumentoDeSelos(caminho: string = caminhoDoArquivoDeSelos()): {
+export function lerDocumentoDeSelos(ambiente: Ambiente): {
   documento: Document;
   selos: ArquivoDeSelos;
 } {
+  const caminho = ambiente.caminhoDoCadastro;
   const texto = lerTexto(caminho);
   recusarConflito(texto, caminho);
 
@@ -75,8 +81,8 @@ export function lerDocumentoDeSelos(caminho: string = caminhoDoArquivoDeSelos())
 }
 
 /** A grade inteira, relida do disco agora. */
-export function lerSelos(caminho: string = caminhoDoArquivoDeSelos()): ArquivoDeSelos {
-  return lerDocumentoDeSelos(caminho).selos;
+export function lerSelos(ambiente: Ambiente): ArquivoDeSelos {
+  return lerDocumentoDeSelos(ambiente).selos;
 }
 
 /**
@@ -84,11 +90,8 @@ export function lerSelos(caminho: string = caminhoDoArquivoDeSelos()): ArquivoDe
  * `slug` como está escrito no arquivo, porque é ele que vai na mensagem de commit
  * do delta e no texto das ferramentas.
  */
-export function lerSelo(
-  procurado: string,
-  caminho: string = caminhoDoArquivoDeSelos(),
-): { slug: string; selo: Selo } {
-  const selos = lerSelos(caminho);
+export function lerSelo(ambiente: Ambiente, procurado: string): { slug: string; selo: Selo } {
+  const selos = lerSelos(ambiente);
   const alvo = normalizar(procurado);
   for (const [slug, selo] of Object.entries(selos)) {
     if (normalizar(slug) === alvo) return { slug, selo };
@@ -98,7 +101,7 @@ export function lerSelo(
     `não existe selo '${procurado}' no cadastro.`,
     disponiveis.length > 0
       ? `Os selos cadastrados são: ${disponiveis.join(', ')}.`
-      : `O cadastro em ${caminho} está sem nenhum selo.`,
+      : `O cadastro em ${ambiente.caminhoDoCadastro} está sem nenhum selo.`,
   );
 }
 
@@ -113,11 +116,9 @@ export type MutacaoDeSelos = (documento: Document, selos: ArquivoDeSelos) => boo
  * Relê, aplica a mutação, **valida o resultado** e grava. Sem git: é o primitivo
  * que `editarSeloComCommit` usa, e o que torna o arquivo testável sem repositório.
  */
-export function editarArquivoDeSelos(
-  mutacao: MutacaoDeSelos,
-  caminho: string = caminhoDoArquivoDeSelos(),
-): boolean {
-  const { documento, selos } = lerDocumentoDeSelos(caminho);
+export function editarArquivoDeSelos(ambiente: Ambiente, mutacao: MutacaoDeSelos): boolean {
+  const caminho = ambiente.caminhoDoCadastro;
+  const { documento, selos } = lerDocumentoDeSelos(ambiente);
   if (!mutacao(documento, selos)) return false;
 
   // A validação depois da mutação é o que impede uma ferramenta de gravar um
@@ -148,13 +149,11 @@ export interface ResultadoDoDelta {
  * e a mensagem é o que faz o `git log` valer como trilha (§4.1).
  */
 export function editarSeloComCommit(edicao: {
+  readonly ambiente: Ambiente;
   readonly mutacao: MutacaoDeSelos;
   readonly mensagem: string;
   readonly git: GitSelos;
-  readonly caminho?: string;
 }): ResultadoDoDelta {
-  const caminho = edicao.caminho ?? caminhoDoArquivoDeSelos();
-
   if (edicao.git.estaSujo()) {
     throw new ErroEsperado(
       'o cadastro de selo já está modificado e não commitado.',
@@ -163,7 +162,7 @@ export function editarSeloComCommit(edicao: {
     );
   }
 
-  if (!editarArquivoDeSelos(edicao.mutacao, caminho)) return { mudou: false, commit: undefined };
+  if (!editarArquivoDeSelos(edicao.ambiente, edicao.mutacao)) return { mudou: false, commit: undefined };
 
   return { mudou: true, commit: edicao.git.commitar(edicao.mensagem) };
 }

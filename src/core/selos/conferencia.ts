@@ -15,6 +15,7 @@
  * remoto**. Está aqui pela mesma razão que as outras — problema de cadastro deve
  * aparecer antes de virar problema de criação (§4.1).
  */
+import type { Ambiente } from '../ambiente.ts';
 import { ErroEsperado } from '../erros.ts';
 import { lerSelos } from './arquivo.ts';
 import type { MembroDoCache } from './deltas.ts';
@@ -53,9 +54,9 @@ export interface Conferencia {
 }
 
 export function conferirSelos(opcoes: {
+  readonly ambiente: Ambiente;
   readonly membros: readonly MembroDoCache[];
   readonly git: GitSelos;
-  readonly caminho?: string | undefined;
   /** Confere um selo só. Sem isto, confere todos. */
   readonly selo?: string | undefined;
 }): Conferencia {
@@ -68,7 +69,7 @@ export function conferirSelos(opcoes: {
     );
   }
 
-  const selos = lerSelos(opcoes.caminho);
+  const selos = lerSelos(opcoes.ambiente);
 
   // O selo pedido é achado como em todo o resto do produto: por slug ou por
   // nome, sem diferenciar acento e maiúscula (§4.3). Comparar com a chave do

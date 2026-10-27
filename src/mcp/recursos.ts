@@ -15,12 +15,13 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
+import type { Ambiente } from '../core/ambiente.ts';
 import { lerTemplate, slugsDeTemplates } from '../core/template/arquivo.ts';
 import { listarSelos } from './tools/selos.ts';
 
 export const ESQUEMA = 'clickup-mcp';
 
-export function registrarRecursos(servidor: McpServer, banco: () => DatabaseSync): void {
+export function registrarRecursos(servidor: McpServer, ambiente: Ambiente, banco: () => DatabaseSync): void {
   servidor.registerResource(
     'selos',
     `${ESQUEMA}://selos`,
@@ -33,7 +34,7 @@ export function registrarRecursos(servidor: McpServer, banco: () => DatabaseSync
     },
     async (uri) => ({
       contents: [
-        { uri: uri.href, mimeType: 'application/json', text: JSON.stringify(listarSelos(), null, 2) },
+        { uri: uri.href, mimeType: 'application/json', text: JSON.stringify(listarSelos(ambiente), null, 2) },
       ],
     }),
   );
@@ -42,7 +43,7 @@ export function registrarRecursos(servidor: McpServer, banco: () => DatabaseSync
     'template',
     new ResourceTemplate(`${ESQUEMA}://templates/{slug}`, {
       list: async () => ({
-        resources: slugsDeTemplates().map((slug) => ({
+        resources: slugsDeTemplates(ambiente).map((slug) => ({
           uri: `${ESQUEMA}://templates/${slug}`,
           name: slug,
           mimeType: 'text/yaml',
@@ -58,7 +59,7 @@ export function registrarRecursos(servidor: McpServer, banco: () => DatabaseSync
     },
     async (uri, variaveis) => {
       const slug = String(Array.isArray(variaveis['slug']) ? variaveis['slug'][0] : variaveis['slug']);
-      const t = lerTemplate(slug);
+      const t = lerTemplate(ambiente, slug);
       return { contents: [{ uri: uri.href, mimeType: 'text/yaml', text: t.texto }] };
     },
   );

@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import type { Ambiente } from '../../core/ambiente.ts';
 import { ErroEsperado } from '../../core/erros.ts';
-import { escopoDeEscrita, lerToken, ONDE_POR_O_TOKEN } from '../../lib/config.ts';
+import { lerToken, ONDE_POR_O_TOKEN } from '../../lib/config.ts';
 import { impressaoDigital, pareceTokenDoClickUp } from '../../lib/fingerprint.ts';
 import type { Host } from '../../lib/host.ts';
 
@@ -21,8 +22,10 @@ export type Saida = z.infer<typeof SAIDA>;
  * O que este processo alcança — e **nunca o valor do token** (§7.1). A resposta
  * leva impressão digital, origem, destino permitido e qual host está conectado.
  */
-export function meuAcesso(host: Host): Saida {
-  const destinos = escopoDeEscrita().map((d) => `${d.tipo}:${d.id}`);
+export function meuAcesso(ambiente: Ambiente, host: Host): Saida {
+  // A allowlist vem do `Ambiente`, e não de uma segunda leitura da env: o que
+  // o diagnóstico RELATA é exatamente o que o `aplicar` vai exigir (▲1).
+  const destinos = ambiente.escopoDeEscrita.map((d) => `${d.tipo}:${d.id}`);
 
   let token: ReturnType<typeof lerToken>;
   let aviso: string | undefined;

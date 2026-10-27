@@ -12,6 +12,7 @@
  * Então a montagem mora aqui, no núcleo: é a MESMA função que o `planejar`, o
  * `aplicar`, a retomada e a contagem de previstas chamam.
  */
+import type { Ambiente } from '../ambiente.ts';
 import { lerSelos } from '../selos/arquivo.ts';
 import { lerTemplate } from '../template/arquivo.ts';
 import { type Dia, deIso, hoje } from '../template/datas.ts';
@@ -19,6 +20,8 @@ import { buildPlan, type Plano } from '../template/plano.ts';
 import { resolverVariaveis, type ValorComOrigem } from '../template/vars.ts';
 
 export interface ArgumentosDoPlano {
+  /** Onde o cadastro e os templates moram, resolvido na borda (▲1). */
+  readonly ambiente: Ambiente;
   readonly template: string;
   readonly selo?: string | undefined;
   readonly vars?: Readonly<Record<string, string | number | boolean>> | undefined;
@@ -40,8 +43,8 @@ export interface PlanoMontado {
 }
 
 export function montarPlano(args: ArgumentosDoPlano): PlanoMontado {
-  const t = lerTemplate(args.template);
-  const selos = lerSelos();
+  const t = lerTemplate(args.ambiente, args.template);
+  const selos = lerSelos(args.ambiente);
   const argumentos = { ...args.vars, ...(args.selo === undefined ? {} : { selo: args.selo }) };
   const resolucao = resolverVariaveis({ template: t.template, argumentos, selos });
   const start = args.start === undefined ? hoje() : deIso(args.start);

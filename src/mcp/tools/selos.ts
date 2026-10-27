@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
+import type { Ambiente } from '../../core/ambiente.ts';
 import { lerCacheDeMembros } from '../../core/clickup/membros.ts';
 import { lerSelo, lerSelos } from '../../core/selos/arquivo.ts';
 import {
@@ -53,28 +54,28 @@ export type SaidaDeListar = z.infer<typeof SAIDA_LISTAR>;
 export type SaidaDeLer = z.infer<typeof SAIDA_LER>;
 
 interface Contexto {
+  readonly ambiente: Ambiente;
   readonly db: DatabaseSync;
   readonly git: GitSelos;
-  readonly caminho?: string | undefined;
 }
 
 /** Os quatro deltas, com a célula resultante na resposta — é o que fecha o ciclo. */
 export const deltas = {
   adicionarTarefa: (c: Contexto, selo: string, linha: string): SaidaDeDelta =>
-    comCelula(c, adicionarTarefaAoSelo({ selo, linha, git: c.git, caminho: c.caminho })),
+    comCelula(c, adicionarTarefaAoSelo({ ambiente: c.ambiente, selo, linha, git: c.git })),
 
   removerTarefa: (c: Contexto, selo: string, linha: string): SaidaDeDelta =>
-    comCelula(c, removerTarefaDoSelo({ selo, linha, git: c.git, caminho: c.caminho })),
+    comCelula(c, removerTarefaDoSelo({ ambiente: c.ambiente, selo, linha, git: c.git })),
 
   atribuir: (c: Contexto, selo: string, linha: string, pessoa: string): SaidaDeDelta =>
     comCelula(
       c,
       atribuirPessoa({
+        ambiente: c.ambiente,
         selo,
         linha,
         pessoa,
         git: c.git,
-        caminho: c.caminho,
         membros: lerCacheDeMembros(c.db, { incluirAusentes: true }),
       }),
     ),
@@ -83,11 +84,11 @@ export const deltas = {
     comCelula(
       c,
       desatribuirPessoa({
+        ambiente: c.ambiente,
         selo,
         linha,
         pessoa,
         git: c.git,
-        caminho: c.caminho,
         membros: lerCacheDeMembros(c.db, { incluirAusentes: true }),
       }),
     ),
@@ -101,7 +102,7 @@ export const deltas = {
 function comCelula(c: Contexto, r: ResultadoDoDelta): SaidaDeDelta {
   let celula: string[] = [];
   try {
-    const { selo } = lerSelo(r.selo, c.caminho);
+    const { selo } = lerSelo(c.ambiente, r.selo);
     celula = (selo.grade[r.linha] ?? []).map(
       (p) => `${p.nome} (id ${p.id}${p.rotulo && p.rotulo !== p.nome ? `, rótulo '${p.rotulo}'` : ''})`,
     );
@@ -133,8 +134,8 @@ export function textoDoDelta(s: SaidaDeDelta): string {
   return linhas.join('\n');
 }
 
-export function listarSelos(caminho?: string): SaidaDeListar {
-  const selos = lerSelos(caminho);
+export function listarSelos(ambiente: Ambiente): SaidaDeListar {
+  const selos = lerSelos(ambiente);
   return {
     selos: Object.entries(selos).map(([slug, selo]) => {
       const celulas = Object.entries(selo.grade);
@@ -173,8 +174,8 @@ export function textoDeListar(s: SaidaDeListar): string {
   return linhas.join('\n');
 }
 
-export function lerSeloCompleto(procurado: string, caminho?: string): SaidaDeLer {
-  const { slug, selo } = lerSelo(procurado, caminho);
+export function lerSeloCompleto(ambiente: Ambiente, procurado: string): SaidaDeLer {
+  const { slug, selo } = lerSelo(ambiente, procurado);
   return {
     selo: slug,
     nome: selo.nome,
