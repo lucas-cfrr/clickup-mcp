@@ -41,6 +41,14 @@ const VARIAVEL = z.object({ valor: z.string(), origem: z.string() });
 const CUSTO = z.object({
   requisicoes: z.number(),
   estimativa: z.string(),
+  /**
+   * O irmão legível por máquina do `estimativa`, que é `1m31s` — e por isso ele
+   * **tem** de estar aqui: `z.object` vira `additionalProperties: false` no
+   * `outputSchema` declarado, então campo que o código põe e o schema não
+   * declara faz o host **descartar a resposta inteira**. Sem `segundos`, a barra
+   * de progresso da fase 4 teria de parsear `1m31s`.
+   */
+  segundos: z.number(),
   teto_por_minuto: z.number(),
   observacao: z.string(),
   detalhe: z.object({
