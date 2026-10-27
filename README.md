@@ -10,7 +10,8 @@ Um processo, um arquivo SQLite, **nenhuma porta de rede escutando**. O escopo es
 
 > **Estado: fases 0 a 3b fechadas.** Funcionam selo, templates, `planejar`, `arvore`, `aplicar`
 > (assíncrono, retomável, registrado), `conferir_selos` e `manutencao`. O que falta é a **fase 4**
-> (as dashes), que depende do teste de dez minutos do §3.5 — a última seção deste arquivo.
+> (as dashes), **destravada em 27/10/2026** pelo teste de dez minutos do §3.5 — a última seção
+> deste arquivo.
 
 ## Pré-requisitos
 
@@ -228,8 +229,8 @@ space de testes, e apaga o que cria.
 
 ## Teste de dez minutos: as dashes renderizam? (§3.5 do escopo)
 
-**Pendente.** Antes de escrever uma linha de MCP App (fase 4), subir um exemplo oficial em stdio no
-Claude Desktop e ver se renderiza:
+**Feito em 27/10/2026: renderizou.** O teste era, antes de escrever uma linha de MCP App (fase 4),
+subir um exemplo oficial em stdio no Claude Desktop e ver se renderiza:
 
 ```json
 { "mcpServers": { "map": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-map", "--stdio"] } } }
@@ -240,8 +241,12 @@ Claude Desktop e ver se renderiza:
 | Renderizou | O caminho está aberto; os apps entram na fase 4 como planejado |
 | Não renderizou | É o cenário da issue `anthropics/claude-ai-mcp#165`. **Nada do núcleo é afetado** — as ferramentas respondem em texto, que é o contrato. O que **não** se faz é construir um servidor HTTP e uma SPA para contornar |
 
-Quando o teste for feito, anotar aqui o resultado, a versão do Claude Desktop e a do app de exemplo.
+O registro do teste, que é o critério de pronto da tarefa 0.8:
 
-- **Data do teste:** _(pendente)_
-- **Versão do Claude Desktop:** _(pendente)_
-- **Resultado:** _(pendente)_
+- **Data do teste:** 27/10/2026
+- **Versão do Claude Desktop:** 3.6556.2 (Linux)
+- **Versão do app de exemplo:** `@modelcontextprotocol/server-map` 2.0.4 (via `npx -y`)
+- **Resultado:** **Renderizou.** O widget `show-map` apareceu embutido na conversa e é
+  **interativo** — o globo responde a arrasto. Ou seja: MCP App em servidor **stdio** funciona no
+  Desktop, o cenário da issue `anthropics/claude-ai-mcp#165` não se aplica, e **a fase 4 está
+  destravada**
