@@ -17,21 +17,17 @@
  * seria teatro — era exatamente por `lib/config.ts` que `destino.ts`,
  * `manutencao.ts` e os dois `arquivo.ts` dependiam de env sem citá-la. O que o
  * núcleo precisa saber do mundo chega como `Ambiente`, resolvido na borda.
+ *
+ * As regras moram em `scripts/regras-de-guarda.mjs`, que é de onde os hooks de
+ * `.claude/` também as leem: a recusa na hora da escrita e a reprovação no CI
+ * precisam ser a mesma regra, não duas parecidas.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { REGRAS_DO_NUCLEO, violacoes } from './regras-de-guarda.mjs';
 
 const RAIZ = new URL('..', import.meta.url).pathname;
 const CORE = join(RAIZ, 'src', 'core');
-
-const REGRAS = [
-  [/from\s+['"]@modelcontextprotocol\//, 'importa a SDK do MCP'],
-  [/from\s+['"].*\/mcp\//, 'importa de src/mcp/'],
-  [/\bconsole\s*\./, 'usa console.*'],
-  [/\bprocess\s*\.\s*exit\s*\(/, 'chama process.exit'],
-  [/\bprocess\s*\.\s*env\b/, 'lê process.env — receba um Ambiente (▲1)'],
-  [/from\s+['"].*\/lib\/config/, 'importa src/lib/config.ts, que é quem lê o ambiente (▲1)'],
-];
 
 function* arquivos(dir) {
   let entradas;
@@ -49,13 +45,9 @@ function* arquivos(dir) {
 
 const problemas = [];
 for (const caminho of arquivos(CORE)) {
-  const texto = readFileSync(caminho, 'utf8');
-  texto.split('\n').forEach((linha, i) => {
-    if (linha.trimStart().startsWith('*') || linha.trimStart().startsWith('//')) return;
-    for (const [padrao, motivo] of REGRAS) {
-      if (padrao.test(linha)) problemas.push(`${relative(RAIZ, caminho)}:${i + 1}: ${motivo}`);
-    }
-  });
+  for (const achado of violacoes(readFileSync(caminho, 'utf8'), REGRAS_DO_NUCLEO)) {
+    problemas.push(`${relative(RAIZ, caminho)}:${achado.linha}: ${achado.motivo}`);
+  }
 }
 
 if (problemas.length > 0) {

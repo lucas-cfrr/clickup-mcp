@@ -31,5 +31,8 @@ jobs:
       - run: pnpm check:segredo
       - run: pnpm check:migracoes
       - run: pnpm check:templates
+      - run: pnpm check:copias
+      - run: pnpm check:dependencias
+      - run: pnpm check:idioma
       - run: pnpm build
       - run: pnpm test
