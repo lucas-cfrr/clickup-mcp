@@ -117,13 +117,27 @@ export function mostrarErro(alvo: HTMLElement, erro: unknown): void {
   alvo.replaceChildren(elemento('div', { classe: 'cu-erro', texto: frase }));
 }
 
-/** Monta elemento sem `innerHTML`: dado do ClickUp é texto de terceiro. */
+/**
+ * Monta elemento sem `innerHTML`: **dado do ClickUp é texto de terceiro.**
+ *
+ * Nome de tarefa, de lista e de pessoa vem da API, e `innerHTML` com isso é
+ * injeção de HTML dentro do iframe — que a CSP contém, mas não precisa conter.
+ * `textContent` é o caminho curto e é o único que estas views usam.
+ */
 export function elemento(
   etiqueta: string,
-  opcoes: { readonly classe?: string; readonly texto?: string } = {},
+  opcoes: {
+    readonly classe?: string;
+    readonly texto?: string;
+    readonly filhos?: readonly (HTMLElement | string)[];
+    /** Atributo `title`, que é a dica de mouse — onde a data ISO completa cabe. */
+    readonly dica?: string;
+  } = {},
 ): HTMLElement {
   const no = document.createElement(etiqueta);
   if (opcoes.classe !== undefined) no.className = opcoes.classe;
   if (opcoes.texto !== undefined) no.textContent = opcoes.texto;
+  if (opcoes.dica !== undefined) no.title = opcoes.dica;
+  for (const filho of opcoes.filhos ?? []) no.append(filho);
   return no;
 }

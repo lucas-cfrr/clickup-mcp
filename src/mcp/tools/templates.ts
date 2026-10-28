@@ -63,6 +63,37 @@ const CUSTO = z.object({
   }),
 });
 
+/**
+ * Um nó da árvore do plano — **achatado**, com `profundidade` em vez de
+ * `subtasks`.
+ *
+ * Por que achatado e não recursivo: `z.lazy` gera `$ref`/`$defs` no
+ * `outputSchema` publicado, e aí duas coisas que este repo depende param de
+ * valer — o `additionalProperties: false` deixa de ser legível de fora (é o
+ * defeito do `custo.segundos`, §tests/contrato-de-saida) e a guarda que atravessa
+ * a fronteira do protocolo teria de resolver referência para conferir campo. A
+ * árvore do plano é para ler, não para andar: `profundidade` é o recuo, e é tudo
+ * o que a tela e o texto usam.
+ */
+const NO_DO_PLANO = z.object({
+  nome: z.string(),
+  /** 0 é tarefa de topo. A ordem do array é a de criação, nível a nível (3b.1). */
+  profundidade: z.number(),
+  /** AAAA-MM-DD, não `dd/mm`: num template que atravessa o ano, `03/01` não diz qual. */
+  start_date: z.string().optional(),
+  due_date: z.string().optional(),
+  /**
+   * As linhas da grade que casaram **com esta tarefa** — e não a contagem por
+   * linha do `linhas_que_casaram`, que é o agregado. É aqui que a armadilha do
+   * "contém" fica visível: `Copy` casando com `Copy Combo` aparece como uma
+   * linha a mais nesta tarefa, com as pessoas dela.
+   */
+  linhas: z.array(z.string()).optional(),
+  pessoas: z.array(z.string()).optional(),
+  checklists: z.number().optional(),
+  itens_de_checklist: z.number().optional(),
+});
+
 export const SAIDA_PLANEJAR = z.object({
   custo: CUSTO,
   plan_hash: z.string(),
@@ -84,7 +115,7 @@ export const SAIDA_PLANEJAR = z.object({
   ultima_data: z.string().optional(),
   linhas_que_casaram: z.record(z.string(), z.number()),
   mostrando: z.number(),
-  arvore: z.array(z.string()),
+  tarefas: z.array(NO_DO_PLANO),
   avisos: z.array(z.string()),
 });
 
@@ -182,11 +213,6 @@ export function textoDeValidar(s: SaidaDeValidar): string {
   return linhas.join('\n');
 }
 
-const dia = (ms: number) => {
-  const d = new Date(ms);
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
-
 /** Quantas tarefas em qualquer nível, e quantos checklists e itens. */
 function contar(tarefas: readonly TarefaDoPlano[]): {
   total: number;
@@ -220,30 +246,67 @@ function contar(tarefas: readonly TarefaDoPlano[]): {
 }
 
 /**
- * A árvore em texto, com **qual linha do selo casou** por tarefa. É a mitigação
+ * A árvore do plano, com **qual linha do selo casou** por tarefa. É a mitigação
  * da armadilha do "contém" (§4.3) e a parte que mais muda o dia de quem revisa:
  * casamento indesejado passa a ser visível aqui, em vez de aparecer na
  * notificação de alguém.
+ *
+ * Ela é **uma só**: o texto (§3.4) e a dash da 4.2 leem a mesma lista, o texto
+ * por `linhasDaArvore` e a dash pelo `structuredContent`. Eram duas — uma árvore
+ * de strings para o texto e nada para a tela — e duas fontes para a mesma
+ * informação é como a tela passa a mostrar um casamento que o texto não mostra.
  */
-function arvoreEmTexto(tarefas: readonly TarefaDoPlano[], limite: number): string[] {
-  const linhas: string[] = [];
-  const andar = (lista: readonly TarefaDoPlano[], recuo: string): void => {
+function arvoreDoPlano(tarefas: readonly TarefaDoPlano[], limite: number): z.infer<typeof NO_DO_PLANO>[] {
+  const nos: z.infer<typeof NO_DO_PLANO>[] = [];
+  const andar = (lista: readonly TarefaDoPlano[], profundidade: number): void => {
     for (const t of lista) {
-      const datas: string[] = [];
-      if (typeof t.corpo['start_date'] === 'number') datas.push(`começa ${dia(t.corpo['start_date'])}`);
-      if (typeof t.corpo['due_date'] === 'number') datas.push(`vence ${dia(t.corpo['due_date'])}`);
-      const quem = t.atribuicao
-        ? ` · linha ${t.atribuicao.linhas.join('+')} → ${t.atribuicao.pessoas.map((p) => p.nome).join(', ') || '(ninguém)'}`
-        : '';
-      linhas.push(
-        `${recuo}${String(t.corpo['name'])}${datas.length > 0 ? ` — ${datas.join(', ')}` : ''}${quem}`,
+      const start = t.corpo['start_date'];
+      const due = t.corpo['due_date'];
+      const itens = t.checklists.reduce<number>(
+        (soma, c) => soma + ((c as { items?: unknown[] }).items ?? []).length,
+        0,
       );
-      andar(t.subtasks, `${recuo}  `);
+      nos.push({
+        nome: String(t.corpo['name']),
+        profundidade,
+        ...(typeof start === 'number' ? { start_date: paraIso(doMs(start)) } : {}),
+        ...(typeof due === 'number' ? { due_date: paraIso(doMs(due)) } : {}),
+        ...(t.atribuicao === undefined
+          ? {}
+          : { linhas: [...t.atribuicao.linhas], pessoas: t.atribuicao.pessoas.map((p) => p.nome) }),
+        ...(t.checklists.length === 0 ? {} : { checklists: t.checklists.length, itens_de_checklist: itens }),
+      });
+      andar(t.subtasks, profundidade + 1);
     }
   };
-  andar(tarefas.slice(0, limite), '  ');
-  return linhas;
+  andar(tarefas.slice(0, limite), 0);
+  return nos;
 }
+
+/**
+ * As linhas de texto da árvore — exportada porque é o `comoTexto` que as lê, e o
+ * texto é o contrato para quem **não** tem app (§3.4).
+ *
+ * O dia sai como `dd/mm` aqui e como ISO no estruturado, de propósito: no texto
+ * o ano é redundante (a linha do `start` já está acima), e na tela o `dd/mm` de
+ * uma tarefa de janeiro num plano de novembro seria ambíguo.
+ */
+export function linhasDaArvore(nos: readonly z.infer<typeof NO_DO_PLANO>[]): string[] {
+  return nos.map((no) => {
+    const datas: string[] = [];
+    if (no.start_date !== undefined) datas.push(`começa ${ddmm(no.start_date)}`);
+    if (no.due_date !== undefined) datas.push(`vence ${ddmm(no.due_date)}`);
+    const linhas = no.linhas ?? [];
+    const quem =
+      linhas.length > 0
+        ? ` · linha ${linhas.join('+')} → ${(no.pessoas ?? []).join(', ') || '(ninguém)'}`
+        : '';
+    const recuo = '  '.repeat(no.profundidade + 1);
+    return `${recuo}${no.nome}${datas.length > 0 ? ` — ${datas.join(', ')}` : ''}${quem}`;
+  });
+}
+
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 export function planejar(opcoes: {
   readonly ambiente: Ambiente;
@@ -315,7 +378,7 @@ export function planejar(opcoes: {
     ...(ordenadas.at(-1) === undefined ? {} : { ultima_data: paraIso(doMs(ordenadas.at(-1) as number)) }),
     linhas_que_casaram: linhasQueCasaram,
     mostrando: Math.min(limite, plano.tasks.length),
-    arvore: arvoreEmTexto(plano.tasks, limite),
+    tarefas: arvoreDoPlano(plano.tasks, limite),
     avisos: [...plano.avisos],
   };
 }
@@ -361,7 +424,11 @@ export function textoDePlanejar(s: SaidaDePlanejar): string {
     );
   }
 
-  linhas.push('', `Tarefas (mostrando ${s.mostrando} de ${s.tarefas_mae} no topo):`, ...s.arvore);
+  linhas.push(
+    '',
+    `Tarefas (mostrando ${s.mostrando} de ${s.tarefas_mae} no topo):`,
+    ...linhasDaArvore(s.tarefas),
+  );
   if (s.mostrando < s.tarefas_mae) {
     linhas.push(`  … e ${s.tarefas_mae - s.mostrando} outra(s). Use \`limite\` para ver mais.`);
   }

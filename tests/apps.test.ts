@@ -115,6 +115,22 @@ describe('os apps da fase 4', () => {
     }
   });
 
+  it('nenhuma view registra `ontoolresult` à mão — a ordem do ▲15 é da ponte', () => {
+    // O host manda o `ui/notifications/tool-result` logo depois do handshake, e
+    // quem registra o handler DEPOIS do `connect` perde o primeiro dado: a dash
+    // nasce vazia, e o sintoma se parece com erro de dado. Em `conectar()` o
+    // handler é argumento, então a ordem é impossível de errar — e esta guarda é
+    // o que impede uma view de voltar a fazê-lo à mão.
+    for (const nome of FONTES) {
+      const fonte = readFileSync(new URL(`apps/${nome}.ts`, RAIZ), 'utf8');
+      // A forma da violação é a atribuição, e não a palavra: o andaime MOSTRA
+      // `ontoolresult` como rótulo na tela, e proibir a palavra proibiria dizer
+      // na tela qual dos quatro passos falhou.
+      expect(fonte, `${nome}.ts registra ontoolresult à mão`).not.toMatch(/ontoolresult\s*=/);
+      expect(fonte, `${nome}.ts não passa pelo conectar() da ponte`).toMatch(/\bconectar\(/);
+    }
+  });
+
   it('nenhum app declara `ui.domain` nem abre a CSP', () => {
     const servidor = readFileSync(new URL('src/mcp/apps.ts', RAIZ), 'utf8');
     const semComentario = servidor

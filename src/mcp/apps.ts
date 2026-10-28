@@ -44,6 +44,15 @@ export interface App {
  */
 export const APPS: readonly App[] = [
   {
+    nome: 'plano',
+    uri: 'ui://clickup-mcp/plano.html',
+    titulo: 'Plano de um template',
+    descricao:
+      'A revisão do que o `planejar` montou: o custo em requisições, a árvore com datas e ' +
+      'responsáveis, qual linha do selo casou com qual tarefa, a origem de cada variável, e o botão ' +
+      'que aplica com o `plan_hash` revisado.',
+  },
+  {
     nome: 'andaime',
     uri: 'ui://clickup-mcp/andaime.html',
     titulo: 'Andaime (diagnóstico)',

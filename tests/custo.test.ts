@@ -317,7 +317,8 @@ describe('teto de resposta do host mais restrito (3a.6)', () => {
     expect(tamanho, `a resposta tem ${tamanho} caracteres`).toBeLessThan(host.tetoDeResposta);
   });
 
-  it('e cabe com folga: o `limite` é o que impede a árvore de 120 tarefas', () => {
+  it('e o `limite` é o que mantém a folga: 120 tarefas custam 1,8× as 60 do padrão', () => {
+    const host = identificarHost('claude-code');
     const comLimite = planejar({
       ambiente: AMB,
       template: 'posts-instagram',
@@ -333,15 +334,24 @@ describe('teto de resposta do host mais restrito (3a.6)', () => {
     });
 
     // O limite corta a árvore pela metade: 15 das 30 tarefas de topo, cada uma
-    // com 3 subtarefas → 60 linhas em vez de 120.
-    expect(comLimite.arvore).toHaveLength(60);
-    expect(semLimite.arvore).toHaveLength(120);
+    // com 3 subtarefas → 60 nós em vez de 120.
+    expect(comLimite.tarefas).toHaveLength(60);
+    expect(semLimite.tarefas).toHaveLength(120);
 
-    // E mesmo a árvore inteira cabe no host mais restrito — com folga de uma
-    // ordem de grandeza. O limite não existe por causa deste template; existe
-    // para o padrão não depender do tamanho do template de cada um.
+    // A folga que importa é a do PADRÃO, porque é o que toda chamada paga: ~11
+    // mil caracteres, um sexto do teto do host mais restrito.
+    const padrao = textoDePlanejar(comLimite).length + JSON.stringify(comLimite).length;
+    expect(padrao, `o padrão tem ${padrao} caracteres`).toBeLessThan(host.tetoDeResposta / 6);
+
+    // Já o `limite: 999` é pedido explícito de ver tudo, e cabe — num quarto do
+    // teto. O dobro de nós custa menos que o dobro de caracteres porque o texto
+    // tem cabeçalho fixo; o que subiu foi o nó, que a 4.2 trocou de linha de
+    // texto por objeto estruturado (data em ISO, linhas que casaram em campo
+    // próprio) para a dash ler do `structuredContent`. Foi escolha de orçamento,
+    // e o `limite` é o que a sustenta.
     const inteiro = textoDePlanejar(semLimite).length + JSON.stringify(semLimite).length;
-    expect(inteiro).toBeLessThan(identificarHost('claude-code').tetoDeResposta / 5);
+    expect(inteiro, `a árvore inteira tem ${inteiro} caracteres`).toBeLessThan(host.tetoDeResposta / 4);
+    expect(inteiro).toBeGreaterThan(padrao * 1.5);
   });
 });
 

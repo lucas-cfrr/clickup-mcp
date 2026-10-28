@@ -139,3 +139,130 @@ th {
   font-size: var(--cu-miudo);
   font-weight: 600;
 }
+
+/*
+ * As peças compartilhadas das dashes (4.2 em diante).
+ *
+ * Elas moram aqui, e não numa folha por view, porque o build é de arquivo único
+ * por view (um `vite` por entrada): CSS compartilhado é embutido em cada HTML de
+ * qualquer jeito, e uma folha por view só criaria duas verdades sobre o que é um
+ * chip. Classe que só uma view usa não entra aqui.
+ */
+
+h2 {
+  margin: var(--cu-esp-3) 0 var(--cu-esp-1);
+  font-size: var(--cu-corpo);
+  font-weight: 600;
+}
+
+/*
+ * O custo, na linha de cima. É o primeiro bloco da tela pelo mesmo motivo de ser
+ * a primeira linha do texto (§8.2): é o número com que se decide aplicar um selo
+ * agora e os outros depois.
+ */
+.cu-custo {
+  margin-bottom: var(--cu-esp-3);
+  padding: var(--cu-esp-2) var(--cu-esp-3);
+  border-left: 3px solid var(--cu-texto-fraco);
+  border-radius: var(--cu-raio);
+  background: var(--cu-fundo-2);
+}
+
+.cu-numeros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cu-esp-2);
+  margin-top: var(--cu-esp-2);
+}
+
+.cu-numero {
+  padding: var(--cu-esp-1) var(--cu-esp-2);
+  border: 1px solid var(--cu-borda);
+  border-radius: var(--cu-raio);
+  background: var(--cu-fundo-2);
+}
+
+.cu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cu-esp-1);
+  margin-top: var(--cu-esp-1);
+}
+
+/* A linha do selo que casou, por tarefa — a mitigação visível da armadilha 2. */
+.cu-chip {
+  padding: 0 var(--cu-esp-1);
+  border: 1px solid var(--cu-borda);
+  border-radius: var(--cu-raio);
+  background: var(--cu-fundo-3);
+  font-size: var(--cu-miudo);
+  white-space: nowrap;
+}
+
+.cu-arvore {
+  margin-top: var(--cu-esp-1);
+}
+
+.cu-no {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--cu-esp-1);
+  padding: 2px 0;
+  border-bottom: 1px solid var(--cu-borda);
+}
+
+.cu-nome {
+  /*
+   * O nome não é truncado: nome de tarefa é o que se revisa, e `Gustavo Sanches
+   * Moreira Osório` (1.5) mostrou que cortar com reticências esconde justo a
+   * parte que diferencia duas tarefas parecidas.
+   */
+  flex: 1 1 14rem;
+  word-break: break-word;
+}
+
+.cu-data,
+.cu-pessoas {
+  color: var(--cu-texto-fraco);
+  font-size: var(--cu-miudo);
+}
+
+/* Linha que casou e não trouxe ninguém: é caso a explicar, não campo em branco. */
+.cu-vazio {
+  color: var(--cu-aviso);
+}
+
+.cu-acao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cu-esp-1);
+  align-items: flex-start;
+  margin-top: var(--cu-esp-3);
+}
+
+/* O segundo toque do botão de aplicar — o que cria de verdade. */
+.cu-botao-perigo {
+  border-color: var(--cu-perigo);
+  color: var(--cu-perigo);
+  font-weight: 600;
+}
+
+.cu-aviso {
+  margin-top: var(--cu-esp-2);
+  padding: var(--cu-esp-1) var(--cu-esp-3);
+  border-left: 3px solid var(--cu-aviso);
+  border-radius: var(--cu-raio);
+  background: var(--cu-fundo-2);
+  color: var(--cu-aviso);
+  font-size: var(--cu-miudo);
+}
+
+.cu-ok {
+  padding: var(--cu-esp-2) var(--cu-esp-3);
+  border: 1px solid var(--cu-borda);
+  border-left: 3px solid var(--cu-sucesso);
+  border-radius: var(--cu-raio);
+  color: var(--cu-sucesso);
+  white-space: pre-wrap;
+}

@@ -281,7 +281,11 @@ export function criarServidor(ambiente: Ambiente): McpServer {
       }),
   );
 
-  servidor.registerTool(
+  // Com `_meta.ui`: o `planejar` é a ferramenta que abre a dash da 4.2. Pelo
+  // `registerAppTool`, que é quem põe o metadado no formato de cada host (§3.6)
+  // — e **sem `ui.domain`**, que não existe para servidor local stdio.
+  registerAppTool(
+    servidor,
     'planejar',
     {
       title: 'Planejar uma lista',
@@ -321,6 +325,7 @@ export function criarServidor(ambiente: Ambiente): McpServer {
           ),
       }),
       outputSchema: SAIDA_PLANEJAR,
+      _meta: { ui: { resourceUri: uriDoApp('plano') } },
     },
     async (args) =>
       responder('planejar', async () => {

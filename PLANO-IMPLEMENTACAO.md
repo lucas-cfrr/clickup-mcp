@@ -568,7 +568,7 @@ de tarefa, que nenhuma ferramenta de hoje faz.
 | # | Tarefa | Pronto quando |
 |---|---|---|
 | 4.1 ✔ | `vite` + `vite-plugin-singlefile`, tokens `--cu-*` embutidos, **zero origem externa**; `registerAppResource` com `text/html;profile=mcp-app`; **sem `ui.domain`** | **Feito em 27/10/2026.** `tests/apps.test.ts`: 7 casos sobre o HTML **construído**, e a violação plantada (um `<link>` para o Google Fonts) reprova |
-| 4.2 | `plano` — custo na linha de cima, árvore, datas legíveis, responsáveis por nome, **qual linha casou com qual tarefa**, origem de variável, e o botão que chama `aplicar` com o `plan_hash` | Renderiza; handler **antes** do `app.connect()` (ver ▲15); altura não-zero |
+| 4.2 ✔ | `plano` — custo na linha de cima, árvore, datas legíveis, responsáveis por nome, **qual linha casou com qual tarefa**, origem de variável, e o botão que chama `aplicar` com o `plan_hash` | **Feito em 27/10/2026.** A árvore do `planejar` passou de linhas de texto a **nós estruturados**, e o texto é derivado deles — uma fonte só (§8.2) |
 | 4.3 | `execucao` — progresso em requisições por `callServerTool('status_execucao')`, **sem gastar ficha do ClickUp** | Atualiza sem tocar a API |
 | 4.4 | `selo_grade` — grade clicável chamando **exatamente os 4 deltas** da fase 1 | Nenhuma segunda implementação de escrita |
 | 4.5 | `conferencia` — a deriva em tabela, com ação de corrigir por linha | — |
@@ -621,6 +621,52 @@ A guarda, `tests/apps.test.ts`, lê o HTML **construído** e não o fonte, nas d
 externa à mão num app: ela entra pelo `vite`. E `tests/preparar-apps.ts` constrói antes da suíte,
 sempre — artefato velho faria a guarda aprovar um app que não é o do repositório, e falta de
 `dist/apps/` a faria reprovar por motivo falso, que é como guarda perde credibilidade.
+
+### 8.2 O que a 4.2 entregou, e a troca que ela fez no contrato do `planejar`
+
+**Feito em 27/10/2026.** A dash do plano (`apps/plano.ts`), e o `planejar` agora é ferramenta de app
+— `registerAppTool` com `_meta.ui`, como o andaime.
+
+A tela está na ordem da decisão, que é a mesma ordem do texto (§8.2 do escopo): **custo primeiro**,
+depois o que vai ser criado, depois a origem de cada variável, e por último a árvore — que é onde se
+revisa o casamento por "contém" (armadilha 2), com a linha que casou e **quem entrou por ela**, por
+tarefa.
+
+**A troca:** o campo `arvore: string[]` saiu do `SAIDA_PLANEJAR` e entrou `tarefas: No[]`, achatado
+com `profundidade`. O texto do §3.4 **não mudou** — `linhasDaArvore()` o deriva dos mesmos nós, e os
+testes de texto continuam passando. Três razões, em ordem de peso:
+
+- **Uma fonte só.** Manter as duas (strings para o texto, objetos para a tela) é como a dash passa a
+  mostrar um casamento que o texto não mostra, e o §3.4 diz que o texto é o contrato.
+- **Achatado, e não aninhado**, porque `z.lazy` gera `$ref` no `outputSchema` publicado — e aí o
+  `additionalProperties: false` deixa de ser legível de fora, que é exatamente o defeito do
+  `custo.segundos` que `tests/contrato-de-saida.test.ts` nasceu para pegar.
+- **Data em ISO no estruturado, `dd/mm` no texto.** Num plano que atravessa o ano, `03/01` não diz
+  qual. E no navegador isso é a armadilha 4 de novo: `new Date('2026-11-03')` é meia-noite **UTC**, que
+  em `America/Sao_Paulo` é o dia 2 às 21h — a tela mostraria o dia anterior ao que o ClickUp vai
+  gravar. A view monta a data por componentes locais, com o porquê escrito ao lado.
+
+**O orçamento do §3.6 foi o que doeu, e foi medido.** O nó estruturado custa mais que a linha de
+texto: o `posts-instagram` com `limite: 999` (120 nós) foi de 12 mil para 19,8 mil caracteres. A
+guarda da 3a.6 apertou em vez de afrouxar — ela agora afirma **duas** coisas, porque eram duas
+perguntas diferentes: o **padrão** (60 nós, ~11 mil) cabe num sexto do teto do Claude Code, e é o que
+toda chamada paga; o `limite: 999` é pedido explícito de ver tudo e cabe num quarto. O que sustenta
+isso é o `limite` — e é também o que faz a dash pedir o resto por `callServerTool`, que é o §3.2 ao pé
+da letra.
+
+**O botão de aplicar é de dois toques.** O `aplicar` já exige `confirmar: true` para provar que
+alguém quis criar (3b.7), mas num iframe um clique sem volta cria 124 tarefas e este servidor **não
+tem ferramenta que apague nada**. O primeiro toque mostra o número, o segundo cria. Dois detalhes que
+vieram da mecânica, não do gosto: a chamada vai com `aguardar_segundos: 0` — a espera dentro da
+chamada (▲13) é para quem acompanha por texto, e segurar o `callServerTool` por minutos deixaria o
+iframe mudo justamente enquanto há progresso a mostrar (que é a dash 4.3) — e **sem `destino` o botão
+nem aparece**, porque `destino` é obrigatório no `aplicar`: no lugar dele fica a frase que diz o que
+preencher, em vez de um clique que falha.
+
+E uma guarda nova, do ▲15: `tests/apps.test.ts` afirma que **nenhuma view atribui `ontoolresult`** e
+que toda view passa pelo `conectar()` da ponte. A forma da violação é a atribuição e não a palavra —
+o andaime *mostra* `ontoolresult` como rótulo na tela, e proibir a palavra proibiria dizer qual dos
+quatro passos falhou. A violação plantada reprova.
 
 ### ▲15 — O handler vem **antes** do `connect`, não depois
 
@@ -733,12 +779,13 @@ F0 (fundação) ──┘   0.1 ✔                                             
    └── 0.7 goldens (fazer já)                                                       │
    └── 0.8/B3 teste de 10 min ✔ (27/10) ───────────────────> F4 (apps) <────────────┘
                                                                   │
-                                                            4.1 ✔ (andaime)
+                                                            4.1 ✔ (andaime) → 4.2 ✔ (dash do plano)
                                                                   │
                                                                   └──> F4b (status, ▲14)
 ```
 
-A **F4b** pende só da **4.1** — o andaime de arquivo único, **fechado em 27/10/2026**. As views 4.2 a 4.5 e a dash de status são
+A **F4b** pende só da **4.1** — o andaime de arquivo único, **fechado em 27/10/2026**, como a
+**4.2**. As views 4.3 a 4.5 e a dash de status são
 frentes independentes: se houver duas pessoas, é o segundo ponto do projeto em que a segunda rende
 (o primeiro foi 3a.1/3a.2).
 
