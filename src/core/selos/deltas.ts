@@ -20,7 +20,14 @@
  *   silenciosamente ignorada pela API (§4.3).
  */
 import type { Ambiente } from '../ambiente.ts';
-import { editarSeloComCommit, escreverCelula, escreverSpacePadrao, lerSelo, noDePessoa } from './arquivo.ts';
+import {
+  editarSeloComCommit,
+  escreverCelula,
+  escreverDestinoDeTemplate,
+  escreverSpacePadrao,
+  lerSelo,
+  noDePessoa,
+} from './arquivo.ts';
 import type { GitSelos } from './git.ts';
 import { ErroEsperado } from '../erros.ts';
 import { type CandidatoAMembro, normalizar, resolverUsuarios } from './nomes.ts';
@@ -55,6 +62,21 @@ export interface ResultadoDoSpace {
   readonly detalhe: string;
   readonly selo: string;
   readonly spacePadrao: string;
+}
+
+/**
+ * O resultado do delta de destino. Tem `template` onde o de space não tem nada:
+ * o padrão é por selo × template, e um registro que dissesse só "o destino do
+ * selo mudou" não deixaria ninguém saber **qual** template mudou de lugar.
+ */
+export interface ResultadoDoDestino {
+  readonly mudou: boolean;
+  readonly commit: string | undefined;
+  readonly mensagem: string;
+  readonly detalhe: string;
+  readonly selo: string;
+  readonly template: string;
+  readonly destino: string;
 }
 
 interface Comum {
@@ -319,6 +341,99 @@ export function definirSpaceDoSelo(opcoes: {
         : `o space padrão do selo '${slug}' foi de ${anterior} para ${novo}.`,
     selo: slug,
     spacePadrao: novo,
+  };
+}
+
+/**
+ * O sexto delta: o **local padrão de criação** de um template num selo.
+ *
+ * Existe pelo mesmo motivo do quinto: o padrão vale para a equipe inteira, então
+ * ele é dado de cadastro, em git — e dado de cadastro entra pela maquinaria que
+ * recusa arquivo sujo, valida o resultado e termina em um commit legível
+ * (`selo(logos): destino de posts-instagram folder:901802…`), não por edição à
+ * mão, que é o caminho em que ninguém sabe depois quem pôs aquele id nem contra
+ * o que ele foi conferido.
+ *
+ * Escreve **um** par template → destino por chamada, e é idempotente. O slug do
+ * template **não** é conferido contra `templates/` aqui: o núcleo do cadastro não
+ * lê o diretório de templates (seria o cadastro passando a depender da outra
+ * metade do produto). Quem recusa slug desconhecido é a ferramenta, na borda, que
+ * já tem `lerTemplate` à mão; quem avisa que um slug sumiu depois é
+ * `conferir_selos`.
+ *
+ * Não confere o id contra a API, pelo mesmo motivo do `definir_space_do_selo`: a
+ * conferência é do `arvore`, e o núcleo não fala com a rede (`check:core`).
+ */
+export function definirDestinoDoTemplate(opcoes: {
+  readonly ambiente: Ambiente;
+  readonly selo: string;
+  readonly template: string;
+  readonly destino: string;
+  readonly git: GitSelos;
+}): ResultadoDoDestino {
+  const { slug, selo } = lerSelo(opcoes.ambiente, opcoes.selo);
+  const template = opcoes.template.trim();
+  const novo = opcoes.destino.trim();
+
+  if (template.length === 0) {
+    throw new ErroEsperado(
+      'o template do destino está vazio.',
+      'Passe o slug do arquivo em `templates/` — `listar_templates` mostra os que existem.',
+    );
+  }
+
+  // A mesma forma que `parsearDestino` exige, recusada aqui com a frase do
+  // cadastro: o destino que entra no YAML é o que vai ser usado sem ninguém
+  // revisar de novo, então forma errada tem de morrer na escrita, não no uso.
+  if (!/^(space|folder):\d+$/.test(novo)) {
+    throw new ErroEsperado(
+      `'${opcoes.destino}' não tem a forma space:<id> ou folder:<id>, com o id só em dígitos.`,
+      'Rode `arvore` para ver os ids do workspace: ele já mostra cada um na forma que vai aqui. ' +
+        'O destino de um template costuma ser `folder:<id>` — é dentro da pasta que a lista nasce.',
+    );
+  }
+
+  // A chave é procurada sem acento e sem maiúscula, como todo nome deste
+  // cadastro: senão `Posts-Instagram` viraria uma segunda chave para o mesmo
+  // template, e qual das duas valeria passaria a depender da ordem do arquivo.
+  const alvo = normalizar(template);
+  const existente = Object.keys(selo.destinos ?? {}).find((chave) => normalizar(chave) === alvo);
+  const chave = existente ?? template;
+  const anterior = existente === undefined ? undefined : selo.destinos?.[existente];
+
+  const mensagem = `selo(${slug}): destino de ${chave} ${novo}`;
+  if (anterior === novo) {
+    return {
+      mudou: false,
+      commit: undefined,
+      mensagem,
+      detalhe: `o template '${chave}' do selo '${slug}' já nasce em ${novo} e nada foi mudado.`,
+      selo: slug,
+      template: chave,
+      destino: novo,
+    };
+  }
+
+  const r = editarSeloComCommit({
+    ambiente: opcoes.ambiente,
+    git: opcoes.git,
+    mensagem,
+    mutacao: (documento) => {
+      escreverDestinoDeTemplate(documento, slug, chave, novo);
+      return true;
+    },
+  });
+
+  return {
+    ...r,
+    mensagem,
+    detalhe:
+      anterior === undefined
+        ? `o template '${chave}' do selo '${slug}' passou a nascer em ${novo}.`
+        : `o destino de '${chave}' no selo '${slug}' foi de ${anterior} para ${novo}.`,
+    selo: slug,
+    template: chave,
+    destino: novo,
   };
 }
 

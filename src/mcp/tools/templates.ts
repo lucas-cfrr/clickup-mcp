@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { custoDoPlano } from '../../core/plano/custo.ts';
 import type { Ambiente } from '../../core/ambiente.ts';
-import { exigirDestinoPermitido } from '../../core/plano/destino.ts';
+import { type Destino, exigirDestinoPermitido, parsearDestino } from '../../core/plano/destino.ts';
+import { destinoPadrao } from '../../core/selos/destinos.ts';
 import { planHash } from '../../core/plano/hash.ts';
 import { montarPlano } from '../../core/plano/montar.ts';
 import { lerTemplate, lerTodosOsTemplates, slugsDeTemplates } from '../../core/template/arquivo.ts';
@@ -98,6 +99,13 @@ export const SAIDA_PLANEJAR = z.object({
   custo: CUSTO,
   plan_hash: z.string(),
   destino: z.string().optional(),
+  /**
+   * De onde o `destino` veio: `argumento`, `destinos de '<selo>'` ou
+   * `space_padrao de '<selo>'`. Padrão que não diz de onde veio é padrão que
+   * ninguém consegue conferir — e é o campo que a dash usa para dizer, ao lado
+   * do botão de aplicar, que o lugar não foi digitado nesta chamada.
+   */
+  destino_origem: z.string().optional(),
   template: z.string(),
   sha: z.string(),
   selo: z.string().optional(),
@@ -350,15 +358,60 @@ export function planejar(opcoes: {
   const ordenadas = [...c.datas].sort((a, b) => a - b);
   const tokenFp = opcoes.tokenFp ?? 'sem-token';
 
-  // O destino é conferido AQUI, no planejar, e não só no aplicar: descobrir que
-  // o space não é permitido depois de revisar 124 tarefas é descobrir tarde.
-  const destino =
-    opcoes.destino === undefined ? undefined : exigirDestinoPermitido(opcoes.ambiente, opcoes.destino);
+  const avisos = [...plano.avisos];
+
+  // O destino é **resolvido** aqui, na ordem argumento → cadastro. O argumento
+  // ganha de propósito: tirar isso de quem chama impediria aplicar num folder
+  // avulso sem antes editar o YAML.
+  const padrao = selo === undefined ? undefined : destinoPadrao(opcoes.ambiente, selo, slug);
+  const bruto = opcoes.destino ?? padrao?.bruto;
+  const origem = opcoes.destino === undefined ? padrao?.origem : 'argumento';
+
+  // E a allowlist é conferida **só para o destino digitado**. A assimetria é a
+  // decisão, e o motivo é que `planejar` não escreve nada:
+  //
+  // - **digitado** → RECUSA, como desde a 3a.5: descobrir que o space não é
+  //   permitido depois de revisar 124 tarefas é descobrir tarde;
+  // - **vindo do cadastro** → AVISO. Recusar aqui quebrava planejar inteiro para
+  //   quem não configurou `CLICKUP_WRITE_SCOPE` — que é o padrão documentado, só
+  //   o space de testes. O produto passaria a não conseguir **ler** um plano do
+  //   `logos` numa máquina sem escopo de produção, por causa de um padrão que
+  //   ninguém pediu naquela chamada. Quem recusa de verdade é o `aplicar`, no
+  //   momento em que a escrita ia acontecer — e o aviso faz isso aparecer agora,
+  //   que era o ponto da 3a.5.
+  let destino: Destino | undefined;
+  if (bruto !== undefined && opcoes.destino !== undefined) {
+    destino = exigirDestinoPermitido(opcoes.ambiente, bruto);
+  } else if (bruto !== undefined) {
+    const doCadastro = parsearDestino(bruto);
+    destino = doCadastro;
+    const permitidos = opcoes.ambiente.escopoDeEscrita;
+    if (!permitidos.some((x) => x.tipo === doCadastro.tipo && x.id === doCadastro.id)) {
+      // Curto de propósito: ele entra no texto E no `avisos` do estruturado, e
+      // numa chamada sem `CLICKUP_WRITE_SCOPE` configurado ele sai em TODO
+      // planejar de selo de produção — o orçamento de resposta do §3a.6 é real.
+      avisos.push(
+        `o destino padrão ${bruto} está fora da allowlist deste processo, então \`aplicar\` vai ` +
+          'recusar. Ajuste CLICKUP_WRITE_SCOPE no host, ou passe um `destino` permitido.',
+      );
+    }
+  }
+
+  // Conflito entre o que foi digitado e o que o cadastro diz: usa o digitado e
+  // **avisa**. Recusar impediria o folder avulso; ficar calado é como um id
+  // colado do selo errado passa sem ninguém ver.
+  if (opcoes.destino !== undefined && padrao !== undefined && padrao.bruto !== opcoes.destino.trim()) {
+    avisos.push(
+      `o destino informado difere do padrão de '${slug}' em '${selo}' (${padrao.bruto}, de ` +
+        `${padrao.origem}). O informado é o que vale.`,
+    );
+  }
 
   return {
     custo: custoDoPlano(plano),
     plan_hash: planHash(plano, tokenFp),
     ...(destino === undefined ? {} : { destino: `${destino.tipo}:${destino.id}` }),
+    ...(origem === undefined ? {} : { destino_origem: origem }),
     template: slug,
     sha: sha.slice(0, 12),
     ...(selo === undefined ? {} : { selo }),
@@ -379,7 +432,7 @@ export function planejar(opcoes: {
     linhas_que_casaram: linhasQueCasaram,
     mostrando: Math.min(limite, plano.tasks.length),
     tarefas: arvoreDoPlano(plano.tasks, limite),
-    avisos: [...plano.avisos],
+    avisos,
   };
 }
 
@@ -406,7 +459,9 @@ export function textoDePlanejar(s: SaidaDePlanejar): string {
       `${s.checklists > 0 ? `, ${s.checklists} checklist(s) com ${s.itens_de_checklist} item(ns)` : ''}.`,
   ];
   if (s.primeira_data) linhas.push(`Datas de ${s.primeira_data} a ${s.ultima_data}.`);
-  if (s.destino) linhas.push(`Destino conferido: ${s.destino}.`);
+  if (s.destino) {
+    linhas.push(`Destino conferido: ${s.destino}${s.destino_origem ? ` (${s.destino_origem})` : ''}.`);
+  }
   linhas.push(`plan_hash: ${s.plan_hash.slice(0, 16)}… (vale para este token e para este plano)`, '');
 
   linhas.push('Variáveis:');

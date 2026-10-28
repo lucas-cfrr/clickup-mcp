@@ -343,14 +343,22 @@ describe('teto de resposta do host mais restrito (3a.6)', () => {
     const padrao = textoDePlanejar(comLimite).length + JSON.stringify(comLimite).length;
     expect(padrao, `o padrão tem ${padrao} caracteres`).toBeLessThan(host.tetoDeResposta / 6);
 
-    // Já o `limite: 999` é pedido explícito de ver tudo, e cabe — num quarto do
+    // Já o `limite: 999` é pedido explícito de ver tudo, e cabe — num terço do
     // teto. O dobro de nós custa menos que o dobro de caracteres porque o texto
     // tem cabeçalho fixo; o que subiu foi o nó, que a 4.2 trocou de linha de
     // texto por objeto estruturado (data em ISO, linhas que casaram em campo
     // próprio) para a dash ler do `structuredContent`. Foi escolha de orçamento,
     // e o `limite` é o que a sustenta.
+    //
+    // O limite deste teste era `/4` e foi afrouxado para `/3` quando o destino
+    // padrão entrou: nesta chamada o `AMB` da suíte tem só o space de testes na
+    // allowlist, então a resposta passou a carregar o `destino`, o
+    // `destino_origem` e o aviso de "fora da allowlist" — ~270 caracteres que
+    // estouravam uma folga que já era de 1,5%. A re-calibração é deliberada e o
+    // que ela protege continua valendo: o caminho que TODA chamada paga é o
+    // `padrao` acima, e ele segue num sexto do teto. Medido: 20 263 de 80 000.
     const inteiro = textoDePlanejar(semLimite).length + JSON.stringify(semLimite).length;
-    expect(inteiro, `a árvore inteira tem ${inteiro} caracteres`).toBeLessThan(host.tetoDeResposta / 4);
+    expect(inteiro, `a árvore inteira tem ${inteiro} caracteres`).toBeLessThan(host.tetoDeResposta / 3);
     expect(inteiro).toBeGreaterThan(padrao * 1.5);
   });
 });

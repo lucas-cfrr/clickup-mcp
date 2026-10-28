@@ -65,17 +65,20 @@ import {
   validarTemplate,
 } from './tools/templates.ts';
 import {
+  definirDestino,
   definirSpace,
   deltas,
   lerSeloCompleto,
   listarSelos,
   SAIDA_DELTA,
+  SAIDA_DESTINO,
   SAIDA_LER,
   SAIDA_LISTAR,
   SAIDA_SPACE,
   textoDeLer,
   textoDeListar,
   textoDoDelta,
+  textoDoDestino,
   textoDoSpace,
 } from './tools/selos.ts';
 import {
@@ -329,7 +332,9 @@ export function criarServidor(ambiente: Ambiente): McpServer {
           .string()
           .optional()
           .describe(
-            'Onde criar: space:<id> ou folder:<id>. Conferido contra a allowlist de escrita já aqui.',
+            'Onde criar: space:<id> ou folder:<id>. Conferido contra a allowlist de escrita já aqui. ' +
+              'Omitido, o padrão do cadastro é resolvido e devolvido em `destino` e ' +
+              '`destino_origem` — é o que o `aplicar` vai usar.',
           ),
       }),
       outputSchema: SAIDA_PLANEJAR,
@@ -421,7 +426,12 @@ export function criarServidor(ambiente: Ambiente): McpServer {
         template: z.string().describe('O template a aplicar.'),
         destino: z
           .string()
-          .describe('Onde criar: space:<id> ou folder:<id>, dentro da allowlist de escrita.'),
+          .optional()
+          .describe(
+            'Onde criar: space:<id> ou folder:<id>, dentro da allowlist de escrita. OPCIONAL: sem ' +
+              'ele vale o padrão do cadastro — o destino deste template no selo e, na falta dele, o ' +
+              '`space_padrao` do selo. Passado aqui, ganha do padrão; a resposta diz qual valeu.',
+          ),
         plan_hash: z
           .string()
           .describe('O hash devolvido por `planejar`. Sem ele, ou diferente, a chamada é recusada.'),
@@ -630,8 +640,9 @@ export function criarServidor(ambiente: Ambiente): McpServer {
     {
       title: 'Definir o space padrão de um selo',
       description:
-        'Guarda no cadastro o id do space do ClickUp a que o selo pertence. É o destino padrão de ' +
-        'um `aplicar` sem `destino` e o recorte do selo na dash de status — que lê o mapa selo → ' +
+        'Guarda no cadastro o id do space do ClickUp a que o selo pertence. É a QUEDA do destino ' +
+        'padrão de um `planejar`/`aplicar` sem `destino` — o destino por template vem do ' +
+        '`definir_destino_do_template`, e ganha deste — e o recorte do selo na dash de status, que lê o mapa selo → ' +
         'space do cadastro, nunca de uma lista em código. O id sai do `arvore` sem argumento, na ' +
         'forma `space:<id>`: passe só os dígitos. Termina em um commit; o `git push` é da pessoa. ' +
         'Não confere o id contra a API e não cria nada no ClickUp.',
@@ -649,6 +660,41 @@ export function criarServidor(ambiente: Ambiente): McpServer {
           args.space,
         );
         return { texto: textoDoSpace(saida), estruturado: saida };
+      }),
+  );
+
+  // O sexto delta: o local padrão de criação, por selo × template. Fora do laço
+  // pelo mesmo motivo do quinto, e vizinho dele porque os dois escrevem o
+  // cabeçalho do selo — quem lê este arquivo procura os dois juntos.
+  servidor.registerTool(
+    'definir_destino_do_template',
+    {
+      title: 'Definir onde um template nasce, por selo',
+      description:
+        'Guarda no cadastro o LOCAL PADRÃO de criação de um template num selo: ' +
+        'depois disto, `planejar` e `aplicar` deste template neste selo dispensam o argumento ' +
+        '`destino`. O valor tem a forma `space:<id>` ou `folder:<id>`, e sai do `arvore` já nessa ' +
+        'forma — para template costuma ser `folder:<id>`, porque é dentro da pasta que a lista ' +
+        'nasce. Destino passado na chamada continua ganhando deste padrão, e a resposta de ' +
+        '`planejar` diz qual dos dois valeu. Sem este cadastro, a queda é o `space_padrao` do selo. ' +
+        'Termina em um commit; o envio para o remoto é da pessoa. Não confere o id contra a API e ' +
+        'não cria nada no ClickUp.',
+      inputSchema: z.object({
+        selo: z.string().describe('O selo, por slug ou por nome.'),
+        template: z.string().describe('O slug do template, como em `listar_templates`.'),
+        destino: z.string().describe('Onde as listas deste template nascem: space:<id> ou folder:<id>.'),
+      }),
+      outputSchema: SAIDA_DESTINO,
+    },
+    async (args) =>
+      responder('definir_destino_do_template', async () => {
+        const saida = definirDestino(
+          { ambiente, db: bancoDoServidor(), git: gitDosSelos(ambiente) },
+          args.selo,
+          args.template,
+          args.destino,
+        );
+        return { texto: textoDoDestino(saida), estruturado: saida };
       }),
   );
 
