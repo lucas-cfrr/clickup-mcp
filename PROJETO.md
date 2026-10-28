@@ -64,8 +64,15 @@ aplica.
 **E nasceu uma fase 4b**, de pedido de produto e não de achado de código: as **dashes de status** —
 vencidas, a vencer, total, e os dois gráficos por pessoa. Ela **emenda o §11 do escopo**, que punha
 estado do ClickUp fora "nem por discussão", e por isso tem o **▲14** inteiro dedicado ao porquê e à
-medição que a sustenta. Está depois da fase 4 de propósito: reaproveita o andaime da 4.1 e não
+medição que a sustenta. Estava depois da fase 4 de propósito: reaproveita o andaime da 4.1 e não
 mistura emenda de escopo com `vite`.
+
+**A fase 4b FECHOU em 28/10/2026**, as cinco tarefas: os quatro `space_padrao` no cadastro por delta
+(e um quinto delta para escrevê-los), a varredura paginada de `/team/{id}/task` com o tipo do status
+filtrado na origem, a ferramenta `consultar_status`, a dash `status` com os dois gráficos em SVG
+desenhado à mão, e a guarda de orçamento. **28 testes**, e uma armadilha de contagem nova no §P8b.3 —
+a manchete da tela não pode sair do cubo por pessoa. Da fase 4 restam as views **4.3, 4.4, 4.5** e o
+teste de §3.4 da **4.6**.
 
 **Revisado em 23/10/2026:** o **B1 foi decidido por inteiro** — repo privado
 `lucas-cfrr/clickup-mcp`, **repo único**, e o `master` com **checks obrigatórios no PR sem travar
@@ -289,6 +296,7 @@ que parece estar certa. Isso não muda a decisão — muda a **ordem**: §3.5.
 | **`plano`** | a tela de revisão | O plano inteiro: árvore do que vai ser criado, datas legíveis, responsáveis por nome, **qual linha do selo casou com qual tarefa**, origem de cada variável, e o **custo em requisições com a estimativa de tempo**. Com o botão que chama `aplicar` passando o `plan_hash` — que é `confirmar: true` virando gesto em vez de argumento |
 | **`execucao`** | o *poll* de 2 s | Progresso contado em **requisições** (47/129), erros, estimativa de término e posição na fila. Atualiza por `callServerTool('status_execucao')`, que lê o SQLite local e **não gasta ficha do ClickUp** |
 | **`conferencia`** (menor) | — | O relatório de deriva de §4.3: ids que desapareceram, nomes que mudaram, linhas vazias — em tabela, com ação de corrigir por linha |
+| **`status`** (fase 4b) | — | O que está vencido, o que vence nesta semana e quantas estão **em aberto** nos spaces de selo, com dois gráficos por pessoa em SVG desenhado à mão. **Emenda o §11** (▲14), e é a única view em que **nenhum** controle gasta requisição: os quatro recortes vêm pré-calculados e o filtro é local |
 
 ### 3.4 A regra de ouro: o app é enfeite, o texto é o contrato
 
@@ -904,6 +912,8 @@ navegador é HTTP; o v3 fecha as três de volta, e agora a frase vale literalmen
 | `status_execucao` | `execucao` | `47/129 requisições, 2 erros, ~1min restante`, e a posição na fila (§8.6). |
 | `retomar_execucao` | — | Continua de onde parou, pulando nó que já tem `clickup_id` (§8.5). Não duplica. |
 | `minhas_execucoes` | — | Histórico com status, `plan_hash`, requisições gastas e ids criados. |
+| `definir_space_do_selo` | (pelo app) | O `space_padrao` de um selo. O quinto delta (4b.1): é por ele que o mapa selo → space entra no cadastro, em vez de virar constante em código. |
+| `consultar_status` | `status` | Vencidas, a vencer e o **em aberto** dos spaces de selo, por selo e por pessoa, numa varredura de até 8 requisições. Só leitura; recusa com execução ativa (▲14, 4b.3). |
 | `manutencao` | — | `VACUUM INTO` datado, retenção de `chamadas`, e o resumo do arquivo (§6). |
 
 Sem `excluir_*` e sem nada que **apague** no ClickUp, em nenhuma versão deste escopo.
@@ -1031,7 +1041,7 @@ tabela paralela é o jeito mais confiável de uma das duas envelhecer sem ningu�
 | **3a — Ler e custar** | cliente ClickUp com retry/429/balde, `arvore`, `membros`, `planejar` com custo | §P6 · **fechada** |
 | **3b — Aplicar** | `aplicar` assíncrono, fila, retomada, registro, `manutencao`, integração real | §P7 · **fechada** |
 | **4 — As dashes** | `selo_grade`, `plano`, `execucao`, `conferencia` como MCP Apps | §P8 · **em curso** (4.1 e 4.2 feitas) |
-| **4b — As dashes de status** | a dash de vencidas/a vencer/em aberto, por selo e por pessoa — **emenda este escopo** (▲14) | §P8b · **não começada** |
+| **4b — As dashes de status** | a dash de vencidas/a vencer/em aberto, por selo e por pessoa — **emenda este escopo** (▲14) | §P8b · **fechada em 28/10/2026** |
 | **5 — Depois** | §15: `kind: container`, rotinas, `.mcpb`, chaveiro, `exportar_procedencia`, proxy `--http`, template nativo | §P11 · fora deste plano |
 
 A ordem tem dois propósitos: a **1 antes da 2** porque o template de hoje depende da grade do selo
@@ -1870,7 +1880,8 @@ registram handler nenhum à mão.
 
 ## P8b. Fase 4b — As dashes de status (**▲14**)
 
-**Emenda o §11 do escopo**, e o ▲14 é a justificativa inteira — não começar sem lê-lo. Entrega: uma
+**FECHADA em 28/10/2026**, as cinco tarefas. **Emenda o §11 do escopo**, e o ▲14 é a justificativa
+inteira — não começar sem lê-lo. Entrega: uma
 dash que responde, para os quatro spaces de selo, *o que está vencido, o que vence nesta semana,
 quantas estão em aberto, e como isso se distribui por pessoa*. **Nada escreve no ClickUp.**
 
@@ -1903,11 +1914,11 @@ já recusa slug ambíguo, tarefa 1.1), e é o tipo de coisa que custa caro de re
 
 | # | Tarefa | Pronto quando |
 |---|---|---|
-| 4b.1 | Os quatro `space_padrao` entram no `selos.yaml` **por delta da fase 1**, não por edição à mão — é a maquinaria que já existe e que gera o commit legível. E o mapa selo→space passa a ser **lido do cadastro**, nunca constante em código: é dado de equipe (§4.1) | ✔ `lerSelo('logos').space_padrao` devolve o id · ✔ um teste afirma que **nenhum id de space está escrito em `src/`** · ✔ selo sem `space_padrao` (hoje, nenhum dos quatro) é **recusado com a frase que diz onde preencher**, não ignorado |
-| 4b.2 | `core/clickup/tarefas.ts`: a varredura paginada do `GET /team/{id}/task`, com `space_ids[]` repetido para os quatro, **janela `[-30d, +30d]`** em `due_date_gt`/`due_date_lt`, `include_closed=false`, `subtasks` **explícito**. Passa pelo cliente da 3a.1 — logo tem balde, retry e 429 de graça | ✔ **uma** varredura responde os três números, e o teste afirma que trocar de recorte **não dispara requisição** · ✔ **o tipo do status é filtrado aqui, não na tela**: `done` e `closed` fora, e há um teste com tarefa `done` vencida afirmando que ela **não** conta como vencida — é o defeito que a primeira medição tinha · ✔ a última página é detectada por `last_page`, com caso para "exatamente 100 na última" (contar `length < 100` erraria aí) · ✔ **teto de páginas com recusa**: acima dele a resposta diz que o acervo passou do que o ▲14 mediu e **o que estreitar** — menos spaces, janela menor —, em vez de varrer calado. A saída não é mais o Python (**▲16**): passar do teto pede medição nova e decisão sobre onde o acervo histórico mora |
-| 4b.3 | `consultar_status`, a ferramenta — **o texto primeiro** (§3.4). Devolve os recortes pré-calculados na mesma varredura (vencidas no mês, esta semana, próximos 30 dias, e o **em aberto** como denominador), por selo e por pessoa, mais detalhe **limitado** | ✔ o teste da 3a.6 roda para esta ferramenta também: cabe nos **80 mil caracteres** do Claude Code · ✔ as **571 tarefas cruas nunca cruzam a fronteira do MCP** — o que sai é agregado, e isso é medido · ✔ o texto sozinho tem os três números e os cinco maiores por pessoa |
-| 4b.4 | A dash `status`: chips de selo, chips de pessoa, seletor de janela, e os **dois gráficos** (tarefas por pessoa · vencidas por pessoa) em **SVG inline desenhado à mão** — biblioteca de chart é origem externa e a CSP recusa (armadilha 3). Barra **horizontal**, porque os nomes são longos: a 1.5 descobriu isso com `Gustavo Sanches Moreira Osório` | ✔ **todo** filtro é local: zero `callServerTool` depois da resposta inicial · ✔ o número de **tarefas sem responsável** está na tela ao lado dos gráficos, não em nota de pé — são 68 das 275, um quarto do denominador · ✔ `subtasks` à vista, porque incluir ou não muda todos os números · ✔ os **status de tipo `custom`** aparecem listados com a contagem de cada (§P8b.1, achado 3) |
-| 4b.5 | A guarda do orçamento: um teste que afirma que a dash inteira custa **≤ 8 requisições** e que ela **não pode** rebaixar o balde abaixo da reserva de escrita do `aplicar` | ✔ a violação plantada (uma varredura sem teto de páginas) **reprova** · ✔ com uma execução ativa, `consultar_status` **recusa ou degrada dizendo**, em vez de roubar ficha de quem está criando |
+| 4b.1 ✔ | Os quatro `space_padrao` entram no `selos.yaml` **por delta da fase 1**, não por edição à mão — é a maquinaria que já existe e que gera o commit legível. E o mapa selo→space passa a ser **lido do cadastro**, nunca constante em código: é dado de equipe (§4.1) | ✔ `lerSelo('logos').space_padrao` devolve o id · ✔ um teste afirma que **nenhum id de space está escrito em `src/`** · ✔ selo sem `space_padrao` (hoje, nenhum dos quatro) é **recusado com a frase que diz onde preencher**, não ignorado |
+| 4b.2 ✔ | `core/clickup/tarefas.ts`: a varredura paginada do `GET /team/{id}/task`, com `space_ids[]` repetido para os quatro, **janela `[-30d, +30d]`** em `due_date_gt`/`due_date_lt`, `include_closed=false`, `subtasks` **explícito**. Passa pelo cliente da 3a.1 — logo tem balde, retry e 429 de graça | ✔ **uma** varredura responde os três números, e o teste afirma que trocar de recorte **não dispara requisição** · ✔ **o tipo do status é filtrado aqui, não na tela**: `done` e `closed` fora, e há um teste com tarefa `done` vencida afirmando que ela **não** conta como vencida — é o defeito que a primeira medição tinha · ✔ a última página é detectada por `last_page`, com caso para "exatamente 100 na última" (contar `length < 100` erraria aí) · ✔ **teto de páginas com recusa**: acima dele a resposta diz que o acervo passou do que o ▲14 mediu e **o que estreitar** — menos spaces, janela menor —, em vez de varrer calado. A saída não é mais o Python (**▲16**): passar do teto pede medição nova e decisão sobre onde o acervo histórico mora |
+| 4b.3 ✔ | `consultar_status`, a ferramenta — **o texto primeiro** (§3.4). Devolve os recortes pré-calculados na mesma varredura (vencidas no mês, esta semana, próximos 30 dias, e o **em aberto** como denominador), por selo e por pessoa, mais detalhe **limitado** | ✔ o teste da 3a.6 roda para esta ferramenta também: cabe nos **80 mil caracteres** do Claude Code · ✔ as **571 tarefas cruas nunca cruzam a fronteira do MCP** — o que sai é agregado, e isso é medido · ✔ o texto sozinho tem os três números e os cinco maiores por pessoa |
+| 4b.4 ✔ | A dash `status`: chips de selo, chips de pessoa, seletor de janela, e os **dois gráficos** (tarefas por pessoa · vencidas por pessoa) em **SVG inline desenhado à mão** — biblioteca de chart é origem externa e a CSP recusa (armadilha 3). Barra **horizontal**, porque os nomes são longos: a 1.5 descobriu isso com `Gustavo Sanches Moreira Osório` | ✔ **todo** filtro é local: zero `callServerTool` depois da resposta inicial · ✔ o número de **tarefas sem responsável** está na tela ao lado dos gráficos, não em nota de pé — são 68 das 275, um quarto do denominador · ✔ `subtasks` à vista, porque incluir ou não muda todos os números · ✔ os **status de tipo `custom`** aparecem listados com a contagem de cada (§P8b.1, achado 3) |
+| 4b.5 ✔ | A guarda do orçamento: um teste que afirma que a dash inteira custa **≤ 8 requisições** e que ela **não pode** rebaixar o balde abaixo da reserva de escrita do `aplicar` | ✔ a violação plantada (uma varredura sem teto de páginas) **reprova** · ✔ com uma execução ativa, `consultar_status` **recusa ou degrada dizendo**, em vez de roubar ficha de quem está criando |
 
 ### P8b.1 As três armadilhas de contagem desta fase
 
@@ -1949,6 +1960,43 @@ interativa**, por três razões de mecânica:
    já chegou por `ontoolresult`. Clicar num chip é filtro de array.
 3. **O payload cabe** — agregado é dezenas de linhas, não 571 tarefas (4b.3).
 
+### P8b.3 O que a 4b entregou, e as três decisões que ela tomou
+
+**Feito em 28/10/2026**, com **28 testes** novos e a dash `status` em `apps/`. O caminho é o que o
+▲14 desenhou — uma varredura, recortes locais, agregado na fronteira — e três coisas que o plano
+não decidia por inteiro ficaram decididas no caminho:
+
+- **Nasceu um quinto delta, `definir_space_do_selo`.** A 4b.1 pedia que os quatro `space_padrao`
+  entrassem "pela maquinaria que já existe", e os quatro deltas da fase 1 só mexem na grade — um
+  delta que existisse apenas no núcleo não teria como ser chamado por ninguém. Ele é pequeno e chato
+  como os outros quatro, pelo mesmo motivo, e **escreve o campo junto do `nome`** em vez de no fim do
+  mapa: o `setIn` do `yaml` acrescenta no fim, e no fim do bloco de um selo ficam as quinze linhas da
+  grade. Os quatro ids entraram por ele, em quatro commits legíveis.
+- **A dash cobre todos os selos com `space_padrao`, não uma lista de quatro.** É a consequência de
+  "ler do cadastro" levada ao pé da letra, e o `teste` aparece junto — porque ele **é** um selo deste
+  cadastro. Custa zero requisição a mais (`space_ids[]` é repetível) e é o que faz a promessa do §P8b
+  valer: selo novo com `space_padrao` entra na dash **sem uma linha de código nova**. Dois selos
+  apontando para o mesmo space **recusam**, porque a tarefa contaria duas vezes e o `space.id` dela
+  não tem como desempatar.
+- **O que cruza a fronteira é um cubo `selo × pessoa`, não uma lista de tarefas.** Era a parte que a
+  4b.3 e a 4b.4 pediam junto sem dizer como: "agregado" e "todo filtro é local" só fecham se o
+  agregado tiver a granularidade dos filtros. Com os quatro recortes por célula, chip de selo, chip
+  de pessoa e seletor de janela são contas sobre ~100 linhas — e a view **não tem `callServerTool`
+  nenhum**, o que é teste. O detalhe das vinte com vencimento mais antigo é a única parte da resposta
+  que fala de tarefa, e nenhum id de tarefa sai: não há o que fazer com ele sem uma ferramenta de
+  escrita de tarefa, e este escopo não tem nenhuma.
+
+E uma armadilha de contagem **nova**, que a 4b.4 achou e que não estava no §P8b.1: **o número grande
+do topo não pode sair do cubo.** Somar as células dá mais que o denominador, porque tarefa com dois
+responsáveis está em duas — então a manchete vem da contagem **por selo** quando não há filtro de
+pessoa, e do cubo só quando há (e aí "as tarefas dela" é exatamente o que se quer). É o achado 1 do
+§P8b.1 mordendo no lugar mais caro possível, que é o número que alguém lê primeiro.
+
+A guarda da 4b.5 afirma a **soma**, e não dois números soltos: `8` de orçamento mais `7` de reserva
+são os `15` de `capacidadeDoBalde(85)`. Subir o teto sem mexer na reserva é exatamente como esta dash
+passaria a tomar 429 de quem está criando tarefa — e, enquanto houver execução ativa, ela **recusa
+antes de gastar a primeira ficha**, com o id da execução e o que fazer no lugar (▲12).
+
 ---
 
 ## P9. Caminho crítico
@@ -1962,14 +2010,14 @@ F0 (fundação) ──┘   0.1 ✔                                             
    └── 0.8/B3 teste de 10 min ✔ (27/10) ───────────────────> F4 (apps) <────────────┘
                                                                   │
                                                             4.1 ✔ (andaime) → 4.2 ✔ (dash do plano)
-                                                                  │
-                                                                  └──> F4b (status, ▲14)
+                                                                  │          4.3 · 4.4 · 4.5 · 4.6
+                                                                  └──> F4b ✔ (status, ▲14 — 28/10)
 ```
 
-A **F4b** pende só da **4.1** — o andaime de arquivo único, **fechado em 27/10/2026**, como a
-**4.2**. As views 4.3 a 4.5 e a dash de status são
-frentes independentes: se houver duas pessoas, é o segundo ponto do projeto em que a segunda rende
-(o primeiro foi 3a.1/3a.2).
+A **F4b** pendia só da **4.1** — o andaime de arquivo único, fechado em 27/10/2026 — e **fechou em
+28/10/2026**, com as cinco tarefas. O que resta da fase 4 são as views **4.3, 4.4 e 4.5** e o teste
+de §3.4 da **4.6**: três frentes independentes entre si, e independentes do que já está de pé. Se
+houver duas pessoas, é o segundo ponto do projeto em que a segunda rende (o primeiro foi 3a.1/3a.2).
 
 Dá para paralelizar pouco, e vale dizer onde: **0.7 e 0.8 são independentes de todo o resto** e
 podem sair hoje; **1.5 (a resolução dos nomes do CSV)** é trabalho humano que roda em paralelo com

@@ -1,0 +1,31 @@
+<!doctype html>
+<!--
+  A dash de status (tarefa 4b.4) — a quinta view, e a que **emenda** o §11 do
+  escopo: o ▲14 é a justificativa e a medição que a autorizam.
+
+  O que ela responde: o que está vencido, o que vence nesta semana, quantas estão
+  em aberto, e como isso se distribui por pessoa — nos spaces de selo que o
+  cadastro declara. **Nada aqui escreve no ClickUp.**
+
+  É UMA dash interativa, e não uma por selo (P8b.2): os quatro spaces custam o
+  mesmo que um numa consulta só, o dado já chegou por `ontoolresult`, e clicar num
+  chip é filtro de array. Nenhum controle gasta requisição.
+
+  Nenhum `src=` ou `href=` para fora, e nenhuma biblioteca de gráfico: a CSP do
+  iframe é deny-by-default (armadilha 3), então os dois gráficos são SVG inline
+  desenhado à mão. A guarda é tests/apps.test.ts, que lê o HTML construído.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clickup-mcp — status</title>
+  </head>
+  <body>
+    <main id="raiz">
+      <h1>Status das tarefas</h1>
+      <p class="cu-fraco">Esperando o resultado do <code>consultar_status</code>…</p>
+    </main>
+    <script type="module" src="./status.ts"></script>
+  </body>
+</html>

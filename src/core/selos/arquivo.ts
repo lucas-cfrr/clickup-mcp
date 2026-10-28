@@ -188,6 +188,34 @@ export function escreverCelula(
   documento.setIn([selo, 'grade', linha], no);
 }
 
+/**
+ * Escreve o `space_padrao` de um selo (4b.1), **junto do `nome`** e entre aspas
+ * simples.
+ *
+ * As duas coisas são sobre leitura, não sobre YAML. O `setIn` do `yaml`
+ * acrescenta a chave no fim do mapa, e no fim do mapa de um selo ficam as 15
+ * linhas da grade: o campo que diz em que space aquele selo nasce apareceria
+ * **depois** da grade inteira, longe do cabeçalho onde alguém o procura. E a
+ * aspa é a mesma do `teste`, que foi escrita à mão — id de space é só dígitos, e
+ * sem aspas o YAML o leria como número, que é o que o schema recusa.
+ */
+export function escreverSpacePadrao(documento: Document, selo: string, spaceId: string): void {
+  const no = documento.createNode(spaceId);
+  (no as { type?: string }).type = 'QUOTE_SINGLE';
+
+  const mapa = documento.getIn([selo]) as { items?: { key?: { value?: unknown } }[] } | undefined;
+  const itens = mapa?.items;
+  const ehNova = itens !== undefined && itens.every((par) => par.key?.value !== 'space_padrao');
+
+  documento.setIn([selo, 'space_padrao'], no);
+
+  // Só a chave NOVA é movida: a que já existe fica onde quem escreveu a pôs.
+  if (!ehNova || itens === undefined) return;
+  const par = itens.pop();
+  if (par === undefined) return;
+  itens.splice(itens.findIndex((p) => p.key?.value === 'nome') + 1, 0, par);
+}
+
 /** Uma pessoa como item de célula, no mesmo estilo compacto. */
 export function noDePessoa(documento: Document, pessoa: Pessoa): unknown {
   const no = documento.createNode({ ...pessoa });

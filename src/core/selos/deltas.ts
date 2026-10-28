@@ -1,5 +1,7 @@
 /**
- * Tarefa 1.6: os quatro deltas do §4.4.
+ * Tarefa 1.6: os quatro deltas do §4.4 — e, desde a 4b.1, um quinto para o
+ * `space_padrao`, que é o único campo de selo fora da grade que uma ferramenta
+ * escreve.
  *
  * **Por que delta e não "atualizar selo".** Um modelo que recebe o objeto inteiro
  * reenvia o que ele *acha* que havia, e a linha que ele não conhecia some sem
@@ -18,7 +20,7 @@
  *   silenciosamente ignorada pela API (§4.3).
  */
 import type { Ambiente } from '../ambiente.ts';
-import { editarSeloComCommit, escreverCelula, lerSelo, noDePessoa } from './arquivo.ts';
+import { editarSeloComCommit, escreverCelula, escreverSpacePadrao, lerSelo, noDePessoa } from './arquivo.ts';
 import type { GitSelos } from './git.ts';
 import { ErroEsperado } from '../erros.ts';
 import { type CandidatoAMembro, normalizar, resolverUsuarios } from './nomes.ts';
@@ -39,6 +41,20 @@ export interface ResultadoDoDelta {
   readonly detalhe: string;
   readonly selo: string;
   readonly linha: string;
+}
+
+/**
+ * O resultado do delta de space (4b.1). Tem forma própria, e não `linha`
+ * vazia: `space_padrao` não é célula da grade, e um campo em branco num registro
+ * de delta é o tipo de coisa que alguém lê como "não sei qual linha".
+ */
+export interface ResultadoDoSpace {
+  readonly mudou: boolean;
+  readonly commit: string | undefined;
+  readonly mensagem: string;
+  readonly detalhe: string;
+  readonly selo: string;
+  readonly spacePadrao: string;
 }
 
 interface Comum {
@@ -234,6 +250,75 @@ export function desatribuirPessoa(
     detalhe: `${saindo.nome} (id ${saindo.id}) saiu de ${linha} do selo '${slug}'.`,
     selo: slug,
     linha,
+  };
+}
+
+/**
+ * O quinto delta, da 4b.1: o `space_padrao` de um selo.
+ *
+ * Ele existe para que os quatro ids de space entrem no cadastro **pela
+ * maquinaria que já existe** — recusa arquivo sujo, valida o resultado e termina
+ * em um commit legível (`selo(logos): space_padrao <id>`) — e não por
+ * edição à mão, que é o caminho em que ninguém sabe depois quem pôs aquele número
+ * nem contra o que ele foi conferido.
+ *
+ * É pequeno e chato pelo mesmo motivo dos outros quatro: um `atualizar_selo`
+ * genérico apagaria em silêncio o que quem chama não sabia que existia.
+ *
+ * **Não confere o id contra a API.** Quem faz isso é `arvore`, que é de onde o id
+ * se copia, e a conferência aqui custaria uma requisição para cada delta — além
+ * de pôr o núcleo a falar com a rede, que é o que a fronteira do `check:core`
+ * impede. O que existe é a recusa de forma: o schema só aceita dígitos.
+ */
+export function definirSpaceDoSelo(opcoes: {
+  readonly ambiente: Ambiente;
+  readonly selo: string;
+  readonly space: string;
+  readonly git: GitSelos;
+}): ResultadoDoSpace {
+  const { slug, selo } = lerSelo(opcoes.ambiente, opcoes.selo);
+  const novo = opcoes.space.trim();
+
+  if (!/^\d+$/.test(novo)) {
+    throw new ErroEsperado(
+      `'${opcoes.space}' não é um id de space do ClickUp.`,
+      'O id é só dígitos. Ele sai do `arvore` sem argumento, na forma `space:<id>` — copie a parte ' +
+        'depois dos dois-pontos.',
+    );
+  }
+
+  const mensagem = `selo(${slug}): space_padrao ${novo}`;
+  if (selo.space_padrao === novo) {
+    return {
+      mudou: false,
+      commit: undefined,
+      mensagem,
+      detalhe: `o selo '${slug}' já aponta para o space ${novo} e nada foi mudado.`,
+      selo: slug,
+      spacePadrao: novo,
+    };
+  }
+
+  const anterior = selo.space_padrao;
+  const r = editarSeloComCommit({
+    ambiente: opcoes.ambiente,
+    git: opcoes.git,
+    mensagem,
+    mutacao: (documento) => {
+      escreverSpacePadrao(documento, slug, novo);
+      return true;
+    },
+  });
+
+  return {
+    ...r,
+    mensagem,
+    detalhe:
+      anterior === undefined
+        ? `o selo '${slug}' passou a ter o space ${novo} como padrão.`
+        : `o space padrão do selo '${slug}' foi de ${anterior} para ${novo}.`,
+    selo: slug,
+    spacePadrao: novo,
   };
 }
 
