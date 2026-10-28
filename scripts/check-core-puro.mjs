@@ -11,7 +11,7 @@
  * O motivo de valer a guarda: é o que garante que a ferramenta MCP e o app
  * chamem a MESMA função do core, em vez de duas implementações que divergem.
  *
- * **As duas últimas regras são o ▲1 do `docs/DIVIDA-TECNICA.md`**: o núcleo não
+ * **As duas últimas regras são a do ambiente na borda**: o núcleo não
  * lê o ambiente, nem direto (`process.env`) nem pela porta dos fundos
  * (importando `src/lib/config.ts`, que é quem lê). Sem a segunda, a primeira
  * seria teatro — era exatamente por `lib/config.ts` que `destino.ts`,

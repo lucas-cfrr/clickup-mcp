@@ -147,5 +147,5 @@ export function validarSelos(dados: unknown, caminho: string): ArquivoDeSelos {
 }
 
 const DICA_DO_FORMATO =
-  'O formato está documentado no topo do próprio arquivo e em §4.1 do docs/ESCOPO-V3.md. ' +
+  'O formato está documentado no topo do próprio arquivo e em §4.1 do PROJETO.md. ' +
   'Para desfazer uma edição à mão:  git checkout -- selos/selos.yaml';

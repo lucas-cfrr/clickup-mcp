@@ -7,7 +7,7 @@
  * antes de alguém pensar em perguntar) e se o teste de dez minutos que destrava
  * a fase 4 continua pendente.
  *
- * Não lista tarefa do plano: `PLANO-IMPLEMENTACAO.md` marca "feita" em prosa e
+ * Não lista tarefa do plano: `PROJETO.md` marca "feita" em prosa e
  * em tabela, e um parser de prosa erra com cara de autoridade. O ponteiro é
  * melhor que o palpite.
  */
@@ -56,6 +56,6 @@ try {
   // README ausente não é assunto de um hook de contexto.
 }
 
-linhas.push('', 'Ordem de trabalho e caminho crítico: PLANO-IMPLEMENTACAO.md §9. Escopo: docs/ESCOPO-V3.md.');
+linhas.push('', 'Escopo e plano: PROJETO.md — Parte I o que o produto é, Parte II a ordem (§P9 é o caminho crítico).');
 
 contar('SessionStart', linhas.join('\n'));

@@ -149,4 +149,15 @@ describe('host', () => {
     expect(identificarHost(undefined).renderizaApp).toBe(false);
     expect(identificarHost('algum-host-novo').nome).toBe('outro');
   });
+
+  it('o modo agente do Claude é reconhecido pelo prefixo, com o conector no fim', () => {
+    // `local-agent-mode-clickup` foi o que o handshake trouxe em 27/10/2026, e o
+    // sufixo é o nome do conector: casar a string inteira daria um host novo a
+    // cada servidor acoplado, e todos cairiam em `outro` — que diz que NÃO
+    // renderiza app, quando este renderiza.
+    const agente = identificarHost('local-agent-mode-clickup');
+    expect(agente.nome).toBe('claude-agent-mode');
+    expect(agente.renderizaApp).toBe(true);
+    expect(identificarHost('local-agent-mode-outro-servidor').nome).toBe('claude-agent-mode');
+  });
 });

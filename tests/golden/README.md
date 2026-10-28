@@ -1,7 +1,7 @@
 # Golden files — a especificação executável do porte
 
 Gerados em **23/10/2026** pelo `--dry-run` do `cucli`, antes de existir uma linha de TypeScript.
-São a referência da **tarefa 2.6** do [`PLANO-IMPLEMENTACAO.md`](../../PLANO-IMPLEMENTACAO.md): o
+São a referência da **tarefa 2.6** do [`PROJETO.md`](../../PROJETO.md): o
 `buildPlan` em TS tem de reproduzi-los.
 
 ## Como foram gerados, exatamente

@@ -1,10 +1,10 @@
 ---
-description: Diz onde o trabalho está no PLANO-IMPLEMENTACAO.md — o que fechou, o que falta, o que destrava o quê
+description: Diz onde o trabalho está na Parte II do PROJETO.md — o que fechou, o que falta, o que destrava o quê
 argument-hint: "[número da fase, ex.: 3b]"
 allowed-tools: Read, Grep, Bash(git log*)
 ---
 
-Leia `PLANO-IMPLEMENTACAO.md` e responda sobre a fase $1 (sem argumento: a fase em que o trabalho
+Leia a **Parte II** do `PROJETO.md` e responda sobre a fase $1 (sem argumento: a fase em que o trabalho
 está, inferida do `git log` e das tabelas).
 
 Responda em três partes, curtas:

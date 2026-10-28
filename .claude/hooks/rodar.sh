@@ -4,7 +4,7 @@
 # Não é zelo: esta máquina é NixOS sem `nix-ld`, e binário pré-compilado para
 # Linux genérico morre com "Could not start dynamically linked executable" — foi
 # o que tirou o `biome` do repo (ver docs/dependencias.md) e é o risco que o §10
-# do PLANO-IMPLEMENTACAO.md já lista. Um hook que não roda é pior que hook
+# do PROJETO.md já lista. Um hook que não roda é pior que hook
 # nenhum: ele falha em silêncio e a sensação de proteção fica.
 #
 # Uso: .claude/hooks/rodar.sh <script.mjs>

@@ -34,6 +34,7 @@ const LEITURAS: Readonly<Record<string, Record<string, unknown>>> = {
   validar_template: {},
   planejar: { template: 'box-do-mes', selo: 'teste', start: '2026-11-01' },
   minhas_execucoes: {},
+  diagnostico_de_app: {},
 };
 
 interface Divergencia {
@@ -109,18 +110,48 @@ async function conversar(): Promise<{
       if (typeof msg.id === 'number') respostas.set(msg.id, msg as never);
     }
   });
-  // O log do servidor vai para `stderr` (armadilha 1): aqui ele não interessa.
-  filho.stderr.resume();
+  // O log do servidor vai para `stderr` (armadilha 1). Ele não entra na asserção
+  // — mas guardar as últimas linhas é o que faz "o servidor não respondeu" dizer
+  // POR QUE não respondeu, em vez de deixar quem lê adivinhar.
+  let erroDoFilho = '';
+  filho.stderr.on('data', (d: Buffer) => {
+    erroDoFilho = (erroDoFilho + d.toString()).slice(-2000);
+  });
+
+  // Morrer e ficar mudo são diagnósticos OPOSTOS, e tratá-los como um só é o que
+  // fazia esta guarda reprovar com a frase errada. Servidor que quebra no boot
+  // sai com código e deixa rastro no `stderr`: isso é defeito, e a falha tem de
+  // ser imediata. Servidor VIVO e sem resposta, com a suíte rodando 24 arquivos
+  // em 8 núcleos, é fome de CPU — e aí o que se espera é mais tempo, não outra
+  // conclusão.
+  let saiu: { codigo: number | null; sinal: string | null } | undefined;
+  filho.on('exit', (codigo, sinal) => {
+    saiu = { codigo, sinal };
+  });
 
   const enviar = (o: unknown) => filho.stdin.write(`${JSON.stringify(o)}\n`);
   const esperar = async (id: number): Promise<Record<string, never>> => {
-    const ate = Date.now() + 20_000;
+    // 50 s contra os 60 s do `it`: o prazo existe para virar frase legível, não
+    // para medir desempenho. O boot custa ~350 ms numa máquina ociosa — se
+    // estourar isto com o filho vivo, o que faltou foi CPU, e a frase diz isso.
+    const ate = Date.now() + 50_000;
     while (Date.now() < ate) {
       const r = respostas.get(id);
       if (r !== undefined) return r;
+      if (saiu !== undefined) {
+        throw new Error(
+          `o servidor MORREU antes de responder o id ${id} ` +
+            `(código ${saiu.codigo}, sinal ${saiu.sinal}) — isto é defeito de boot.\n` +
+            `stderr do filho:\n${erroDoFilho}`,
+        );
+      }
       await new Promise((s) => setTimeout(s, 25));
     }
-    throw new Error(`o servidor não respondeu o id ${id}`);
+    throw new Error(
+      `o servidor continuava VIVO e mudo 50 s depois, sem responder o id ${id}. ` +
+        `O boot custa ~350 ms ocioso, então isto é máquina saturada, não protocolo — ` +
+        `rode este arquivo sozinho para confirmar.\nstderr do filho:\n${erroDoFilho}`,
+    );
   };
 
   try {

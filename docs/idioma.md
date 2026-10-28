@@ -42,9 +42,9 @@ A alternativa descartada foi **renomear para inglês em PR separado, com a parid
 a descartou não foi o esforço: foi que o resultado seria pior em algo que importa (ninguém olha
 `toMs` e acha `_to_ms` depois), para ganhar consistência com uma frase, não com um leitor.
 
-Vale dizer o que **não** mudou: o `ESCOPO.md` e o `ESCOPO-V2.md` continuam com a redação antiga, de
+Vale dizer o que **não** mudou: os escopos v1 e v2, hoje só no histórico do git, ficaram com a redação antiga, de
 propósito — são versões superadas, e reescrevê-las seria apagar o registro de que a regra foi outra.
-A §9.3 do `ESCOPO-V3.md` e o `CLAUDE.md`, que são os documentos em vigor, estão atualizados.
+A §9.3 do `PROJETO.md` e o `CLAUDE.md`, que são os documentos em vigor, estão atualizados.
 
 ## O que `check-idioma.mjs` faz, em uma frase
 

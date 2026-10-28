@@ -1,0 +1,28 @@
+<!doctype html>
+<!--
+  A dash do `planejar` (tarefa 4.2) — a primeira das quatro views do §3.3.
+
+  O que ela existe para mostrar, e nesta ordem: o CUSTO em requisições (§8.2: é o
+  número com que se decide aplicar um selo agora e os outros depois), a árvore com
+  datas legíveis e responsáveis por nome, QUAL LINHA DO SELO CASOU com qual tarefa
+  — que é a mitigação da armadilha do "contém" — a origem de cada variável, e o
+  botão que chama `aplicar` com o `plan_hash`.
+
+  Nenhum `src=` ou `href=` para fora: a CSP do iframe é deny-by-default
+  (armadilha 3) e o `vite-plugin-singlefile` embute script e CSS. A guarda é
+  tests/apps.test.ts, que lê o HTML construído.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clickup-mcp — plano</title>
+  </head>
+  <body>
+    <main id="raiz">
+      <h1>Plano</h1>
+      <p class="cu-fraco">Esperando o resultado do <code>planejar</code>…</p>
+    </main>
+    <script type="module" src="./plano.ts"></script>
+  </body>
+</html>

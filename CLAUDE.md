@@ -4,8 +4,8 @@
 
 Antes de mexer em `src/`, em `schema/`, nas guardas de `scripts/` ou nos golden files. O que está
 aqui é o que **não se deduz do código**: as armadilhas e o porquê de decisões que, de fora, parecem
-arbitrárias. O escopo inteiro está em [`docs/ESCOPO-V3.md`](docs/ESCOPO-V3.md) e a ordem de trabalho
-em [`PLANO-IMPLEMENTACAO.md`](PLANO-IMPLEMENTACAO.md) — este arquivo não os repete.
+arbitrárias. O escopo e a ordem de trabalho estão em [`PROJETO.md`](PROJETO.md) — Parte I o que o produto é,
+Parte II em que ordem, com os ▲ no §P2. Este arquivo não os repete.
 
 ## As quatro armadilhas
 
@@ -26,6 +26,21 @@ pessoas a todas as tarefas do template.
 externos. Daí: HTML de **arquivo único** (`vite-plugin-singlefile`), zero origem externa, e o app
 **não faz `fetch` para nada** — todo dado entra por `ontoolresult` e `app.callServerTool()`. E
 **nada de `ui.domain`**: não existe para servidor local stdio. (Fase 4.)
+
+E duas coisas medidas no host em 27/10/2026, que economizam uma tarde cada. A primeira: **o texto que
+chega ao app não é o mesmo nos dois caminhos.** Por `callServerTool` vem a prosa do `comoTexto` da
+ferramenta; por `ontoolresult` vem o `structuredContent` serializado em JSON. Quem monta o bloco
+encaminhado é o host. Então **view lê `estruturado()`**, e o texto fica para falha e depuração — uma
+tela montada a partir do texto funciona no botão e mostra JSON cru na primeira abertura. (O §3.4 não
+muda: lá o texto é o que vai para quem **não** tem app, e esse caminho não passa pelo host do
+iframe.)
+
+A segunda morde na hora de construir: o `vite-plugin-singlefile` só desliga o code
+splitting quando o build tem **uma** entrada. Com as views dividindo `apps/comum/`, um build
+multi-entrada deixaria o chunk compartilhado fora do HTML — e isso não falha no build, falha como app
+que não renderiza na máquina de outra pessoa. Daí `scripts/construir-apps.mjs` rodar **um build por
+view**, e a guarda ler o HTML construído. O fonte das dashes mora em `apps/`, fora de `src/`, porque é
+o único código do repo que roda no navegador e não no processo do servidor.
 
 **4. As datas usam meio-dia local.** `toMs` combina a data com 12:00 **local** para o fuso não
 deslocar o dia exibido no ClickUp. Consequência: os testes **só passam com `TZ=America/Sao_Paulo`**,
@@ -68,6 +83,7 @@ não tem o nosso contexto.
 | Golden file nunca reformatado | `.prettierignore` + `tests/golden.test.ts` | Reformatar é apagar a especificação. Aconteceu em 23/10/2026 |
 | Cópia de outro repo tem procedência | `check:copias` | Casa a tabela de `docs/copias.md` com o cabeçalho `origem: … @ data` nas DUAS direções: lista errada é pior que lista nenhuma |
 | Dependência nova tem justificativa | `check:dependencias` + `--frozen-lockfile` | O lockfile já tinha guarda; a linha em `docs/dependencias.md` com motivo e alternativa descartada não tinha |
+| HTML de app sem **nenhuma** origem externa | `tests/apps.test.ts`, lendo o HTML **construído** | Armadilha 3. Quem introduz origem externa num app quase nunca escreve a URL à mão: ela entra pelo `vite`, como chunk que não foi inlinado. Olhar o fonte aprovaria exatamente esses casos |
 | Prosa em pt-BR | `check:idioma` | Conta palavra funcional inglesa por bloco de comentário. **Não** julga identificador — a regra dele é "vem de fora?", e é revisão: ver `docs/idioma.md` |
 
 ## O harness de `.claude/`, e o que ele recusa
@@ -98,7 +114,7 @@ não reprova é pior que guarda nenhuma, porque dá a sensação de estar proteg
 ## O que parece dívida e é decisão
 
 Cinco coisas que uma análise crítica levanta e que **não** se conserta. Estão aqui para ninguém
-"arrumar" na próxima passada — era o §8 do `docs/DIVIDA-TECNICA.md`, que foi retirado quando o que
+"arrumar" na próxima passada — era o §8 de um `DIVIDA-TECNICA.md` que nunca existiu neste repo, retirado quando o que
 nele era trabalho virou issue. Isto não era trabalho: é guarda contra trabalho indesejado.
 
 - **Os quatro deltas, em vez de um `atribuir_selo` genérico.** Um modelo que recebe o objeto inteiro
@@ -121,7 +137,8 @@ nele era trabalho virou issue. Isto não era trabalho: é guarda contra trabalho
 
 Servidor HTTP, porta de rede, login, sessão, papéis, cofre de token cifrado, e qualquer ferramenta
 que receba ou devolva o token. Se a resposta para um problema parecer "subir um HTTP em localhost",
-a resposta está errada: é voltar ao `ESCOPO-V2.md`, que a premissa de MCP local descartou.
+a resposta está errada: é voltar ao desenho v2 (só no histórico do git), que a premissa de MCP
+local descartou — o §0 do `PROJETO.md` lista o que ela removeu.
 
 Também não existe: ferramenta que **apague** algo no ClickUp, em nenhuma versão deste escopo.
 
