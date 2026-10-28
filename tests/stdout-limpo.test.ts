@@ -167,6 +167,16 @@ describe('verificações de boot', () => {
    * que não tem conserto depois — o token já foi lido por quem quer que tenha
    * acesso ao arquivo.
    */
+  /**
+   * O boot que SOBE é morto **quando ele diz que subiu**, não depois de um prazo.
+   *
+   * O prazo fixo de 800 ms funcionava com a suíte pequena e passou a reprovar
+   * quando ela cresceu: o boot custa ~350 ms numa máquina ociosa, e com 28
+   * arquivos em 8 núcleos ele não cabe ali — a falha dizia "não subiu" quando o
+   * que faltou foi CPU. É o mesmo conserto que o teste de `stdout` deste arquivo
+   * já tinha recebido: **esperar a linha, não o relógio.** O teto que sobra existe
+   * só para a falha ter prazo em vez de pendurar o `it`.
+   */
   function subir(env: Record<string, string>): Promise<{ codigo: number | null; stderr: string }> {
     return new Promise((resolver, rejeitar) => {
       const filho = spawn('node', ['dist/server.js', '--stdio'], {
@@ -175,11 +185,20 @@ describe('verificações de boot', () => {
         stdio: ['pipe', 'pipe', 'pipe'],
       });
       let stderr = '';
-      filho.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
-      filho.on('error', rejeitar);
-      filho.on('exit', (codigo) => resolver({ codigo, stderr }));
-      // Se não morrer sozinho, é porque subiu: mata e reporta.
-      setTimeout(() => filho.kill(), 800);
+      // Teto generoso: quem decide o fim é a linha do servidor ou a morte dele.
+      const teto = setTimeout(() => filho.kill(), 8000);
+      filho.stderr.setEncoding('utf8').on('data', (d: string) => {
+        stderr += d;
+        if (/clickup-mcp no ar/.test(stderr)) filho.kill();
+      });
+      filho.on('error', (erro) => {
+        clearTimeout(teto);
+        rejeitar(erro);
+      });
+      filho.on('exit', (codigo) => {
+        clearTimeout(teto);
+        resolver({ codigo, stderr });
+      });
     });
   }
 

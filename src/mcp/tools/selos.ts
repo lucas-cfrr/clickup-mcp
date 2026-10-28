@@ -6,6 +6,7 @@ import { lerSelo, lerSelos } from '../../core/selos/arquivo.ts';
 import {
   adicionarTarefaAoSelo,
   atribuirPessoa,
+  definirSpaceDoSelo,
   desatribuirPessoa,
   removerTarefaDoSelo,
   type ResultadoDoDelta,
@@ -23,6 +24,18 @@ export const SAIDA_DELTA = z.object({
 });
 
 export type SaidaDeDelta = z.infer<typeof SAIDA_DELTA>;
+
+/** O delta de `space_padrao` (4b.1): sem `linha` e sem `celula`, que não há. */
+export const SAIDA_SPACE = z.object({
+  mudou: z.boolean(),
+  commit: z.string().optional(),
+  mensagem_do_commit: z.string(),
+  detalhe: z.string(),
+  selo: z.string(),
+  space_padrao: z.string(),
+});
+
+export type SaidaDeSpace = z.infer<typeof SAIDA_SPACE>;
 
 export const SAIDA_LISTAR = z.object({
   selos: z.array(
@@ -93,6 +106,33 @@ export const deltas = {
       }),
     ),
 };
+
+/** O quinto delta (4b.1): o `space_padrao`, que a dash de status lê do cadastro. */
+export function definirSpace(c: Contexto, selo: string, space: string): SaidaDeSpace {
+  const r = definirSpaceDoSelo({ ambiente: c.ambiente, selo, space, git: c.git });
+  return {
+    mudou: r.mudou,
+    ...(r.commit === undefined ? {} : { commit: r.commit }),
+    mensagem_do_commit: r.mensagem,
+    detalhe: r.detalhe,
+    selo: r.selo,
+    space_padrao: r.spacePadrao,
+  };
+}
+
+export function textoDoSpace(s: SaidaDeSpace): string {
+  const linhas = [
+    s.mudou ? `Feito, e commitado (${s.commit?.slice(0, 7)}): ${s.mensagem_do_commit}` : 'Nada mudou.',
+    s.detalhe,
+    '',
+    `O selo '${s.selo}' aponta para o space ${s.space_padrao}: é o destino padrão de um aplicar e o ` +
+      'recorte dele na dash de status.',
+  ];
+  if (s.mudou) {
+    linhas.push('', 'O commit está local. O `git push` é seu — a grade só é a mesma para todos depois dele.');
+  }
+  return linhas.join('\n');
+}
 
 /**
  * A célula **depois** do delta vai na resposta. É o que torna a conferência

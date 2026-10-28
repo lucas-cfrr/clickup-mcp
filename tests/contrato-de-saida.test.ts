@@ -35,6 +35,11 @@ const LEITURAS: Readonly<Record<string, Record<string, unknown>>> = {
   planejar: { template: 'box-do-mes', selo: 'teste', start: '2026-11-01' },
   minhas_execucoes: {},
   diagnostico_de_app: {},
+  // Sem token no CI ela recusa, e recusa é resposta legítima aqui — o que esta
+  // linha afirma é que a ferramenta da 4b.3 existe, está registrada e não
+  // derruba a conversa. O `outputSchema` dela é conferido em tests/status.test.ts,
+  // contra uma varredura falsa, que é o único jeito de exercitá-lo sem rede.
+  consultar_status: {},
 };
 
 interface Divergencia {

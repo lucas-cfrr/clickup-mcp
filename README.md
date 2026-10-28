@@ -7,10 +7,12 @@ pessoa**.
 Um processo, um arquivo SQLite, **nenhuma porta de rede escutando**. O escopo está em
 [`PROJETO.md`](PROJETO.md), que é escopo (Parte I) e plano (Parte II) num documento só.
 
-> **Estado: fases 0 a 3b fechadas.** Funcionam selo, templates, `planejar`, `arvore`, `aplicar`
-> (assíncrono, retomável, registrado), `conferir_selos` e `manutencao`. O que falta é a **fase 4**
-> (as dashes), **destravada em 27/10/2026** pelo teste de dez minutos do §3.5 — a última seção
-> deste arquivo.
+> **Estado: fases 0 a 3b fechadas, e a 4b também.** Funcionam selo, templates, `planejar`, `arvore`,
+> `aplicar` (assíncrono, retomável, registrado), `conferir_selos`, `manutencao` e
+> `consultar_status` — o que está vencido, a vencer e em aberto nos spaces de selo, com a dash
+> `status`. Da **fase 4** (as dashes) estão de pé o andaime e a dash do `plano`; faltam as views de
+> execução, grade e conferência. Ela foi **destravada em 27/10/2026** pelo teste de dez minutos do
+> §3.5 — a última seção deste arquivo.
 
 ## Pré-requisitos
 

@@ -65,16 +65,24 @@ import {
   validarTemplate,
 } from './tools/templates.ts';
 import {
+  definirSpace,
   deltas,
   lerSeloCompleto,
   listarSelos,
   SAIDA_DELTA,
   SAIDA_LER,
   SAIDA_LISTAR,
+  SAIDA_SPACE,
   textoDeLer,
   textoDeListar,
   textoDoDelta,
+  textoDoSpace,
 } from './tools/selos.ts';
+import {
+  comoTexto as textoDeStatusDeTarefas,
+  consultarStatus,
+  SAIDA as SAIDA_STATUS_DE_TAREFAS,
+} from './tools/consultar_status.ts';
 import { comoTexto, meuAcesso, SAIDA as SAIDA_MEU_ACESSO } from './tools/meu_acesso.ts';
 
 const VERSAO = '0.1.0';
@@ -613,6 +621,91 @@ export function criarServidor(ambiente: Ambiente): McpServer {
         }),
     );
   }
+
+  // O quinto delta (4b.1). Fica fora do laço porque a saída dele não tem `linha`
+  // nem `celula`: `space_padrao` não é célula da grade, e forçá-lo na mesma forma
+  // deixaria um campo em branco em todo registro de delta de space.
+  servidor.registerTool(
+    'definir_space_do_selo',
+    {
+      title: 'Definir o space padrão de um selo',
+      description:
+        'Guarda no cadastro o id do space do ClickUp a que o selo pertence. É o destino padrão de ' +
+        'um `aplicar` sem `destino` e o recorte do selo na dash de status — que lê o mapa selo → ' +
+        'space do cadastro, nunca de uma lista em código. O id sai do `arvore` sem argumento, na ' +
+        'forma `space:<id>`: passe só os dígitos. Termina em um commit; o `git push` é da pessoa. ' +
+        'Não confere o id contra a API e não cria nada no ClickUp.',
+      inputSchema: z.object({
+        selo: z.string().describe('O selo, por slug ou por nome.'),
+        space: z.string().describe('O id do space, só dígitos — a parte depois de `space:` no `arvore`.'),
+      }),
+      outputSchema: SAIDA_SPACE,
+    },
+    async (args) =>
+      responder('definir_space_do_selo', async () => {
+        const saida = definirSpace(
+          { ambiente, db: bancoDoServidor(), git: gitDosSelos(ambiente) },
+          args.selo,
+          args.space,
+        );
+        return { texto: textoDoSpace(saida), estruturado: saida };
+      }),
+  );
+
+  // A dash de status (fase 4b): leitura sob demanda do estado das tarefas, que
+  // **emenda** o §11 do escopo — o ▲14 é a justificativa e a medição que a
+  // autoriza. Com `_meta.ui`, como o `planejar`.
+  registerAppTool(
+    servidor,
+    'consultar_status',
+    {
+      title: 'Status das tarefas dos selos',
+      description:
+        'Lê, sob demanda, o que está vencido, o que vence nesta semana e quantas tarefas estão em ' +
+        'aberto nos spaces de selo do cadastro, com a distribuição por pessoa. "Em aberto" é o ' +
+        'denominador e quer dizer: tem data de vencimento E status de tipo diferente de done/closed ' +
+        '— tarefa sem data de vencimento não aparece em nenhum destes números. Uma varredura ' +
+        'paginada só, de até 8 requisições, responde todos os recortes; a janela é de 30 dias para ' +
+        'trás e 30 para frente. NÃO escreve nada, não sincroniza e não guarda cache: o número é o de ' +
+        'agora. Recusa enquanto houver uma execução do `aplicar` em andamento, porque as duas ' +
+        'dividem o teto de 100 requisições por minuto.',
+      inputSchema: z.object({
+        selos: z
+          .array(z.string())
+          .optional()
+          .describe('Um ou mais selos, por slug ou por nome. Sem isto, todos os do cadastro.'),
+        janela_dias: z
+          .number()
+          .int()
+          .positive()
+          .max(90)
+          .optional()
+          .describe('Metade da janela, em dias, para trás e para frente. Padrão: 30.'),
+        subtarefas: z
+          .boolean()
+          .optional()
+          .describe(
+            'Incluir subtarefas. Padrão: true. Muda TODOS os números — num posts-instagram é a ' +
+              'diferença entre contar o post e contar o trabalho.',
+          ),
+        limite: z
+          .number()
+          .int()
+          .positive()
+          .max(100)
+          .optional()
+          .describe('Quantas tarefas de vencimento mais antigo detalhar. Padrão: 20.'),
+      }),
+      outputSchema: SAIDA_STATUS_DE_TAREFAS,
+      _meta: { ui: { resourceUri: uriDoApp('status') } },
+    },
+    async (args) =>
+      responder('consultar_status', async () => {
+        const { cliente, db, tokenFp } = contextoDoClickUp(ambiente);
+        const saida = await consultarStatus({ ambiente, db, cliente, tokenFp }, args);
+        return { texto: textoDeStatusDeTarefas(saida), estruturado: saida };
+      }),
+  );
 
   servidor.registerTool(
     'manutencao',

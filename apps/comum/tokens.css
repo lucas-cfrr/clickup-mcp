@@ -266,3 +266,101 @@ h2 {
   color: var(--cu-sucesso);
   white-space: pre-wrap;
 }
+
+/*
+ * As peças da dash de status (4b.4).
+ *
+ * Os gráficos são **SVG inline desenhado à mão**: biblioteca de chart é origem
+ * externa, e a CSP do iframe é deny-by-default (armadilha 3). O que o CSS faz por
+ * eles é só cor e tipografia — a geometria está no `status.ts`, porque barra que
+ * depende de CSS para ter largura é barra que desaparece quando o host manda a
+ * variável dele.
+ */
+
+/* Os três números de manchete. Vencidas primeiro: é o que a dash existe para mostrar. */
+.cu-manchete {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cu-esp-2);
+  margin-bottom: var(--cu-esp-2);
+}
+
+.cu-manchete > div {
+  flex: 1 1 8rem;
+  padding: var(--cu-esp-2) var(--cu-esp-3);
+  border: 1px solid var(--cu-borda);
+  border-radius: var(--cu-raio);
+  background: var(--cu-fundo-2);
+}
+
+.cu-grande {
+  font-size: calc(var(--cu-titulo) * 1.6);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.cu-vencidas .cu-grande {
+  color: var(--cu-perigo);
+}
+
+/* Chip que liga e desliga um filtro. É botão de verdade: o filtro é local, e teclado também filtra. */
+.cu-filtro {
+  padding: 2px var(--cu-esp-2);
+  border: 1px solid var(--cu-borda);
+  border-radius: var(--cu-raio);
+  background: var(--cu-fundo-2);
+  color: var(--cu-texto-fraco);
+  font: inherit;
+  font-size: var(--cu-miudo);
+  cursor: pointer;
+}
+
+.cu-filtro[aria-pressed='true'] {
+  border-color: var(--cu-texto);
+  background: var(--cu-fundo-3);
+  color: var(--cu-texto);
+  font-weight: 600;
+}
+
+/* Os dois gráficos lado a lado, com as órfãs ao lado deles — não em nota de pé. */
+.cu-graficos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cu-esp-3);
+  align-items: flex-start;
+}
+
+.cu-grafico {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.cu-barra {
+  fill: var(--cu-texto-fraco);
+}
+
+.cu-barra-perigo {
+  fill: var(--cu-perigo);
+}
+
+.cu-rotulo-de-barra {
+  fill: var(--cu-texto);
+  font-family: var(--cu-fonte);
+  font-size: var(--cu-miudo);
+}
+
+.cu-valor-de-barra {
+  fill: var(--cu-texto-fraco);
+  font-family: var(--cu-fonte-mono);
+  font-size: var(--cu-miudo);
+}
+
+/* As sem responsável: um quarto do denominador, e por isso um bloco e não uma linha. */
+.cu-orfas {
+  flex: 0 1 12rem;
+  padding: var(--cu-esp-2) var(--cu-esp-3);
+  border: 1px solid var(--cu-borda);
+  border-left: 3px solid var(--cu-aviso);
+  border-radius: var(--cu-raio);
+  background: var(--cu-fundo-2);
+}

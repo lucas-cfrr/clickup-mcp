@@ -83,6 +83,7 @@ não tem o nosso contexto.
 | Golden file nunca reformatado | `.prettierignore` + `tests/golden.test.ts` | Reformatar é apagar a especificação. Aconteceu em 23/10/2026 |
 | Cópia de outro repo tem procedência | `check:copias` | Casa a tabela de `docs/copias.md` com o cabeçalho `origem: … @ data` nas DUAS direções: lista errada é pior que lista nenhuma |
 | Dependência nova tem justificativa | `check:dependencias` + `--frozen-lockfile` | O lockfile já tinha guarda; a linha em `docs/dependencias.md` com motivo e alternativa descartada não tinha |
+| Nenhum id de space do ClickUp escrito em `src/` | `tests/status.test.ts` | O mapa selo → space é **dado de equipe** e mora no `selos.yaml`, em git (4b.1). Id em código é a dash de status que não vê o selo novo até alguém editar TypeScript — e a guarda pegou o primeiro caso sozinha: um id de verdade num exemplo de comentário |
 | HTML de app sem **nenhuma** origem externa | `tests/apps.test.ts`, lendo o HTML **construído** | Armadilha 3. Quem introduz origem externa num app quase nunca escreve a URL à mão: ela entra pelo `vite`, como chunk que não foi inlinado. Olhar o fonte aprovaria exatamente esses casos |
 | Prosa em pt-BR | `check:idioma` | Conta palavra funcional inglesa por bloco de comentário. **Não** julga identificador — a regra dele é "vem de fora?", e é revisão: ver `docs/idioma.md` |
 

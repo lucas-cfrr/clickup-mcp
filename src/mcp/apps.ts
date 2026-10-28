@@ -53,6 +53,16 @@ export const APPS: readonly App[] = [
       'que aplica com o `plan_hash` revisado.',
   },
   {
+    nome: 'status',
+    uri: 'ui://clickup-mcp/status.html',
+    titulo: 'Status das tarefas',
+    descricao:
+      'O que está vencido, o que vence nesta semana e quantas estão em aberto nos spaces de selo, ' +
+      'com os dois gráficos por pessoa (tarefas e vencidas) e as tarefas sem responsável ao lado. ' +
+      'Chip de selo, chip de pessoa e seletor de janela são filtros locais: nenhum deles gasta ' +
+      'requisição depois da resposta inicial.',
+  },
+  {
     nome: 'andaime',
     uri: 'ui://clickup-mcp/andaime.html',
     titulo: 'Andaime (diagnóstico)',

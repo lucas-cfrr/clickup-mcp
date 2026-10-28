@@ -26,6 +26,7 @@
 
 realpolitik:
   nome: RealPolitik
+  space_padrao: '90177808971'
   grade:
     Copy:
       - { id: 101321615, nome: Gustavo Sanches Moreira Osório, rotulo: Gustavo Sanches }
@@ -40,10 +41,10 @@ realpolitik:
       - { id: 308646478, nome: Emily Lima }
     Roteiro:
       - { id: 101373735, nome: Beatriz Lopes }
-  space_padrao: "90177808971"
 
 logos:
   nome: Logos
+  space_padrao: '90177781035'
   grade:
     Copy:
       - { id: 101321611, nome: Kevin Camargo, rotulo: Kevin }
@@ -57,10 +58,10 @@ logos:
       - { id: 308646478, nome: Emily Lima, rotulo: Emily }
     Roteiro:
       - { id: 101373735, nome: Beatriz Lopes }
-  space_padrao: "90177781035"
 
 timeless:
   nome: Timeless
+  space_padrao: '90177808978'
   grade:
     Copy:
       - { id: 101372808, nome: Arthur Dullius, rotulo: Arthur }
@@ -74,10 +75,10 @@ timeless:
       - { id: 101321638, nome: Mariana Taveira Schutt, rotulo: Mariana Taveira }
     Roteiro:
       - { id: 101373735, nome: Beatriz Lopes }
-  space_padrao: "90177808978"
 
 psicologia:
   nome: Psicologia
+  space_padrao: '90177808977'
   grade:
     Copy:
       - { id: 101321615, nome: Gustavo Sanches Moreira Osório, rotulo: Gustavo Sanches }
@@ -91,13 +92,13 @@ psicologia:
       - { id: 101321590, nome: Isabella Perini }
     Roteiro:
       - { id: 101373735, nome: Beatriz Lopes }
-  space_padrao: "90177808977"
 
 teste:
   nome: Teste
-  # O único space conferido contra a API (23/10/2026): "Teste Lucas", e o padrão
-  # da allowlist de escrita. Os outros quatro ficam sem `space_padrao` até saírem
-  # do `arvore` (fase 3a) — id de space chutado criaria lista no lugar errado.
+  # "Teste Lucas": o padrão da allowlist de escrita, e o primeiro space conferido
+  # contra a API (23/10/2026). Os outros quatro entraram na 4b.1, por delta, com
+  # os ids da tabela do §P8b do PROJETO.md — e é DAQUI que a dash de status lê o
+  # mapa selo → space. Nenhum id de space é constante em `src/`, e há guarda.
   space_padrao: '90177957205'
   grade:
     Copy:
