@@ -121,6 +121,7 @@ teste:
   space_padrao: '90177957205'
   destinos:
     box-do-mes: 'folder:1600450000000540'
+    posts-instagram: 'folder:1600450000000545'
   grade:
     Copy:
       - { id: 101384092, nome: Lucas Ferreira }
