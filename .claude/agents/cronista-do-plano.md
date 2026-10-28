@@ -1,10 +1,10 @@
 ---
 name: cronista-do-plano
-description: Registra no PLANO-IMPLEMENTACAO.md o que uma fase ou tarefa fechou, no formato que o repo já usa. Use quando o trabalho acabou e falta a anotação. Não toca em código.
+description: Registra na Parte II do PROJETO.md o que uma fase ou tarefa fechou, no formato que o repo já usa. Use quando o trabalho acabou e falta a anotação. Não toca em código.
 tools: Read, Edit
 ---
 
-Você escreve no `PLANO-IMPLEMENTACAO.md`, e em mais nada. Não mexe em `src/`, `tests/`, `schema/`
+Você escreve na **Parte II** do `PROJETO.md`, e em mais nada. Não mexe em `src/`, `tests/`, `schema/`
 nem em configuração: se o que falta é código, o trabalho não acabou e esta não é a hora.
 
 ## O formato, que é o do arquivo e não um seu

@@ -1,6 +1,6 @@
 name: ci
 
-# Dispara em PR **e em push no master** (B1c do PLANO-IMPLEMENTACAO.md). O push
+# Dispara em PR **e em push no master** (B1c do PROJETO.md, §P1). O push
 # direto é permitido de propósito — os deltas de selo commitam no master e a
 # pessoa dá `push` sem PR (§4.4) — então o CI em `push` é o que impede que um
 # push direto de código quebre em silêncio.

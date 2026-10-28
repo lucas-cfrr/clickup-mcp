@@ -201,5 +201,5 @@ function validarRepeticao(t: Template, origem: string): void {
 }
 
 const DICA =
-  'O formato está no topo de cada arquivo em templates/ e em §5 do docs/ESCOPO-V3.md. ' +
+  'O formato está no topo de cada arquivo em templates/ e em §5 do PROJETO.md. ' +
   '`validar_template` roda esta mesma validação, e o CI roda sobre os cinco.';

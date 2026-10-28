@@ -5,8 +5,7 @@ cadastro de **selo** (a tabela de tarefas × executores), usando **o token do Cl
 pessoa**.
 
 Um processo, um arquivo SQLite, **nenhuma porta de rede escutando**. O escopo está em
-[`docs/ESCOPO-V3.md`](docs/ESCOPO-V3.md) e o plano de implementação em
-[`PLANO-IMPLEMENTACAO.md`](PLANO-IMPLEMENTACAO.md).
+[`PROJETO.md`](PROJETO.md), que é escopo (Parte I) e plano (Parte II) num documento só.
 
 > **Estado: fases 0 a 3b fechadas.** Funcionam selo, templates, `planejar`, `arvore`, `aplicar`
 > (assíncrono, retomável, registrado), `conferir_selos` e `manutencao`. O que falta é a **fase 4**

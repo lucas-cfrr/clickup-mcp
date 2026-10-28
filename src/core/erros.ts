@@ -1,6 +1,6 @@
 /**
  * Erro esperado: vira frase em pt-BR para quem chamou, não stack trace (§7.7 do
- * ESCOPO-V3). É o porte do `CucliError` do Python, e a razão de existir é a
+ * PROJETO.md). É o porte do `CucliError` do Python, e a razão de existir é a
  * mesma: distinguir "o cadastro está errado" de "o programa quebrou".
  */
 export class ErroEsperado extends Error {

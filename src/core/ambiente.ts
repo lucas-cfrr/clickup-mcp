@@ -1,5 +1,5 @@
 /**
- * **▲1 do `docs/DIVIDA-TECNICA.md`: o ambiente é resolvido na BORDA e passado
+ * **O ambiente é resolvido na BORDA e passado
  * adiante.** Nenhuma função de `src/core/` lê `process.env`, e a guarda
  * `pnpm check:core` reprova quem tentar — direta (`process.env`) ou
  * indiretamente (importando `src/lib/config.ts`, que é quem lê).

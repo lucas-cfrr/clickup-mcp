@@ -2,7 +2,7 @@
 --
 -- O que mora aqui é SÓ o que é local e mutável: registro de execução, cache de
 -- membros e o estado do balde de requisições. O CADASTRO NÃO MORA AQUI — a grade
--- de selos e os templates são YAML em git (§4.1 e §5.1 do ESCOPO-V3).
+-- de selos e os templates são YAML em git (§4.1 e §5.1 do PROJETO.md).
 --
 -- Regras de forma, todas herdadas do `parking` e cada uma por um motivo:
 --   * STRICT em toda tabela: sem isso, uma coluna INTEGER aceita 'banana'.

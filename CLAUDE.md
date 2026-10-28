@@ -4,8 +4,8 @@
 
 Antes de mexer em `src/`, em `schema/`, nas guardas de `scripts/` ou nos golden files. O que está
 aqui é o que **não se deduz do código**: as armadilhas e o porquê de decisões que, de fora, parecem
-arbitrárias. O escopo inteiro está em [`docs/ESCOPO-V3.md`](docs/ESCOPO-V3.md) e a ordem de trabalho
-em [`PLANO-IMPLEMENTACAO.md`](PLANO-IMPLEMENTACAO.md) — este arquivo não os repete.
+arbitrárias. O escopo e a ordem de trabalho estão em [`PROJETO.md`](PROJETO.md) — Parte I o que o produto é,
+Parte II em que ordem, com os ▲ no §P2. Este arquivo não os repete.
 
 ## As quatro armadilhas
 
@@ -114,7 +114,7 @@ não reprova é pior que guarda nenhuma, porque dá a sensação de estar proteg
 ## O que parece dívida e é decisão
 
 Cinco coisas que uma análise crítica levanta e que **não** se conserta. Estão aqui para ninguém
-"arrumar" na próxima passada — era o §8 do `docs/DIVIDA-TECNICA.md`, que foi retirado quando o que
+"arrumar" na próxima passada — era o §8 de um `DIVIDA-TECNICA.md` que nunca existiu neste repo, retirado quando o que
 nele era trabalho virou issue. Isto não era trabalho: é guarda contra trabalho indesejado.
 
 - **Os quatro deltas, em vez de um `atribuir_selo` genérico.** Um modelo que recebe o objeto inteiro
@@ -137,7 +137,8 @@ nele era trabalho virou issue. Isto não era trabalho: é guarda contra trabalho
 
 Servidor HTTP, porta de rede, login, sessão, papéis, cofre de token cifrado, e qualquer ferramenta
 que receba ou devolva o token. Se a resposta para um problema parecer "subir um HTTP em localhost",
-a resposta está errada: é voltar ao `ESCOPO-V2.md`, que a premissa de MCP local descartou.
+a resposta está errada: é voltar ao desenho v2 (só no histórico do git), que a premissa de MCP
+local descartou — o §0 do `PROJETO.md` lista o que ela removeu.
 
 Também não existe: ferramenta que **apague** algo no ClickUp, em nenhuma versão deste escopo.
 

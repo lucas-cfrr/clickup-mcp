@@ -5,7 +5,7 @@
  * antes de existir app nenhum. O motivo é concreto: a extensão é NEGOCIADA —
  * o host só a usa se cliente **e** servidor declararem suporte no campo
  * `extensions`, e servidor que não declara é a causa-raiz já confirmada de
- * "a chamada aparece e o app não" (§3.2 do ESCOPO-V3, e a issue
+ * "a chamada aparece e o app não" (§3.2 do PROJETO.md, e a issue
  * anthropics/claude-ai-mcp#165). Declarar sem ter app é inofensivo;
  * esquecer de declarar depois custa uma tarde de depuração.
  */
