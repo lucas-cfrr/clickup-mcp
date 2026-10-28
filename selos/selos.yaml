@@ -119,6 +119,8 @@ teste:
   # os ids da tabela do §P8b do PROJETO.md — e é DAQUI que a dash de status lê o
   # mapa selo → space. Nenhum id de space é constante em `src/`, e há guarda.
   space_padrao: '90177957205'
+  destinos:
+    box-do-mes: 'folder:1600450000000540'
   grade:
     Copy:
       - { id: 101384092, nome: Lucas Ferreira }
