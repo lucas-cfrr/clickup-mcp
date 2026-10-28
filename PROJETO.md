@@ -1812,7 +1812,8 @@ Dois achados operacionais vieram junto, e os dois são trabalho poupado nas view
   JSON. Quem monta o bloco encaminhado é o host, não nós — então **view lê `structuredContent`**, e
   o texto fica para falha e depuração. Está escrito no `texto()` de `apps/comum/ponte.ts`, que é
   onde alguém vai tropeçar nisso. O §3.4 não muda: lá o texto é o que vai para quem **não** tem app,
-  e esse caminho não passa pelo host do iframe.
+  e esse caminho não passa pelo host do iframe. (O avesso disto — reabrir a conversa e **não** receber
+  `structuredContent` nenhum — é o **§P8d**, e custou uma dash mostrando JSON no lugar do gráfico.)
 
 A guarda, `tests/apps.test.ts`, lê o HTML **construído** e não o fonte, nas duas direções da tabela
 `APPS` × `apps/*.html` × `dist/apps/*.html`. O motivo é o do item do meio: ninguém escreve uma URL
@@ -2054,6 +2055,45 @@ motivo escrito: o teto de resposta do `limite: 999` em `tests/custo.test.ts` pas
 `teto/3`, porque o `destino`, o `destino_origem` e o aviso de allowlist somam ~270 caracteres numa
 folga que já era de 1,5%. O caminho que **toda** chamada paga não mudou de faixa: segue num sexto do
 teto, 20 263 de 80 000 medidos.
+
+---
+
+## P8d. O gráfico que virava JSON ao reabrir a conversa (28/10/2026)
+
+**Consertado em 28/10/2026, a partir de relato de uso.** Ao fechar o Claude e reabrir a conversa, as
+dashes da 4.2 e da 4b paravam de desenhar e mostravam o JSON do dado no lugar da tela. O sintoma
+aponta para o desenho e a causa está no dado: **o host remonta o iframe e reencaminha o resultado da
+chamada antiga sem o `structuredContent`** — o que ele guardou foi o texto. A view achava
+`estruturado() === undefined`, caía no `mostrarErro` e **imprimia o texto cru**, que é o próprio
+estruturado serializado. Ou seja: o JSON na tela era a nossa mensagem de erro funcionando como
+projetada, para uma condição que ninguém tinha previsto.
+
+A recuperação mora num lugar só — `estruturado()` desserializa o texto quando o estruturado falta — e
+é legítima **porque** o texto deste caminho é o estruturado serializado, medição que já estava no
+`texto()` da ponte desde 27/10. Desfaz um `JSON.stringify` do host; não interpreta prosa. `isError`,
+prosa, array, escalar e texto truncado seguem voltando `undefined`, para falha continuar aparecendo
+como falha. **A regra da 4.1 não mudou**: a view nunca monta tela a partir de texto, e quem recupera
+é a ponte, uma vez, para as três views.
+
+A parte pura saiu da `ponte.ts` para `apps/comum/resultado.ts` por restrição de tipo e não por
+gosto: a ponte toca DOM, DOM existe só no `apps/tsconfig.json`, e o teste da raiz roda no projeto sem
+`lib: dom`. Separada, ela é testável — **6 casos** em `tests/ponte-de-app.test.ts`, com o defeito
+pregado. Nenhuma view mudou de import, porque a ponte reexporta.
+
+**E o que não se conserta daqui, com o jeito de distinguir.** Se o host não remontar o iframe, não há
+saída pelo servidor: o `_meta.ui.resourceUri` mora na definição da ferramenta e é resolvido ao vivo,
+o `ext-apps` 2.0.3 não tem lado de resultado para ele (`McpUiAppToolConfig` só existe na config da
+ferramenta), e o protocolo não tem nenhum método de estado persistido — a lista é `ui/initialize`,
+`ui/message`, `ui/notifications/*` e `ui/update-model-context`. Para saber em qual caso se está,
+reabrir uma conversa que tenha o **andaime**: tabela na tela é iframe remontado, e aí este conserto
+basta; JSON cru é iframe que não nasceu, e isso é bug de host para relatar. É o terceiro uso que a
+ferramenta de diagnóstico da 4.1 paga sozinha.
+
+Se um dia o andaime disser que o iframe nasce mas o reencaminhamento não vem **nenhum**, a segunda
+camada já está desenhada e não foi feita: a view recomputa no `connect` por `callServerTool`, com os
+argumentos que chegam por `ui/notifications/tool-input`. Para o `plano` custa **zero** requisição ao
+ClickUp — `planejar` é cálculo local (§3.3) — e para o `status` custa requisição de verdade, então
+ali seria botão, nunca automático.
 
 ---
 
