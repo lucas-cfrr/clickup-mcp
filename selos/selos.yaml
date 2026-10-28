@@ -40,6 +40,7 @@ realpolitik:
       - { id: 308646478, nome: Emily Lima }
     Roteiro:
       - { id: 101373735, nome: Beatriz Lopes }
+  space_padrao: "90177808971"
 
 logos:
   nome: Logos
