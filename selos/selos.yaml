@@ -104,6 +104,8 @@ timeless:
 psicologia:
   nome: Psicologia
   space_padrao: '90177808977'
+  destinos:
+    videos-youtube: 'folder:901711684570'
   grade:
     Copy:
       - { id: 101321615, nome: Gustavo Sanches Moreira Osório, rotulo: Gustavo Sanches }
