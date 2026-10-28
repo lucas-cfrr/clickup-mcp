@@ -74,6 +74,7 @@ timeless:
       - { id: 101321638, nome: Mariana Taveira Schutt, rotulo: Mariana Taveira }
     Roteiro:
       - { id: 101373735, nome: Beatriz Lopes }
+  space_padrao: "90177808978"
 
 psicologia:
   nome: Psicologia
