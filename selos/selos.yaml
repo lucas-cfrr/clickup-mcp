@@ -20,6 +20,25 @@
 #   - Linha sem ninguém FICA, com célula vazia. Apagar a linha faz "sem
 #     responsável" acontecer por acidente.
 #
+# Dois campos fora da grade, os dois opcionais e os dois sobre ONDE a lista nasce:
+#
+#   space_padrao — o space do selo. Serve ao recorte da dash de status e é a
+#                  QUEDA do destino padrão, quando o template não tem o seu.
+#   destinos     — o local padrão por template: slug do template em `templates/`
+#                  para `space:<id>` ou `folder:<id>`. Com ele, `planejar` e
+#                  `aplicar` deste template neste selo dispensam o argumento
+#                  `destino`. Costuma ser `folder:<id>`: é dentro da pasta que a
+#                  lista nasce. Exemplo:
+#
+#                    destinos:
+#                      posts-instagram: 'folder:901800000001'
+#
+#                  Destino passado na chamada ganha deste padrão, e o `planejar`
+#                  avisa quando os dois discordam. Os dois campos entram pelos
+#                  deltas `definir_space_do_selo` e `definir_destino_do_template`,
+#                  que geram o commit legível — id chutado cria lista no lugar
+#                  errado, e não há ferramenta de apagar neste produto.
+#
 # As células nascem vazias: quem as preenche é `importar_equipes_csv` (tarefa 1.5),
 # a partir do `equipes.csv` do clickup-cli, resolvendo cada nome contra os membros
 # do workspace.
@@ -100,6 +119,9 @@ teste:
   # os ids da tabela do §P8b do PROJETO.md — e é DAQUI que a dash de status lê o
   # mapa selo → space. Nenhum id de space é constante em `src/`, e há guarda.
   space_padrao: '90177957205'
+  destinos:
+    box-do-mes: 'folder:1600450000000540'
+    posts-instagram: 'folder:1600450000000545'
   grade:
     Copy:
       - { id: 101384092, nome: Lucas Ferreira }

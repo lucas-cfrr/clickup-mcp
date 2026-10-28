@@ -216,6 +216,45 @@ export function escreverSpacePadrao(documento: Document, selo: string, spaceId: 
   itens.splice(itens.findIndex((p) => p.key?.value === 'nome') + 1, 0, par);
 }
 
+/**
+ * Escreve o destino padrão de **um** template dentro do selo, no mapa `destinos`,
+ * entre aspas simples e logo depois do `space_padrao` (ou do `nome`, quando não
+ * há `space_padrao`).
+ *
+ * As três coisas são as mesmas do `escreverSpacePadrao`, pelos mesmos motivos: o
+ * `setIn` do `yaml` acrescenta no fim do mapa, e no fim do mapa de um selo ficam
+ * as 15 linhas da grade — o campo que diz onde aquele template nasce ficaria
+ * longe do cabeçalho onde alguém o procura. A aspa é para o YAML não tentar ler
+ * `folder:901802…` como qualquer outra coisa, e para o arquivo ficar com a mesma
+ * cara do `space_padrao` escrito à mão.
+ *
+ * Escreve **só a chave pedida**: o mapa `destinos` de outros templates fica como
+ * está. É a mesma recusa a objeto inteiro dos quatro deltas da grade — quem
+ * reenvia o mapa que *acha* que havia apaga o destino que não conhecia.
+ */
+export function escreverDestinoDeTemplate(
+  documento: Document,
+  selo: string,
+  template: string,
+  destino: string,
+): void {
+  const no = documento.createNode(destino);
+  (no as { type?: string }).type = 'QUOTE_SINGLE';
+
+  const mapa = documento.getIn([selo]) as { items?: { key?: { value?: unknown } }[] } | undefined;
+  const itens = mapa?.items;
+  const ehNovo = itens !== undefined && itens.every((par) => par.key?.value !== 'destinos');
+
+  documento.setIn([selo, 'destinos', template], no);
+
+  // Só o mapa NOVO é movido: o que já existe fica onde quem escreveu o pôs.
+  if (!ehNovo || itens === undefined) return;
+  const par = itens.pop();
+  if (par === undefined) return;
+  const depoisDe = ['space_padrao', 'nome'].map((chave) => itens.findIndex((p) => p.key?.value === chave));
+  itens.splice((depoisDe.find((i) => i >= 0) ?? -1) + 1, 0, par);
+}
+
 /** Uma pessoa como item de célula, no mesmo estilo compacto. */
 export function noDePessoa(documento: Document, pessoa: Pessoa): unknown {
   const no = documento.createNode({ ...pessoa });

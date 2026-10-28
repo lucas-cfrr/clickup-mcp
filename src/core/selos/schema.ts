@@ -41,6 +41,28 @@ const SeloSchema = z.strictObject({
     .regex(/^\d+$/, { error: 'o id de space do ClickUp é só dígitos, entre aspas' })
     .optional(),
   vars: z.record(z.string(), z.string()).optional(),
+  /**
+   * O local padrão de criação, por template: slug do template → `space:<id>` ou
+   * `folder:<id>`.
+   *
+   * É mais fino que o `space_padrao` de propósito, e o motivo é o cabeçalho dos
+   * próprios templates: as listas nascem dentro de uma **pasta**
+   * (`cucli list create … --folder <ID>`), não soltas na raiz do space. Sem este
+   * mapa, o único padrão possível seria o space, e `posts-instagram` e
+   * `videos-youtube` do mesmo selo cairiam no mesmo lugar.
+   *
+   * A chave é o slug do arquivo em `templates/`, e **não é conferida aqui**: o
+   * núcleo do cadastro não lê `templates/`. Quem recusa slug desconhecido é o
+   * delta, na borda, e quem avisa que um slug sumiu é `conferir_selos`.
+   */
+  destinos: z
+    .record(
+      z.string(),
+      z.string().regex(/^(space|folder):\d+$/, {
+        error: 'o destino tem a forma space:<id> ou folder:<id>, com o id só em dígitos',
+      }),
+    )
+    .optional(),
   /** Linha sem ninguém **fica** com célula vazia, não desaparece (§4.3). */
   grade: z.record(z.string(), z.array(PessoaSchema)),
 });
@@ -103,6 +125,33 @@ export function validarSelos(dados: unknown, caminho: string): ArquivoDeSelos {
       );
     } else {
       slugsVistos.set(normalizado, slug);
+    }
+
+    // O slug do template não é conferido contra `templates/` aqui (o núcleo do
+    // cadastro não lê o diretório), mas chave vazia e chave repetida são erro de
+    // digitação que custa um destino que nunca casa — e em silêncio, porque a
+    // queda para `space_padrao` faz o plano continuar funcionando no lugar errado.
+    const templatesVistos = new Map<string, string>();
+    for (const [template, destino] of Object.entries(selo.destinos ?? {})) {
+      const slugDoTemplate = template.trim();
+      if (slugDoTemplate.length === 0) {
+        problemas.push(
+          `selo '${slug}', campo destinos: há uma chave vazia (destino '${destino}'), e chave ` +
+            'vazia não casa com nenhum template',
+        );
+        continue;
+      }
+
+      const normalizadoDoTemplate = normalizar(slugDoTemplate);
+      const templateAnterior = templatesVistos.get(normalizadoDoTemplate);
+      if (templateAnterior !== undefined) {
+        problemas.push(
+          `selo '${slug}', campo destinos: '${templateAnterior}' e '${template}' são o mesmo ` +
+            'template sem acento e sem maiúscula, e só um dos dois destinos valeria',
+        );
+      } else {
+        templatesVistos.set(normalizadoDoTemplate, slugDoTemplate);
+      }
     }
 
     const linhasVistas = new Map<string, string>();

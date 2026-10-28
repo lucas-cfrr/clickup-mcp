@@ -4,6 +4,9 @@ import { lerCacheDeMembros } from '../../core/clickup/membros.ts';
 import type { Ambiente } from '../../core/ambiente.ts';
 import { type Conferencia, conferirSelos, fraseDoGit } from '../../core/selos/conferencia.ts';
 import type { GitSelos } from '../../core/selos/git.ts';
+import { lerSelos } from '../../core/selos/arquivo.ts';
+import { normalizar } from '../../core/selos/nomes.ts';
+import { slugsDeTemplates } from '../../core/template/arquivo.ts';
 
 export const SAIDA = z.object({
   em_ordem: z.boolean(),
@@ -29,6 +32,14 @@ export const SAIDA = z.object({
     }),
   ),
   linhas_vazias: z.array(z.object({ selo: z.string(), linha: z.string() })),
+  /**
+   * Destino padrão cadastrado para um template que não existe mais em
+   * `templates/`. É deriva do mesmo tipo que id morto, e pelo mesmo motivo
+   * precisa ser dita: ela **não** dá erro — a resolução cai para o
+   * `space_padrao` e a lista nasce solta na raiz do space, que é o lugar errado
+   * parecendo o certo.
+   */
+  destinos_orfaos: z.array(z.object({ selo: z.string(), template: z.string(), destino: z.string() })),
   git: z.object({
     sujo: z.boolean(),
     a_frente: z.number(),
@@ -59,9 +70,10 @@ export function conferir(opcoes: {
   });
 
   const aviso = fraseDoGit(c.git);
+  const orfaos = destinosOrfaos(opcoes.ambiente, opcoes.selo);
 
   return {
-    em_ordem: estaEmOrdem(c),
+    em_ordem: estaEmOrdem(c) && orfaos.length === 0,
     pessoas_conferidas: c.pessoasConferidas,
     membros_no_cache: c.membrosNoCache,
     desaparecidos: c.desaparecidos.map((d) => ({
@@ -80,6 +92,7 @@ export function conferir(opcoes: {
       nome_no_clickup: n.nomeNoClickUp,
     })),
     linhas_vazias: c.linhasVazias.map((l) => ({ ...l })),
+    destinos_orfaos: orfaos,
     git: {
       sujo: c.git.sujo,
       a_frente: c.git.aFrente,
@@ -89,6 +102,35 @@ export function conferir(opcoes: {
       ...(aviso === undefined ? {} : { aviso }),
     },
   };
+}
+
+/**
+ * Destino cadastrado para template que não existe. A comparação é sem acento e
+ * sem maiúscula, como a da resolução — senão a conferência acusaria órfão onde a
+ * resolução casa, e as duas discordariam sobre o mesmo cadastro.
+ */
+function destinosOrfaos(
+  ambiente: Ambiente,
+  selo: string | undefined,
+): { selo: string; template: string; destino: string }[] {
+  const alvo = selo === undefined ? undefined : normalizar(selo);
+  const cadastrados: { selo: string; template: string; destino: string }[] = [];
+
+  for (const [slug, dados] of Object.entries(lerSelos(ambiente))) {
+    if (alvo !== undefined && normalizar(slug) !== alvo && normalizar(dados.nome) !== alvo) continue;
+    for (const [template, destino] of Object.entries(dados.destinos ?? {})) {
+      cadastrados.push({ selo: slug, template, destino });
+    }
+  }
+
+  // Sem nenhum destino cadastrado não há o que conferir, e o diretório de
+  // templates **não é lido**. Isso não é micro-otimização: a conferência é da
+  // deriva do CADASTRO, e ela não pode morrer porque `templates/` não existe —
+  // era o que acontecia, e num cadastro sem destino nenhum.
+  if (cadastrados.length === 0) return [];
+
+  const existentes = new Set([...slugsDeTemplates(ambiente)].map(normalizar));
+  return cadastrados.filter((d) => !existentes.has(normalizar(d.template)));
 }
 
 /**
@@ -145,6 +187,19 @@ export function comoTexto(s: Saida): string {
         `${s.linhas_vazias.map((l) => `${l.selo}/${l.linha}`).join(', ')}`,
       '  → pode ser intencional: a linha fica, de propósito, para "sem responsável" não acontecer ' +
         'por acidente.',
+      '',
+    );
+  }
+
+  if (s.destinos_orfaos.length > 0) {
+    linhas.push(`Destinos padrão de template que não existe (${s.destinos_orfaos.length}):`);
+    for (const d of s.destinos_orfaos) {
+      linhas.push(`  ${d.selo}: '${d.template}' → ${d.destino}, e não há template com esse slug`);
+    }
+    linhas.push(
+      '  → o template foi renomeado ou removido. Enquanto estiver assim, o destino é ignorado e a ' +
+        'resolução cai para o `space_padrao`: a lista nasce na raiz do space, não na pasta. ' +
+        'Recadastre com `definir_destino_do_template` no slug de hoje.',
       '',
     );
   }

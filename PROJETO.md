@@ -45,7 +45,7 @@ F2 (teste de dez minutos) só adia a fase 4, e o F3 é decisão de repo, não c�
 três achados: **▲6**, **▲7** e **▲8**.
 
 **Fases 1, 2, 3a e 3b FECHADAS em 26/10/2026.** **379 testes** (376 + 3 atrás da flag de integração),
-seis guardas, **vinte ferramentas** e **três recursos**. Marcos: a **paridade com os 21 golden files**
+seis guardas, **vinte ferramentas** (hoje **vinte e uma**, com o sexto delta do §P8c) e **três recursos**. Marcos: a **paridade com os 21 golden files**
 (fase 2), o **custo conferido contra um simulador de chamadas** (3a), **matar no meio de um
 `posts-instagram` e retomar sem duplicar** (3b.5) e a **integração real** criando e apagando (3b.8).
 
@@ -73,6 +73,11 @@ filtrado na origem, a ferramenta `consultar_status`, a dash `status` com os dois
 desenhado à mão, e a guarda de orçamento. **28 testes**, e uma armadilha de contagem nova no §P8b.3 —
 a manchete da tela não pode sair do cubo por pessoa. Da fase 4 restam as views **4.3, 4.4, 4.5** e o
 teste de §3.4 da **4.6**.
+
+**E uma P8c, também de pedido de produto, fechada em 28/10/2026:** o **local padrão de criação** por
+selo × template, que é o que faz `planejar` e `aplicar` dispensarem o argumento `destino`. Ela fecha
+um buraco que o §8.10 e a descrição de `definir_space_do_selo` já prometiam desde a 4b.1 sem
+implementar. Nasceu o **sexto delta** — e com ele a **vigésima primeira ferramenta**. **21 testes.**
 
 **Revisado em 23/10/2026:** o **B1 foi decidido por inteiro** — repo privado
 `lucas-cfrr/clickup-mcp`, **repo único**, e o `master` com **checks obrigatórios no PR sem travar
@@ -747,7 +752,7 @@ selos terminam em ~2 min o que uma levaria ~10. O que **não** se ganha: duas pe
 | Membros em cache (§4.3), não um `GET /team` por plano | 1 requisição por execução, e tira a resolução do caminho de escrita |
 | Status num `PUT /list/{id}` com `override_statuses` | 1 em vez de 1 por status — endpoint não documentado que o `cucli` já usa |
 | Reusar campo herdado por nome normalizado (`_ensure_fields`) | evita duplicado, e economiza 1 por campo já existente |
-| Destino vindo de `space_padrao` do selo, sem varrer a árvore | a `arvore` é para o humano decidir, não para o plano descobrir |
+| Destino vindo do cadastro do selo, sem varrer a árvore (§P8c) | a `arvore` é para o humano decidir, não para o plano descobrir |
 | Não reler o que o plano já sabe | o plano é resolvido **antes**, sem rede (§4.2) |
 
 **O experimento que pode valer muito, e precisa ser medido antes de ser adotado:** o ClickUp cria
@@ -912,7 +917,8 @@ navegador é HTTP; o v3 fecha as três de volta, e agora a frase vale literalmen
 | `status_execucao` | `execucao` | `47/129 requisições, 2 erros, ~1min restante`, e a posição na fila (§8.6). |
 | `retomar_execucao` | — | Continua de onde parou, pulando nó que já tem `clickup_id` (§8.5). Não duplica. |
 | `minhas_execucoes` | — | Histórico com status, `plan_hash`, requisições gastas e ids criados. |
-| `definir_space_do_selo` | (pelo app) | O `space_padrao` de um selo. O quinto delta (4b.1): é por ele que o mapa selo → space entra no cadastro, em vez de virar constante em código. |
+| `definir_space_do_selo` | (pelo app) | O `space_padrao` de um selo. O quinto delta (4b.1): é por ele que o mapa selo → space entra no cadastro, em vez de virar constante em código. É também a **queda** do destino padrão (§P8c). |
+| `definir_destino_do_template` | (pelo app) | O **local padrão de criação** de um template num selo, `space:<id>` ou `folder:<id>`. O sexto delta (§P8c): é o que faz `planejar` e `aplicar` dispensarem o argumento `destino`. |
 | `consultar_status` | `status` | Vencidas, a vencer e o **em aberto** dos spaces de selo, por selo e por pessoa, numa varredura de até 8 requisições. Só leitura; recusa com execução ativa (▲14, 4b.3). |
 | `manutencao` | — | `VACUUM INTO` datado, retenção de `chamadas`, e o resumo do arquivo (§6). |
 
@@ -1996,6 +2002,58 @@ A guarda da 4b.5 afirma a **soma**, e não dois números soltos: `8` de orçamen
 são os `15` de `capacidadeDoBalde(85)`. Subir o teto sem mexer na reserva é exatamente como esta dash
 passaria a tomar 429 de quem está criando tarefa — e, enquanto houver execução ativa, ela **recusa
 antes de gastar a primeira ficha**, com o id da execução e o que fazer no lugar (▲12).
+
+---
+
+## P8c. O local padrão de criação (28/10/2026)
+
+**Fechada em 28/10/2026.** O destino era 100% argumento humano: quem aplicava `posts-instagram` no
+`logos` rodava `arvore`, achava o id e colava — toda vez, cinco selos × cinco templates. Duas coisas
+do repo já prometiam o contrário e não eram verdade: a tabela do §8.10 (*"destino vindo de
+`space_padrao` do selo"*) e a descrição de `definir_space_do_selo`, que dizia ser "o destino padrão
+de um `aplicar` sem `destino`". O buraco estava entre `core/selos/spaces.ts`, que sabia o space, e
+`core/plano/destino.ts`, que só sabia a allowlist.
+
+**O padrão é por selo × template, e não só o space.** O `space_padrao` é um space, e a lista de um
+template nasce dentro de uma **pasta** — é o `--folder <ID>` que ainda está no cabeçalho de uso de
+cada `templates/*.yaml`. Com só o space, `posts-instagram` e `videos-youtube` do mesmo selo cairiam
+no mesmo lugar, soltos na raiz. Daí o bloco `destinos:` no selo, template → `folder:<id>`, escrito
+pelo **sexto delta** no mesmo molde do quinto: um commit legível
+(`selo(logos): destino de posts-instagram folder:…`), junto do cabeçalho do selo e não depois das
+quinze linhas da grade, e o envio ao remoto continuando sendo da pessoa.
+
+A ordem é **argumento → `destinos[<template>]` → `space:<space_padrao>`**, e a origem viaja com o
+valor: `destino_origem` sai no `structuredContent` e no texto (`Destino conferido: folder:… (destinos
+de 'logos')`). Padrão que não diz de onde veio é padrão que ninguém confere — e num `aplicar` sem
+`destino` essa é a única frase que diz onde a lista nasceu.
+
+Três decisões que a implementação tomou e que não se deduzem:
+
+- **O argumento ganha do cadastro, e o conflito é avisado.** Recusar o conflito impediria aplicar num
+  folder avulso sem antes editar o YAML; ficar calado é como um id colado do selo errado passa. Então
+  o informado vale e `planejar` acrescenta `o destino informado difere do padrão de '…' em '…'`.
+- **A allowlist é dura para o destino digitado e AVISO para o que vem do cadastro.** A assimetria é o
+  ponto, e o motivo é que `planejar` não escreve nada: recusar o padrão quebraria planejar inteiro
+  para quem não configurou `CLICKUP_WRITE_SCOPE` — que é o default documentado, só o space de testes
+  —, e o produto deixaria de **ler** um plano do `logos` por causa de um destino que ninguém pediu
+  naquela chamada. Quem recusa é o `aplicar`; o aviso é o que mantém o ponto da 3a.5, que era
+  descobrir cedo.
+- **O destino continua fora do `plan_hash`.** O hash é do *plano*, não do *lugar*, e metê-lo ali
+  invalidaria todo hash emitido para ganhar pouco: o `aplicar` já exige `confirmar: true` e agora
+  **ecoa o destino e a origem**. Está escrito no cabeçalho de `core/selos/destinos.ts` para não ser
+  "consertado" na próxima passada.
+
+`conferir_selos` ganhou a quarta deriva: destino cadastrado para template que não existe mais. Ela
+precisa ser dita porque **não dá erro** — a resolução cai para o `space_padrao`, e a lista nasce na
+raiz do space em vez da pasta: o lugar errado parecendo o certo. A conferência só lê `templates/`
+quando há algum destino cadastrado, porque a deriva do cadastro não pode morrer por causa de um
+diretório de templates ausente.
+
+**21 testes** em `tests/destino-padrao.test.ts`. Uma asserção pré-existente foi re-calibrada com o
+motivo escrito: o teto de resposta do `limite: 999` em `tests/custo.test.ts` passou de `teto/4` para
+`teto/3`, porque o `destino`, o `destino_origem` e o aviso de allowlist somam ~270 caracteres numa
+folga que já era de 1,5%. O caminho que **toda** chamada paga não mudou de faixa: segue num sexto do
+teto, 20 263 de 80 000 medidos.
 
 ---
 

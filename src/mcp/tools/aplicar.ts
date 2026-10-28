@@ -7,6 +7,7 @@ import { ErroEsperado, ehErroEsperado } from '../../core/erros.ts';
 import { comoDuracao, custoDoPlano } from '../../core/plano/custo.ts';
 import type { Ambiente } from '../../core/ambiente.ts';
 import { exigirDestinoPermitido } from '../../core/plano/destino.ts';
+import { COMO_RESOLVER_O_DESTINO, destinoPadrao } from '../../core/selos/destinos.ts';
 import { planHash } from '../../core/plano/hash.ts';
 import { montarPlano } from '../../core/plano/montar.ts';
 import { enumerarNos, NO_DA_LISTA, noDaTarefa } from '../../core/plano/node_id.ts';
@@ -31,6 +32,8 @@ export const SAIDA_APLICAR = z.object({
   terminou: z.boolean(),
   esperou_segundos: z.number(),
   destino: z.string(),
+  /** `argumento`, `destinos de '<selo>'` ou `space_padrao de '<selo>'`. */
+  destino_origem: z.string(),
   lista: z.string(),
   requisicoes_previstas: z.number(),
   estimativa: z.string(),
@@ -113,7 +116,11 @@ export async function aplicar(
   c: Contexto,
   args: {
     readonly template: string;
-    readonly destino: string;
+    /**
+     * Ausente, vale o padrão do cadastro: o `destinos[<template>]` do selo e,
+     * sem ele, o `space_padrao`. Presente, ganha do padrão.
+     */
+    readonly destino?: string | undefined;
     readonly plan_hash: string;
     /** §10.1: `aplicar` exige confirmação explícita, além do hash. */
     readonly confirmar?: boolean | undefined;
@@ -142,8 +149,26 @@ export async function aplicar(
     );
   }
 
-  const destino = exigirDestinoPermitido(c.ambiente, args.destino);
-  const { plano, sha, selo, start, variaveis } = montarPlano({ ambiente: c.ambiente, ...args });
+  const { plano, slug, sha, selo, start, variaveis } = montarPlano({ ambiente: c.ambiente, ...args });
+
+  // O destino vem do argumento ou do cadastro, nesta ordem — e o padrão **não**
+  // atalha a allowlist: o valor resolvido passa pela mesma guarda do digitado.
+  //
+  // A resolução é depois do `montarPlano` porque é ele que diz qual selo e qual
+  // template a chamada quis dizer (`logos` e `Logos` são o mesmo selo, §4.3), e
+  // o padrão é cadastrado por slug. Continua **antes** da conferência de hash:
+  // destino fora da allowlist tem de ser a recusa que aparece, não a frase do
+  // hash, que acusaria o template errado.
+  const padrao = selo === undefined ? undefined : destinoPadrao(c.ambiente, selo, slug);
+  const bruto = args.destino ?? padrao?.bruto;
+  if (bruto === undefined) {
+    throw new ErroEsperado(
+      `não há destino para aplicar '${slug}'${selo === undefined ? '' : ` no selo '${selo}'`}.`,
+      COMO_RESOLVER_O_DESTINO,
+    );
+  }
+  const destino = exigirDestinoPermitido(c.ambiente, bruto);
+  const destinoOrigem = args.destino === undefined ? (padrao?.origem ?? 'argumento') : 'argumento';
 
   const hashDeAgora = planHash(plano, c.tokenFp);
   if (args.plan_hash !== hashDeAgora) {
@@ -159,6 +184,7 @@ export async function aplicar(
   const previsto = `${custo.requisicoes}`;
   const comum = {
     destino: `${destino.tipo}:${destino.id}`,
+    destino_origem: destinoOrigem,
     lista: String(plano.list['name']),
     requisicoes_previstas: custo.requisicoes,
     estimativa: custo.estimativa,
@@ -276,12 +302,21 @@ export async function aplicar(
   };
 }
 
+/**
+ * `folder:901802… (destinos de 'logos')` — a origem vai no texto, e não só no
+ * estruturado, porque o texto é o contrato de quem não tem app (§3.4): num
+ * `aplicar` sem `destino`, é a única frase que diz onde a lista nasceu.
+ */
+function ondeNasceu(s: SaidaDeAplicar): string {
+  return `${s.destino} (${s.destino_origem})`;
+}
+
 export function textoDeAplicar(s: SaidaDeAplicar): string {
   if (!s.iniciada) {
     return [
       `NÃO iniciada: ${s.motivo}`,
       '',
-      `O plano continua válido: ${s.lista} em ${s.destino}, ${s.requisicoes_previstas} requisições ` +
+      `O plano continua válido: ${s.lista} em ${ondeNasceu(s)}, ${s.requisicoes_previstas} requisições ` +
         `(~${s.estimativa}).`,
     ].join('\n');
   }
@@ -289,7 +324,7 @@ export function textoDeAplicar(s: SaidaDeAplicar): string {
   if (s.terminou) {
     return [
       `Execução #${s.execucao_id} TERMINOU, dentro desta chamada (esperou ${s.esperou_segundos}s).`,
-      `${s.lista} em ${s.destino}: ${s.requisicoes_previstas} requisições previstas.`,
+      `${s.lista} em ${ondeNasceu(s)}: ${s.requisicoes_previstas} requisições previstas.`,
       '',
       `Chame \`status_execucao\` (execucao_id: ${s.execucao_id}) para o resultado de cada escrita.`,
     ].join('\n');
@@ -297,7 +332,7 @@ export function textoDeAplicar(s: SaidaDeAplicar): string {
 
   return [
     `Execução #${s.execucao_id} começou e AINDA está rodando (esperei ${s.esperou_segundos}s).`,
-    `${s.lista} em ${s.destino}: ${s.requisicoes_previstas} requisições, ~${s.estimativa} no total.`,
+    `${s.lista} em ${ondeNasceu(s)}: ${s.requisicoes_previstas} requisições, ~${s.estimativa} no total.`,
     '',
     // A instrução é explícita de propósito: sem dizer COMO esperar, quem chama
     // inventa — e o que se inventa é `sleep` no shell, que não espera nada.
