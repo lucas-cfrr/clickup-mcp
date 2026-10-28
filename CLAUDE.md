@@ -35,6 +35,24 @@ tela montada a partir do texto funciona no botão e mostra JSON cru na primeira 
 muda: lá o texto é o que vai para quem **não** tem app, e esse caminho não passa pelo host do
 iframe.)
 
+E o avesso disso, medido em **28/10/2026** e que custou a mesma tarde: **ao reabrir a conversa, o
+`structuredContent` não vem.** O host remonta o iframe e reencaminha o resultado da chamada antiga,
+mas o que ele guardou foi o texto. A view caía no caminho de erro, que imprime o texto cru — e o
+sintoma era o gráfico da dash de status *virando JSON na tela*, que parece defeito de desenho e não
+é. O conserto é `estruturado()` recuperar o objeto do texto quando o estruturado falta
+(`apps/comum/resultado.ts`), e isso é legítimo **porque** o texto deste caminho é o estruturado
+serializado: desfaz um `JSON.stringify` do host, não interpreta prosa. `isError`, prosa, array,
+escalar e texto truncado seguem voltando `undefined`, para falha continuar aparecendo como falha. A
+regra da view não mudou — ela nunca monta tela a partir de texto; quem recupera é a ponte, uma vez.
+`tests/ponte-de-app.test.ts` é a guarda, e a parte pura mora fora da `ponte.ts` só porque a ponte
+toca DOM e DOM existe apenas no `apps/tsconfig.json`.
+
+E o que **não** se conserta daqui: se o host não remontar o iframe, não há jeito. O
+`_meta.ui.resourceUri` mora na definição da ferramenta e é resolvido ao vivo, o `ext-apps` 2.0.3 não
+tem lado de resultado para ele, e o protocolo não tem nenhum método de estado persistido. Para saber
+em qual dos dois casos se está, reabrir uma conversa que tenha o **andaime**: tabela na tela = iframe
+remontado, e o conserto vale; JSON cru = iframe que não nasceu, e isso é bug de host.
+
 A segunda morde na hora de construir: o `vite-plugin-singlefile` só desliga o code
 splitting quando o build tem **uma** entrada. Com as views dividindo `apps/comum/`, um build
 multi-entrada deixaria o chunk compartilhado fora do HTML — e isso não falha no build, falha como app
