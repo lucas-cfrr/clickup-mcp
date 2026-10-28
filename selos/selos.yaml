@@ -66,6 +66,8 @@ realpolitik:
 logos:
   nome: Logos
   space_padrao: '90177781035'
+  destinos:
+    videos-youtube: 'folder:901711633600'
   grade:
     Copy:
       - { id: 101321611, nome: Kevin Camargo, rotulo: Kevin }
