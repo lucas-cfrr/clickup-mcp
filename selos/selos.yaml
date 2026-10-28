@@ -57,6 +57,7 @@ logos:
       - { id: 308646478, nome: Emily Lima, rotulo: Emily }
     Roteiro:
       - { id: 101373735, nome: Beatriz Lopes }
+  space_padrao: "90177781035"
 
 timeless:
   nome: Timeless
