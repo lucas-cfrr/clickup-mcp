@@ -1,10 +1,13 @@
 # Plano de implementação — `clickup-mcp` v3
 
 23/10/2026 · deriva do [`ESCOPO-V3.md`](docs/ESCOPO-V3.md) e **não o re-decide**. Onde este plano
-discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **quinze** pontos,
-todos achados de inspeção do código real (`clickup-cli`), da implementação das fases 0 a 3b, ou de
-medição contra a API real, não opinião. O **▲14** é o único que nasce de **pedido de produto** e não
-de achado de código, e por isso é o único que **emenda o escopo** em vez de o detalhar. O **▲15** é o
+discorda ou acrescenta, está marcado com **▲** e tem o motivo escrito — são **dezesseis** pontos,
+quase todos achados de inspeção do código real (`clickup-cli`), da implementação das fases 0 a 3b, ou
+de medição contra a API real, não opinião. **Dois nascem de pedido de produto** e por isso são os
+únicos que **emendam o escopo** em vez de o detalhar: o **▲14**, que põe a leitura de estado de tarefa
+dentro deste projeto, e o **▲16**, que aposenta o dashboard Python e com ele a saída de emergência que
+o ▲14 tinha. Os dois têm decisor e data no corpo, que é o que separa escolha de produto de argumento
+que o implementador ganhou. O **▲15** é o
 único que mora fora do §2: ele corrige uma inversão no §3.2 do escopo e fica colado na fase que a
 cumpre (§8), porque é lá que alguém vai lê-lo.
 
@@ -138,7 +141,7 @@ exatamente o seguro que o §3.4 compra.
 
 ---
 
-## 2. Os cinco **▲** — onde este plano acrescenta ao escopo
+## 2. Os quinze **▲** — onde este plano acrescenta ao escopo
 
 ### ▲1 — A paridade do plano não pode ser comparação literal de responsável
 
@@ -234,6 +237,50 @@ aborta com frase — porque `template`, `template_sha`, `selo`, `vars`, `plan_ha
 `dry_run` e `token_fp` são o que a procedência **afirma**, e reescrevê-los é apagar o que aconteceu.
 É mais forte que o `sem_update` do escopo e mais honesto que não ter gatilho nenhum. Testado em
 `tests/schema.test.ts`.
+
+### ▲16 — O dashboard Python sai de cena, e com ele a saída de emergência do ▲14
+
+**Decidido em 28/10/2026, por quem decide produto**: a API Python não será mais usada. Isto não é
+achado de código — é escolha, e ela contradiz duas coisas que o §11 do escopo afirma, então vem com
+data e decisor como o ▲14 veio.
+
+**O que cai.** O §11.1 sustentava "estado do ClickUp fica fora" em três pernas, e a mais forte era
+*"já está feito, em ~1500 linhas de Python com números conferidos contra o ClickUp real e um painel
+em pé — reescrever aqui seria trocar código provado por código novo sem ganho"*. Código provado que
+ninguém mais roda não é código provado: é código. E o §11.2 desenhava uma ponte **que é um arquivo**
+— o dashboard lendo `dados.db` em modo somente-leitura e juntando pelo id que o `execucao_itens`
+guarda. A ponte continua tecnicamente de pé; o que ela perdeu é **o outro lado**.
+
+**O que isso NÃO muda: a F4b inteira.** A medição do ▲14 nunca se apoiou na existência do Python —
+579 tarefas e 6 requisições na janela dos quatro spaces é um número sobre a API do ClickUp, e ele
+vale igual. O desenho das cinco tarefas fica como está.
+
+**O que muda é a saída de emergência**, que em dois lugares dizia "a resposta é o cache do Python
+(§11.2)": o teto de páginas da 4b.2 e a linha de risco do §10. Recusa que manda a pessoa para um
+projeto aposentado é pior que recusa nenhuma — é porta fechada com placa de saída. No lugar entra a
+forma que este repo já usa, a **recusa com informação** do ▲12: acima do teto, a resposta diz **o que
+estreitar** (menos spaces, janela menor) e diz que passar do que o ▲14 mediu **precisa de medição
+nova e de uma decisão sobre onde o acervo histórico vai morar**. A pergunta deixa de ter resposta
+pronta e passa a ter dono — que é este repo.
+
+**E o cache em tabela continua fora, pelo motivo que sobreviveu.** Dos quatro argumentos contra, o
+quarto era "quando pedirem acervo histórico, a resposta é o outro projeto", e esse morreu com o
+Python. Os três que importam não dependiam dele: 6 requisições contra uma rajada de 15 não precisam
+de cache; **dado velho é o modo de falha mais caro que uma dash de status tem** (a tela não tem como
+parecer desatualizada, e "164 vencidas" de vinte minutos atrás está errado justo quando importa); e o
+banco é casa de registro append-only, onde estado mutável do ClickUp viraria a tabela que alguém
+consulta pensando que é procedência. O dia em que um cache for a resposta, ele entra **aqui**, como
+fase com medição na frente — não como tabela pendurada na 4b.2.
+
+**Uma consequência de prioridade, que é o único efeito prático imediato.** Com o painel aposentado, a
+dash de status não é mais a quinta view: é **o único lugar onde "o que está vencido" tem resposta**.
+Ela deixa de competir com as views 4.3–4.5 em pé de igualdade — elas melhoram o que já funciona por
+texto, e a F4b passa a cobrir o que não tem substituto nenhum.
+
+**O que fica latente, e não é trabalho.** O §11.2 segue valendo como porta destrancada: `dados.db` é
+legível em `mode=ro` e o `manutencao` já produz snapshot `VACUUM INTO`, a custo zero e sem superfície
+nova. O `exportar_procedencia` já era "pequena, e só entra quando pedida" — agora ninguém está
+pedindo. Nada a remover; só ninguém do outro lado.
 
 ### ▲14 — Ler estado de tarefa **emenda** o §11, e a medição é o que autoriza a emenda
 
@@ -722,7 +769,7 @@ já recusa slug ambíguo, tarefa 1.1), e é o tipo de coisa que custa caro de re
 | # | Tarefa | Pronto quando |
 |---|---|---|
 | 4b.1 | Os quatro `space_padrao` entram no `selos.yaml` **por delta da fase 1**, não por edição à mão — é a maquinaria que já existe e que gera o commit legível. E o mapa selo→space passa a ser **lido do cadastro**, nunca constante em código: é dado de equipe (§4.1) | ✔ `lerSelo('logos').space_padrao` devolve o id · ✔ um teste afirma que **nenhum id de space está escrito em `src/`** · ✔ selo sem `space_padrao` (hoje, nenhum dos quatro) é **recusado com a frase que diz onde preencher**, não ignorado |
-| 4b.2 | `core/clickup/tarefas.ts`: a varredura paginada do `GET /team/{id}/task`, com `space_ids[]` repetido para os quatro, **janela `[-30d, +30d]`** em `due_date_gt`/`due_date_lt`, `include_closed=false`, `subtasks` **explícito**. Passa pelo cliente da 3a.1 — logo tem balde, retry e 429 de graça | ✔ **uma** varredura responde os três números, e o teste afirma que trocar de recorte **não dispara requisição** · ✔ **o tipo do status é filtrado aqui, não na tela**: `done` e `closed` fora, e há um teste com tarefa `done` vencida afirmando que ela **não** conta como vencida — é o defeito que a primeira medição tinha · ✔ a última página é detectada por `last_page`, com caso para "exatamente 100 na última" (contar `length < 100` erraria aí) · ✔ **teto de páginas com recusa**: acima dele a resposta diz que o acervo passou do que o ▲14 mediu e que a saída é o cache do Python (§11.2), em vez de varrer calado |
+| 4b.2 | `core/clickup/tarefas.ts`: a varredura paginada do `GET /team/{id}/task`, com `space_ids[]` repetido para os quatro, **janela `[-30d, +30d]`** em `due_date_gt`/`due_date_lt`, `include_closed=false`, `subtasks` **explícito**. Passa pelo cliente da 3a.1 — logo tem balde, retry e 429 de graça | ✔ **uma** varredura responde os três números, e o teste afirma que trocar de recorte **não dispara requisição** · ✔ **o tipo do status é filtrado aqui, não na tela**: `done` e `closed` fora, e há um teste com tarefa `done` vencida afirmando que ela **não** conta como vencida — é o defeito que a primeira medição tinha · ✔ a última página é detectada por `last_page`, com caso para "exatamente 100 na última" (contar `length < 100` erraria aí) · ✔ **teto de páginas com recusa**: acima dele a resposta diz que o acervo passou do que o ▲14 mediu e **o que estreitar** — menos spaces, janela menor —, em vez de varrer calado. A saída não é mais o Python (**▲16**): passar do teto pede medição nova e decisão sobre onde o acervo histórico mora |
 | 4b.3 | `consultar_status`, a ferramenta — **o texto primeiro** (§3.4). Devolve os recortes pré-calculados na mesma varredura (vencidas no mês, esta semana, próximos 30 dias, e o **em aberto** como denominador), por selo e por pessoa, mais detalhe **limitado** | ✔ o teste da 3a.6 roda para esta ferramenta também: cabe nos **80 mil caracteres** do Claude Code · ✔ as **571 tarefas cruas nunca cruzam a fronteira do MCP** — o que sai é agregado, e isso é medido · ✔ o texto sozinho tem os três números e os cinco maiores por pessoa |
 | 4b.4 | A dash `status`: chips de selo, chips de pessoa, seletor de janela, e os **dois gráficos** (tarefas por pessoa · vencidas por pessoa) em **SVG inline desenhado à mão** — biblioteca de chart é origem externa e a CSP recusa (armadilha 3). Barra **horizontal**, porque os nomes são longos: a 1.5 descobriu isso com `Gustavo Sanches Moreira Osório` | ✔ **todo** filtro é local: zero `callServerTool` depois da resposta inicial · ✔ o número de **tarefas sem responsável** está na tela ao lado dos gráficos, não em nota de pé — são 68 das 275, um quarto do denominador · ✔ `subtasks` à vista, porque incluir ou não muda todos os números · ✔ os **status de tipo `custom`** aparecem listados com a contagem de cada (§8b.1, achado 3) |
 | 4b.5 | A guarda do orçamento: um teste que afirma que a dash inteira custa **≤ 8 requisições** e que ela **não pode** rebaixar o balde abaixo da reserva de escrita do `aplicar` | ✔ a violação plantada (uma varredura sem teto de páginas) **reprova** · ✔ com uma execução ativa, `consultar_status` **recusa ou degrada dizendo**, em vez de roubar ficha de quem está criando |
@@ -807,7 +854,7 @@ qualquer código para manter.
 | Paridade falhando por data/fuso | **alta** se `TZ` não for pinado | ▲2. Um teste que falharia em UTC é a guarda |
 | ~~Nomes do CSV sem resolução limpa (fase 1.5)~~ | **eliminado em 23/10/2026** | Medido contra os 73 membros reais: **20 de 20 resolvem sozinhos**, zero ambíguos. O `rotulo` (▲1) continua necessário por outro motivo — `Emily` e `Emily Lima` são dois rótulos da mesma pessoa |
 | ~~App não renderiza (issue #165)~~ | **eliminado em 27/10/2026** | Medido no Desktop 3.6556.2: renderizou e é interativo. O plano B (fase 4 espera, **sem** HTTP+SPA) fica escrito porque continua sendo a resposta certa se um host futuro falhar |
-| **A dash de status pedir mais do que a emenda do ▲14 autoriza** — fechadas, acervo histórico, outro space | **média**, e é pedido de produto, não bug | O limite está escrito no ▲14 e tem guarda na 4b.5. Quando pedirem acervo histórico, a resposta é o cache do Python (§11.2), não mais páginas aqui |
+| **A dash de status pedir mais do que a emenda do ▲14 autoriza** — fechadas, acervo histórico, outro space | **média**, e é pedido de produto, não bug | O limite está escrito no ▲14 e tem guarda na 4b.5. Quando pedirem acervo histórico, a resposta é **uma fase nova aqui, com medição na frente** — o cache do Python saiu de cena (**▲16**), e nem por isso a saída é varrer mais páginas |
 | **Contagem por pessoa que "não fecha"** com o total | **alta** — 151 das 571 tarefas não têm responsável | §8b.1: o número de órfãs vai na tela. É mitigação de interface, não de cálculo |
 | Par de versões `ext-apps` × `server`/`core` incompatível no `pnpm install` | média | Cair para `ext-apps@1.7.5` + `@modelcontextprotocol/sdk ^1.24.0` (§9.2 já prevê). Decidir no install, não antes |
 | Fase 3b maior que o previsto | média | ▲4 já a cortou pela metade. Dentro dela, a ordem é 3b.1→3b.5 (retomada) **antes** de 3b.6–3b.8 |
@@ -823,4 +870,7 @@ qualquer código para manter.
 A fase 5 do §13 inteira (`kind: container`, rotinas, `.mcpb`, chaveiro, `exportar_procedencia`,
 proxy stdio↔HTTP, template nativo) — cada item com gatilho próprio, e nenhum presente hoje. E as
 questões 6 e 7 do §14 (o dashboard Python ler o arquivo daqui, e o corte da escrita do Python), que
-são trabalho **no outro repo** e não acontecem por estarem escritas aqui.
+eram trabalho **no outro repo** — e que o **▲16** fechou de outra maneira: com a API Python
+aposentada em 28/10/2026, elas não têm mais quem as faça nem para quem. O que sobra delas é a porta
+destrancada do §11.2 (`dados.db` em `mode=ro`, snapshot do `manutencao`), que não custa nada e não é
+trabalho.
