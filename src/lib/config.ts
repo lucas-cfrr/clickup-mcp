@@ -104,8 +104,10 @@ export function escopoDeEscrita(): readonly Destino[] {
     .map((p) => p.trim())
     .filter(Boolean)) {
     const [tipo, id] = parte.split(':');
-    if ((tipo !== 'space' && tipo !== 'folder') || !id) {
-      problemas.push(`'${parte}' não tem a forma space:<id> ou folder:<id>`);
+    // `list:` entrou na fase 4c, e entra **literal**: `space:X` liberado não
+    // autoriza `list:Y` dentro de `X`. Ver `exigirDestinoPermitido`.
+    if ((tipo !== 'space' && tipo !== 'folder' && tipo !== 'list') || !id) {
+      problemas.push(`'${parte}' não tem a forma space:<id>, folder:<id> ou list:<id>`);
       continue;
     }
     destinos.push({ tipo, id });
@@ -113,7 +115,7 @@ export function escopoDeEscrita(): readonly Destino[] {
   if (problemas.length > 0) {
     throw new ErroEsperado(
       `CLICKUP_WRITE_SCOPE inválido: ${problemas.join('; ')}.`,
-      'Exemplo: CLICKUP_WRITE_SCOPE=space:90177957205,folder:901234567',
+      'Exemplo: CLICKUP_WRITE_SCOPE=space:90177957205,folder:901234567,list:901234567',
     );
   }
   return destinos;

@@ -47,6 +47,16 @@ const Checklist = z.looseObject({
 
 export interface EspecDeTarefa {
   readonly name: string;
+  /** Vira `corpo['description']`. Chegou na fase 4c, com a tarefa avulsa. */
+  readonly descricao?: string | undefined;
+  /**
+   * `AAAA-MM-DD` **já resolvido**: a expressão (`nesta quinta`, `14/11`) é lida
+   * na borda, por `lerExpressaoDeData`, e aqui só chega o dia. O parse é puro e
+   * não conhece "hoje" — e um template em YAML pode trazer a data direto.
+   */
+  readonly vence_em?: string | undefined;
+  /** Deslocamento em dias a partir do vencimento da tarefa MÃE, não do `start`. */
+  readonly vence_em_dias?: number | string | undefined;
   readonly due_in_days?: number | string | undefined;
   readonly due_in_months?: number | string | undefined;
   readonly start_in_days?: number | string | undefined;
@@ -60,6 +70,9 @@ export interface EspecDeTarefa {
 const Tarefa: z.ZodType<EspecDeTarefa> = z.lazy(() =>
   z.looseObject({
     name: textoObrigatorio('toda tarefa precisa de um `name` (pode conter {{variavel}})'),
+    descricao: z.string().optional(),
+    vence_em: z.string().optional(),
+    vence_em_dias: DiaRelativo.optional(),
     due_in_days: DiaRelativo.optional(),
     due_in_months: DiaRelativo.optional(),
     start_in_days: DiaRelativo.optional(),

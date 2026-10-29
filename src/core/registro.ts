@@ -55,8 +55,14 @@ export interface Registro {
 }
 
 export interface DadosDaExecucao {
+  /** O slug do template, ou o sentinela `(avulso)` da fase 4c. */
   readonly template: string;
   readonly templateSha: string;
+  /**
+   * A espec de uma execução avulsa, em JSON canônico. Ausente nas de template:
+   * lá o plano é remontado do arquivo, e aqui não há arquivo a reler.
+   */
+  readonly espec?: string | undefined;
   readonly selo: string;
   /** JSON com valor **e origem** de cada variável (§5.2). */
   readonly vars: string;
@@ -72,13 +78,14 @@ export function abrirExecucao(db: DatabaseSync, dados: DadosDaExecucao, quando: 
   const r = db
     .prepare(
       `INSERT INTO execucoes
-         (template, template_sha, selo, vars, plan_hash, destino, dry_run, token_fp, host, so_usuario,
-          status, requisicoes, criada_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planejada', 0, ?)`,
+         (template, template_sha, espec, selo, vars, plan_hash, destino, dry_run, token_fp, host,
+          so_usuario, status, requisicoes, criada_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planejada', 0, ?)`,
     )
     .run(
       dados.template,
       dados.templateSha,
+      dados.espec ?? null,
       dados.selo,
       dados.vars,
       dados.planHash,

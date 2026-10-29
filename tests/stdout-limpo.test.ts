@@ -221,7 +221,7 @@ describe('verificações de boot', () => {
   it('CLICKUP_WRITE_SCOPE malformado derruba o boot', async () => {
     const { codigo, stderr } = await subir({ CLICKUP_WRITE_SCOPE: 'lista:999' });
     expect(codigo).toBe(1);
-    expect(stderr).toMatch(/space:<id> ou folder:<id>/);
+    expect(stderr).toMatch(/space:<id>, folder:<id> ou list:<id>/);
   }, 10_000);
 
   it('AUSÊNCIA de token não derruba o boot: a leitura continua possível', async () => {

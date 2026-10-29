@@ -407,8 +407,27 @@ export function planejar(opcoes: {
     );
   }
 
+  // Um template aplicado numa lista que já existe **não** põe os status dele
+  // (`core/aplicar.ts`, passo 2): sobrescrever os status de uma lista que outra
+  // pessoa mantém é mexer no trabalho dela. O plano continua listando os status
+  // do template porque eles são o template — então o que não pode faltar é a
+  // frase que diz que eles não vão ser aplicados. Calado, o campo `statuses: 7`
+  // promete o que a execução não faz.
+  if (destino?.tipo === 'list' && plano.statuses && plano.statuses.length > 0) {
+    avisos.push(
+      `o destino é uma lista que já existe (list:${destino.id}), então os ${plano.statuses.length} ` +
+        'status deste template NÃO serão aplicados: eles são atributo da lista, e a lista é de quem ' +
+        'a mantém. As tarefas nascem no primeiro status que ela já tem.',
+    );
+  }
+
   return {
-    custo: custoDoPlano(plano),
+    // O custo conhece o **destino resolvido**, e não só o plano: com `list:<id>`
+    // (fase 4c) a lista não é criada e os status não são tocados, e as duas
+    // linhas da conta vão a zero. Sem este argumento, `planejar` imprimia 1 ou 2
+    // requisições mais do que `aplicar` gasta — e a estimativa alta é o modo de
+    // falha que o ▲6 registra: a barra trava perto do fim.
+    custo: custoDoPlano(plano, undefined, destino?.tipo === 'list'),
     plan_hash: planHash(plano, tokenFp),
     ...(destino === undefined ? {} : { destino: `${destino.tipo}:${destino.id}` }),
     ...(origem === undefined ? {} : { destino_origem: origem }),

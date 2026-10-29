@@ -49,10 +49,17 @@ export interface NoDoPlano {
  * para o teste provar estabilidade e unicidade, e para `status_execucao` saber o
  * total sem reimplementar a contagem.
  */
-export function enumerarNos(plano: Plano): readonly NoDoPlano[] {
-  const nos: NoDoPlano[] = [{ nodeId: NO_DA_LISTA, tipo: 'lista', rotulo: String(plano.list['name']) }];
+export function enumerarNos(plano: Plano, listaJaExiste = false): readonly NoDoPlano[] {
+  // Com destino `list:<id>` (fase 4c) a lista não é criada e os status não são
+  // tocados: os dois nós **não existem**. E isto não é cosmético — `enumerarNos`
+  // é o total que `status_execucao` mostra e o que a retomada conta como
+  // faltando. Dois nós que nunca vão ser escritos deixariam toda execução
+  // avulsa permanentemente "faltando 2".
+  const nos: NoDoPlano[] = listaJaExiste
+    ? []
+    : [{ nodeId: NO_DA_LISTA, tipo: 'lista', rotulo: String(plano.list['name']) }];
 
-  if (plano.statuses && plano.statuses.length > 0) {
+  if (!listaJaExiste && plano.statuses && plano.statuses.length > 0) {
     nos.push({ nodeId: NO_DOS_STATUSES, tipo: 'statuses', rotulo: `${plano.statuses.length} status` });
   }
   if (plano.custom_fields && plano.custom_fields.length > 0) {

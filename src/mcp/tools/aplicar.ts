@@ -6,7 +6,7 @@ import type { ClienteClickUp } from '../../core/clickup/client.ts';
 import { ErroEsperado, ehErroEsperado } from '../../core/erros.ts';
 import { comoDuracao, custoDoPlano } from '../../core/plano/custo.ts';
 import type { Ambiente } from '../../core/ambiente.ts';
-import { exigirDestinoPermitido } from '../../core/plano/destino.ts';
+import { type Destino, exigirDestinoPermitido } from '../../core/plano/destino.ts';
 import { COMO_RESOLVER_O_DESTINO, destinoPadrao } from '../../core/selos/destinos.ts';
 import { planHash } from '../../core/plano/hash.ts';
 import { montarPlano } from '../../core/plano/montar.ts';
@@ -20,6 +20,7 @@ import {
 } from '../../core/execucoes-ativas.ts';
 import { abrirExecucao, registroDe } from '../../core/registro.ts';
 import { paraIso } from '../../core/template/datas.ts';
+import type { Template } from '../../core/template/parse.ts';
 import type { Plano } from '../../core/template/plano.ts';
 import { tomarTrava, travaAtual } from '../../core/trava.ts';
 import { ONDE_POR_O_TOKEN } from '../../lib/config.ts';
@@ -149,7 +150,18 @@ export async function aplicar(
     );
   }
 
-  const { plano, slug, sha, selo, start, variaveis } = montarPlano({ ambiente: c.ambiente, ...args });
+  const {
+    plano,
+    slug,
+    sha,
+    selo,
+    start,
+    hoje: diaDeHoje,
+    variaveis,
+  } = montarPlano({
+    ambiente: c.ambiente,
+    ...args,
+  });
 
   // O destino vem do argumento ou do cadastro, nesta ordem — e o padrão **não**
   // atalha a allowlist: o valor resolvido passa pela mesma guarda do digitado.
@@ -180,7 +192,7 @@ export async function aplicar(
     );
   }
 
-  const custo = custoDoPlano(plano, c.balde?.ritmoPorMinuto);
+  const custo = custoDoPlano(plano, c.balde?.ritmoPorMinuto, destino.tipo === 'list');
   const previsto = `${custo.requisicoes}`;
   const comum = {
     destino: `${destino.tipo}:${destino.id}`,
@@ -190,6 +202,83 @@ export async function aplicar(
     estimativa: custo.estimativa,
   };
 
+  const r = await executarPlano(c, {
+    plano,
+    destino,
+    aguardarSegundos: args.aguardar_segundos,
+    previsto,
+    procedencia: {
+      template: args.template,
+      templateSha: sha,
+      selo: selo ?? '(sem selo)',
+      // O `start` **e o `today`** entram no `vars` gravado, e não é detalhe: sem
+      // eles, remontar o plano a partir da procedência usa HOJE, o hash nunca
+      // bate e a retomada fica permanentemente quebrada. Foi defeito antes de
+      // ser comentário — e o `today` era a metade que faltava: o `buildPlan`
+      // injeta `{{today}}` do relógio, então um template que o use no nome
+      // remonta diferente no dia seguinte e `retomar_execucao` recusa para
+      // sempre acusando um template que ninguém tocou.
+      vars: JSON.stringify({
+        ...variaveis,
+        start: { valor: paraIso(start), origem: 'argumento' },
+        today: { valor: paraIso(diaDeHoje), origem: 'argumento' },
+      }),
+      planHash: hashDeAgora,
+    },
+  });
+
+  return { ...comum, ...r };
+}
+
+/** O que a execução precisa saber da procedência, para gravar a linha de `execucoes`. */
+export interface Procedencia {
+  readonly template: string;
+  readonly templateSha: string;
+  readonly selo: string;
+  readonly vars: string;
+  readonly planHash: string;
+  /** A espec de uma execução avulsa, em JSON canônico (fase 4c). */
+  readonly espec?: string | undefined;
+}
+
+/** O resultado da máquina de execução, sem os campos que cada ferramenta acrescenta. */
+export interface ExecucaoIniciada {
+  readonly iniciada: boolean;
+  readonly terminou: boolean;
+  readonly esperou_segundos: number;
+  readonly execucao_id?: number | undefined;
+  readonly na_fila_atras_de?: number | undefined;
+  readonly motivo?: string | undefined;
+}
+
+/**
+ * **A máquina de execução, uma só.** Trava, abre o registro, aplica em segundo
+ * plano, acompanha e espera.
+ *
+ * Ela era o corpo do `aplicar`, e saiu de lá quando `planejar_avulso` passou a
+ * escrever também (fase 4c). O motivo de extrair em vez de copiar não é
+ * elegância: são **cinco invariantes** que só valem se as duas ferramentas
+ * fizerem a mesma coisa na mesma ordem — uma execução ativa por token, a trava
+ * liberada mesmo quando o `aplicarPlano` estoura, a falha fora do previsto
+ * virando item de registro (e não só log), a espera dentro da chamada, e o
+ * `acompanhar` que a espera escuta. Uma segunda cópia erra uma delas, e o modo
+ * de falha é trava órfã: nenhuma execução começa mais, e nada diz por quê.
+ */
+export async function executarPlano(
+  c: Contexto,
+  args: {
+    readonly plano: Plano;
+    readonly destino: Destino;
+    readonly procedencia: Procedencia;
+    readonly aguardarSegundos?: number | undefined;
+    /** Só para o log. */
+    readonly previsto?: string | undefined;
+  },
+): Promise<ExecucaoIniciada> {
+  if (!c.cliente || !c.tokenFp) {
+    throw new ErroEsperado('para criar no ClickUp é preciso um token.', ONDE_POR_O_TOKEN);
+  }
+
   // Uma execução ativa por token (§8.6). A segunda NÃO começa: num servidor
   // stdio, esperar dois minutos dentro de uma chamada de ferramenta estoura o
   // tempo do host. Então ela recusa DIZENDO atrás de quem está e quanto falta.
@@ -197,7 +286,6 @@ export async function aplicar(
   if (ocupada !== undefined) {
     const falta = restanteDe(c.ambiente, c.db, ocupada.execucaoId, c.balde?.ritmoPorMinuto);
     return {
-      ...comum,
       iniciada: false,
       terminou: false,
       esperou_segundos: 0,
@@ -210,18 +298,13 @@ export async function aplicar(
   }
 
   const registro = abrirExecucao(c.db, {
-    template: args.template,
-    templateSha: sha,
-    selo: selo ?? '(sem selo)',
-    // O `start` entra no `vars` gravado, e não é detalhe: sem ele, remontar o
-    // plano a partir da procedência usa HOJE, o hash nunca bate e a retomada
-    // fica permanentemente quebrada. Foi defeito antes de ser comentário.
-    vars: JSON.stringify({
-      ...variaveis,
-      start: { valor: paraIso(start), origem: 'argumento' },
-    }),
-    planHash: hashDeAgora,
-    destino: `${destino.tipo}:${destino.id}`,
+    template: args.procedencia.template,
+    templateSha: args.procedencia.templateSha,
+    ...(args.procedencia.espec === undefined ? {} : { espec: args.procedencia.espec }),
+    selo: args.procedencia.selo,
+    vars: args.procedencia.vars,
+    planHash: args.procedencia.planHash,
+    destino: `${args.destino.tipo}:${args.destino.id}`,
     dryRun: false,
     tokenFp: c.tokenFp,
     ...(c.host === undefined ? {} : { host: c.host }),
@@ -234,7 +317,6 @@ export async function aplicar(
     // normal, e o certo é recusar como no caminho acima.
     registro.finalizar('falhou');
     return {
-      ...comum,
       iniciada: false,
       terminou: false,
       esperou_segundos: 0,
@@ -251,8 +333,8 @@ export async function aplicar(
   // continua de onde parou — é caminho normal, não exceção (§8.5).
   const trabalho = aplicarPlano({
     cliente,
-    plano,
-    destino,
+    plano: args.plano,
+    destino: args.destino,
     registro,
     ...(balde === undefined ? {} : { fichas: () => balde.fichas() }),
   })
@@ -278,11 +360,14 @@ export async function aplicar(
   acompanhar(registro.execucaoId, trabalho);
   (c.agendar ?? soltar)(trabalho);
 
-  logger.info({ execucao: registro.execucaoId, previsto }, 'execução iniciada em segundo plano');
+  logger.info(
+    { execucao: registro.execucaoId, previsto: args.previsto },
+    'execução iniciada em segundo plano',
+  );
 
   // A espera acontece AQUI, dentro da chamada. É o que tira o `sleep` do
   // caminho: quem chama não precisa de primitiva de espera do host.
-  const segundos = segundosDeEspera(args.aguardar_segundos);
+  const segundos = segundosDeEspera(args.aguardarSegundos);
   if (segundos > 0) {
     await esperarExecucao({
       db: c.db,
@@ -294,7 +379,6 @@ export async function aplicar(
   }
 
   return {
-    ...comum,
     iniciada: true,
     execucao_id: registro.execucaoId,
     terminou: !estaRodando(c.db, registro.execucaoId),
@@ -409,6 +493,10 @@ export async function statusExecucao(
       .all(execucaoId) as unknown as { corpo_resumo: string | null; erro: string | null }[]
   ).map((p) => `${p.corpo_resumo ?? '(sem rótulo)'}: ${p.erro ?? 'sem detalhe'}`);
 
+  const listaDaExecucao =
+    lista?.clickup_id ??
+    (linha.destino.trim().startsWith('list:') ? linha.destino.trim().slice('list:'.length) : undefined);
+
   const previstas = previstasDe(c.ambiente, c.db, execucaoId);
   const restante =
     linha.status === 'aplicando' && previstas !== undefined
@@ -435,7 +523,11 @@ export async function statusExecucao(
     ...(restante === undefined ? {} : { restante }),
     criada_em: linha.criada_em,
     ...(linha.terminada_em === null ? {} : { terminada_em: linha.terminada_em }),
-    ...(lista === undefined ? {} : { lista_criada: lista.clickup_id }),
+    // Com destino `list:<id>` não há nó de lista criada, e a lista é a do
+    // destino: dizer o id dela é o que faz a resposta apontar para onde as
+    // tarefas foram, em vez de omitir o campo e parecer que não foram a lugar
+    // nenhum.
+    ...(listaDaExecucao === undefined ? {} : { lista_criada: listaDaExecucao }),
     problemas,
   };
 }
@@ -467,22 +559,50 @@ export function textoDeStatus(s: SaidaDeStatus): string {
   return linhas.join('\n');
 }
 
+/**
+ * O plano de uma execução antiga, remontado da procedência — **um lugar só**.
+ *
+ * Duas procedências, e é a coluna `espec` que decide qual: execução de template
+ * remonta pelo slug mais as `vars` (o arquivo é a fonte), e execução **avulsa**
+ * (fase 4c) remonta pela espec guardada, porque não existe arquivo a reler. Era
+ * tentador deixar cada chamador escolher; o problema é que a retomada e a
+ * contagem de previstas precisam remontar o MESMO plano — se divergirem, a
+ * retomada recusa com "o plano não é mais o mesmo" e a frase acusa o template,
+ * nunca a causa.
+ */
+function remontarDaProcedencia(
+  ambiente: Ambiente,
+  linha: { template: string; selo: string; vars: string; espec: string | null },
+): ReturnType<typeof montarPlano> {
+  const vars = JSON.parse(linha.vars) as Record<string, { valor: string }>;
+  const comuns = {
+    ambiente,
+    ...(linha.selo === '(sem selo)' ? {} : { selo: linha.selo }),
+    vars: Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, v.valor])),
+    ...(vars['start']?.valor === undefined ? {} : { start: vars['start'].valor }),
+    // O `today` gravado volta como o dia do render. Execução antiga, de antes de
+    // ele ser gravado, cai no relógio — que é o comportamento que ela já tinha.
+    ...(vars['today']?.valor === undefined ? {} : { hoje: vars['today'].valor }),
+  };
+
+  return linha.espec === null
+    ? montarPlano({ ...comuns, template: linha.template })
+    : montarPlano({ ...comuns, espec: JSON.parse(linha.espec) as Template });
+}
+
 /** As requisições previstas, remontando o plano a partir da procedência. */
 function previstasDe(ambiente: Ambiente, db: DatabaseSync, execucaoId: number): number | undefined {
   const linha = db
-    .prepare('SELECT template, selo, vars FROM execucoes WHERE id = ?')
-    .get(execucaoId) as unknown as { template: string; selo: string; vars: string } | undefined;
+    .prepare('SELECT template, selo, vars, destino, espec FROM execucoes WHERE id = ?')
+    .get(execucaoId) as unknown as
+    | { template: string; selo: string; vars: string; destino: string; espec: string | null }
+    | undefined;
   if (linha === undefined) return undefined;
   try {
-    const vars = JSON.parse(linha.vars) as Record<string, { valor: string }>;
-    const { plano } = montarPlano({
-      ambiente,
-      template: linha.template,
-      ...(linha.selo === '(sem selo)' ? {} : { selo: linha.selo }),
-      vars: Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, v.valor])),
-      ...(vars['start']?.valor === undefined ? {} : { start: vars['start'].valor }),
-    });
-    return enumerarNos(plano).length;
+    const { plano } = remontarDaProcedencia(ambiente, linha);
+    // O destino decide se a lista e os status contam: com `list:<id>` eles não
+    // existem no plano, e contá-los faria o progresso parar em 98% para sempre.
+    return enumerarNos(plano, linha.destino.trim().startsWith('list:')).length;
   } catch {
     // Template mudou desde a execução: a contagem não vale mais, e inventar um
     // número seria pior que não ter.
@@ -537,7 +657,10 @@ export async function retomar(c: Contexto, execucaoId: number): Promise<SaidaDeR
   }
 
   const linha = c.db
-    .prepare('SELECT template, selo, vars, plan_hash, destino, token_fp, status FROM execucoes WHERE id = ?')
+    .prepare(
+      'SELECT template, selo, vars, plan_hash, destino, token_fp, status, espec, criada_em ' +
+        'FROM execucoes WHERE id = ?',
+    )
     .get(execucaoId) as unknown as
     | {
         template: string;
@@ -547,6 +670,8 @@ export async function retomar(c: Contexto, execucaoId: number): Promise<SaidaDeR
         destino: string;
         token_fp: string;
         status: string;
+        espec: string | null;
+        criada_em: string;
       }
     | undefined;
 
@@ -571,14 +696,7 @@ export async function retomar(c: Contexto, execucaoId: number): Promise<SaidaDeR
     };
   }
 
-  const vars = JSON.parse(linha.vars) as Record<string, { valor: string }>;
-  const { plano } = montarPlano({
-    ambiente: c.ambiente,
-    template: linha.template,
-    ...(linha.selo === '(sem selo)' ? {} : { selo: linha.selo }),
-    vars: Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, v.valor])),
-    ...(vars['start']?.valor === undefined ? {} : { start: vars['start'].valor }),
-  });
+  const { plano } = remontarDaProcedencia(c.ambiente, linha);
 
   const hashDeAgora = planHash(plano, c.tokenFp);
   if (hashDeAgora !== linha.plan_hash) {
@@ -591,10 +709,10 @@ export async function retomar(c: Contexto, execucaoId: number): Promise<SaidaDeR
 
   const registro = registroDe(c.db, execucaoId);
   const destino = exigirDestinoPermitido(c.ambiente, linha.destino);
-  const nos = enumerarNos(plano);
+  const nos = enumerarNos(plano, destino.tipo === 'list');
 
   const antes = c.cliente.requisicoes();
-  const reconciliados = await reconciliarIncertos(c, registro, plano);
+  const reconciliados = await reconciliarIncertos(c, registro, plano, destino, linha.criada_em);
   const requisicoesDeReconciliacao = c.cliente.requisicoes() - antes;
 
   const jaCriados = nos.filter((n) => registro.idJaCriado(n.nodeId) !== undefined).length;
@@ -646,32 +764,63 @@ export async function retomar(c: Contexto, execucaoId: number): Promise<SaidaDeR
  * `(id da tarefa mãe, nome normalizado)`: sem a mãe, `Copy` de `LP Box` e `Copy`
  * de `LP Combo` seriam a mesma coisa, e a reconciliação marcaria uma como criada
  * sem que ela exista.
+ *
+ * **E a chave sozinha não basta num destino `list:<id>`** (fase 4c). Até aqui a
+ * lista era SEMPRE criada por esta execução, então colisão de nome dentro dela
+ * era necessariamente escrita nossa. Numa lista que já existe, a premissa caiu:
+ * um `Briefing` de topo que alguém mantém casa `('' | 'briefing')` igual, e
+ * reconciliar gravaria o `clickup_id` **da tarefa alheia** no nosso nó — o nosso
+ * `Briefing` nunca seria criado e as subtarefas dele nasceriam como filhas da
+ * tarefa do estranho. O registro é append-only: essa amarração é permanente.
+ *
+ * Daí o `criada_em`: numa lista que já existe, só casa tarefa criada **em ou
+ * depois** do começo desta execução, porque é quando os nossos `POST` saíram. O
+ * preço é a direção da falha, e ela é escolhida: relógio nosso adiantado em
+ * relação ao do ClickUp (ou `date_created` ausente) faz a reconciliação **não**
+ * casar, e o pior caso vira tarefa duplicada — visível na lista e desfazível à
+ * mão. Adoção de tarefa alheia é invisível e permanente.
  */
 async function reconciliarIncertos(
   c: Contexto,
   registro: ReturnType<typeof registroDe>,
   plano: Plano,
+  destino: Destino,
+  criadaEm: string,
 ): Promise<number> {
   const incertos = new Set(registro.nosIncertos());
   if (incertos.size === 0) return 0;
 
-  const listaId = registro.idJaCriado(NO_DA_LISTA);
+  // Com destino `list:<id>` (fase 4c) **não há nó de lista no registro**, porque
+  // a lista não foi criada por esta execução. Sem este ramo, a reconciliação de
+  // uma execução avulsa devolveria `0` em silêncio — e o silêncio aqui custa
+  // tarefa duplicada, que é exatamente o que ela existe para evitar.
+  const listaId = destino.tipo === 'list' ? destino.id : registro.idJaCriado(NO_DA_LISTA);
   if (listaId === undefined || !c.cliente) return 0;
 
   interface TarefaExistente {
     id?: unknown;
     name?: unknown;
     parent?: unknown;
+    /** Milissegundos, como string — é o que a API do ClickUp devolve. */
+    date_created?: unknown;
   }
   const existentes = await c.cliente.todasAsPaginas<TarefaExistente>('/list/' + listaId + '/task', 'tasks', {
     subtasks: true,
     include_closed: true,
   });
 
+  // `undefined` na lista criada por nós: lá toda tarefa é nossa, e exigir data
+  // só acrescentaria a chance de duplicar por relógio torto.
+  const desde = destino.tipo === 'list' ? Date.parse(criadaEm) : undefined;
+
   const porChave = new Map<string, string>();
   for (const t of existentes) {
     const id = t.id === undefined || t.id === null ? '' : String(t.id);
     if (!id) continue;
+    if (desde !== undefined) {
+      const criada = Number(t.date_created);
+      if (!Number.isFinite(criada) || criada < desde) continue;
+    }
     porChave.set(
       chave(t.parent === undefined || t.parent === null ? undefined : String(t.parent), String(t.name ?? '')),
       id,

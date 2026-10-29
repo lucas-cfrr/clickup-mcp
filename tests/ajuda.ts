@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { Ambiente } from '../src/core/ambiente.ts';
 import { RITMO_PADRAO } from '../src/core/clickup/balde.ts';
 import { ONDE_POR_O_TOKEN, SPACE_DE_TESTES } from '../src/lib/config.ts';
-import { aplicarSchema } from '../src/lib/db.ts';
+import { aplicarAlteracoes, aplicarSchema } from '../src/lib/db.ts';
 
 /**
  * O `Ambiente` da suíte (▲1). Antes disto cada teste passava um `caminho` solto
@@ -66,6 +66,11 @@ export function bancoDeTeste(): { db: DatabaseSync; caminho: string; fechar: () 
   db.exec('PRAGMA synchronous = OFF');
 
   aplicarSchema(db);
+  // E as alterações, como na abertura de produção — com `bancoNovo: true`, que é
+  // o que este banco é: acabou de nascer do `schema.sql`, e então as alterações
+  // são marcadas sem executar. Rodá-las aqui seria exercitar um caminho que
+  // nenhuma máquina de verdade percorre.
+  aplicarAlteracoes(db, { bancoNovo: true });
 
   return {
     db,

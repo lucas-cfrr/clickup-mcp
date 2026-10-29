@@ -132,7 +132,7 @@ describe('allowlist de destino', () => {
 
   it('recusa forma inválida com frase que mostra o exemplo', () => {
     process.env['CLICKUP_WRITE_SCOPE'] = 'lista:999';
-    expect(() => escopoDeEscrita()).toThrow(/space:<id> ou folder:<id>/);
+    expect(() => escopoDeEscrita()).toThrow(/space:<id>, folder:<id> ou list:<id>/);
   });
 });
 

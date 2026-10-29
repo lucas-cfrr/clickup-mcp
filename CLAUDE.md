@@ -53,6 +53,19 @@ tem lado de resultado para ele, e o protocolo não tem nenhum método de estado 
 em qual dos dois casos se está, reabrir uma conversa que tenha o **andaime**: tabela na tela = iframe
 remontado, e o conserto vale; JSON cru = iframe que não nasceu, e isso é bug de host.
 
+E uma regra de view que custa barato escrever e caro descobrir: **view é por forma de saída, não por
+assunto.** A `plano` lê o `SAIDA_PLANEJAR` de um template; a `avulso` (4c.9) lê o
+`SAIDA_PLANEJAR_AVULSO`, que não tem template, variáveis nem statuses. Pendurar a mesma view nas duas
+não falha no build — falha como tela montada a partir de campo que não existe. Quando a saída difere,
+a view é nova, e o que se compartilha é `apps/comum/` e as classes do `tokens.css`.
+
+E a consequência disso no servidor: **view que confirma precisa que a saída seja autossuficiente.** O
+botão da `avulso` cria chamando a MESMA ferramenta com os mesmos argumentos mais o `plan_hash` — então
+a resposta ecoa o `pedido` **já resolvido** (datas em `AAAA-MM-DD`, pessoas pelo `username`). Ecoar a
+expressão (`'em 10 dias'`) faria a dash reresolvê-la ao confirmar, e uma dash aberta às 23h59 e
+confirmada às 00h01 criaria um plano diferente do revisado. `tests/avulso-tool.test.ts` prova que
+reenviar o eco dá o mesmo hash — sem isso, o botão recusaria a si mesmo.
+
 A segunda morde na hora de construir: o `vite-plugin-singlefile` só desliga o code
 splitting quando o build tem **uma** entrada. Com as views dividindo `apps/comum/`, um build
 multi-entrada deixaria o chunk compartilhado fora do HTML — e isso não falha no build, falha como app
@@ -82,6 +95,21 @@ rastreabilidade de `buildPlan` e `toMs` no caminho. A medição e o histórico e
 [`docs/idioma.md`](docs/idioma.md); a guarda `check:idioma` cobre a **prosa**, e o identificador
 continua sendo revisão.
 
+E o corolário que custou um uso real, em 29/10/2026: **o texto da resposta também é instrução para o
+modelo.** O `comoTexto` do `planejar_avulso` dizia "Para CRIAR, repita esta chamada com
+`confirmar: true`" — e o modelo repetiu, criou sem ninguém ver, e a dash apareceu duas vezes na
+conversa (a segunda já com a tarefa criada). A confirmação é da pessoa, pelo botão. Hoje o texto diz
+`NÃO repita esta chamada por conta própria`, e **há teste afirmando isso**: frase que decide
+comportamento do produto não tem tipo nem compilador, então a guarda é um teste
+(`tests/avulso-tool.test.ts`).
+
+E o limite, para ninguém procurar o conserto no lugar errado: **o servidor não distingue uma chamada
+do botão de uma chamada do modelo.** O host repassa o `tools/call` do iframe como um `tools/call`
+comum, o protocolo não carrega marca de origem, e um segredo por plano não resolveria — o modelo lê o
+mesmo `structuredContent` que a dash lê. Daí a garantia ser prosa mais teste. E daí `confirmar: true`
+**não** ser proibido: num host sem app (o Claude Code) ele é o único caminho, e ali a descrição manda
+perguntar antes.
+
 A exceção herdada do `slack-bot` e que aqui vale dobrado: **nome e descrição de ferramenta MCP são
 prosa**, porque é o que o modelo lê para decidir — e são lidos por modelos que não são o Claude (o
 produto roda em Claude Code, Claude Desktop, Cursor, VS Code…). `aplicarPlano()` em TS,
@@ -104,6 +132,7 @@ não tem o nosso contexto.
 | Nenhum id de space do ClickUp escrito em `src/` | `tests/status.test.ts` | O mapa selo → space é **dado de equipe** e mora no `selos.yaml`, em git (4b.1). Id em código é a dash de status que não vê o selo novo até alguém editar TypeScript — e a guarda pegou o primeiro caso sozinha: um id de verdade num exemplo de comentário |
 | HTML de app sem **nenhuma** origem externa | `tests/apps.test.ts`, lendo o HTML **construído** | Armadilha 3. Quem introduz origem externa num app quase nunca escreve a URL à mão: ela entra pelo `vite`, como chunk que não foi inlinado. Olhar o fonte aprovaria exatamente esses casos |
 | Banco de teste abre com os pragmas de **produção** (menos `synchronous`) | `tests/schema.test.ts` | Faltava `journal_mode = WAL`, então a suíte rodava em journal de rollback com fsync por transação: um plano de 125 nós custava ~2 s de disco e estourava o teto de 5 s do vitest **sob a paralelização do CI**. O sintoma era "timeout" em teste que não falava de disco — e em teste diferente a cada rodada. `synchronous` é a única troca permitida: compra durabilidade contra queda de energia, que é o que nenhum teste afirma |
+| `list:<id>` na allowlist de escrita é **literal**: `space:X` liberado não autoriza `list:Y` dentro de `X` | `tests/destino-lista.test.ts` | Saber se `Y` está dentro de `X` custaria requisição à API e abriria uma porta de escrita que quem configurou a env não escreveu. A frase da recusa diz o que está liberado, porque o conserto é a env |
 | Prosa em pt-BR | `check:idioma` | Conta palavra funcional inglesa por bloco de comentário. **Não** julga identificador — a regra dele é "vem de fora?", e é revisão: ver `docs/idioma.md` |
 
 ## O harness de `.claude/`, e o que ele recusa
@@ -140,6 +169,13 @@ nele era trabalho virou issue. Isto não era trabalho: é guarda contra trabalho
 - **Os quatro deltas, em vez de um `atribuir_selo` genérico.** Um modelo que recebe o objeto inteiro
   reenvia o que ele *acha* que havia, e a linha que ele não conhecia some sem erro nenhum. As quatro
   funções são pequenas e chatas de propósito (`src/core/selos/deltas.ts`, cabeçalho).
+- **As duas ferramentas que escrevem pedem a MESMA coisa duas vezes.** `aplicar` e
+  `planejar_avulso` exigem `confirmar` **e** `plan_hash`, e isso parece cerimônia dobrada num pedido
+  de três tarefas — era, de fato, o "atalho de uma chamada" que a issue #17 desenhou e que foi
+  desfeito em 29/10/2026. O que decide é quem monta os argumentos: num host é o **modelo**, e
+  `confirmar: true` na primeira chamada é criação que ninguém viu. "Escolha declarada de quem chamou"
+  só é declarada se houver alguém para declarar. O hash é o que amarra o que foi lido ao que vai ser
+  criado (§4.2); o `confirmar` obrigatório é o que impede a intenção de ser omitida.
 - **O texto como contrato, com `comoTexto` por ferramenta.** Parece duplicação de formatação, mas o
   app é enfeite e o texto é o contrato (§3.4): nem todo host renderiza app.
 - **A projeção `core → snake_case` em cada `tools/*.ts`.** São dois contratos diferentes — o interno
@@ -147,11 +183,57 @@ nele era trabalho virou issue. Isto não era trabalho: é guarda contra trabalho
   ferramenta. (E o `outputSchema` é levado a sério: `z.object` vira `additionalProperties: false`,
   então campo que o código põe e o schema não declara faz o host **descartar a resposta inteira**.
   `tests/contrato-de-saida.test.ts` é a guarda disso, e nasceu de um defeito real.)
+- **As duas semânticas de vencimento convivendo em `corpoDaTarefa`.** `due_in_days`/`due_in_months`/
+  `start_in_days` contam do **`start` do plano**; `vence_em`/`vence_em_dias` (fase 4c) contam da
+  **tarefa mãe**. Parece inconsistência a unificar, e unificar é escolher uma das duas: a de template
+  é a do Python e tem **21 golden files** atrás, e a do avulso existe porque num pedido pontual não há
+  "mês do plano" — há datas próprias. O que o arquivo faz em vez de unificar é **recusar a mistura na
+  mesma tarefa**, porque a diferença entre "3 dias depois do início do mês" e "3 dias depois da mãe" é
+  invisível na resposta e visível só no ClickUp, uma semana depois. E a derivação de baixo para cima
+  (mãe sem vencimento vence com a última filha) só age onde alguma descendente usa as chaves do
+  avulso — a condição é estrutural de propósito: sem ela, o `Desenvolvimento` do `sprint` passou a
+  vencer um dia antes, e a paridade reprovou com cara de bug de fuso.
 - **Os `...(x === undefined ? {} : { x })`.** São consequência de `exactOptionalPropertyTypes`, que é
   escolha de `tsconfig`. Se um dia incomodarem o suficiente, o que se discute é o flag, não as ~40
   ocorrências.
 - **O casamento de linha do selo por "contém"** — já é a armadilha 2 acima, e é o caso em que mexer
   parece mais tentador.
+
+## Alteração de schema alcança banco que já existe (e isso não é automático)
+
+O `schema.sql` é todo `CREATE TABLE IF NOT EXISTS`, então **coluna nova no `CREATE` nunca chega a um
+banco que já nasceu**: o `IF NOT EXISTS` acha a tabela, não faz nada, e o código passa a consultar
+coluna que não está lá. O sintoma é `no such column` só para quem já usava o produto, e em nenhuma
+máquina nova — o pior tipo de falha. Por isso toda alteração é **um arquivo em
+`schema/alteracoes/AAAA-MM-DD-descricao.sql`** (o prefixo de data é `check:migracoes`) **e** o
+`aplicarAlteracoes(db)` de `src/lib/db.ts`, que roda na abertura, em ordem lexicográfica — que é
+cronológica —, com a tabela de controle `alteracoes_aplicadas`.
+
+Três coisas dele que não se mexem sem pensar.
+
+**Banco novo MARCA sem executar.** `abrirBanco` pergunta — **antes** do `aplicarSchema`, que é quem
+cria as tabelas — se `execucoes` existe; se não existia, o arquivo nasceu agora, o `schema.sql` já
+trouxe o estado final, e as alterações são registradas sem rodar. Isso não é otimização: é o que
+permite o aplicador **não tolerar erro nenhum**. A versão anterior rodava tudo e capturava
+`duplicate column name` — e como o `db.exec` aborta no primeiro statement que falha, o
+`DROP`/`CREATE TRIGGER` que vinha depois do `ALTER TABLE` no mesmo arquivo **não rodava**, com a
+linha gravada como aplicada. Meia migração marcada como inteira é um banco que ninguém conserta
+depois, e era o que o próprio comentário prometia evitar.
+
+**Gatilho que muda vai com `DROP TRIGGER` antes do `CREATE`**, porque `CREATE TRIGGER IF NOT EXISTS`
+não substitui o que já existe. Foi o que a coluna `espec` precisou, para que o
+`execucoes_update_restrito` passasse a protegê-la também — sem isso, num banco antigo, a única coluna
+de procedência reescrevível seria justamente a nova.
+
+**A tabela de controle mora no `schema.sql`, não num `CREATE TABLE` inline.** Schema com duas fontes
+diverge; e ela precisa do gatilho de `DELETE` que as outras tabelas de registro têm, porque apagar
+uma linha dali faz a alteração rodar de novo e o `ALTER TABLE` da segunda vez falhar. É por isso que
+`chamadas` continua sendo a **única** tabela sem `_sem_delete`, como o `schema.sql` afirma.
+
+A primeira alteração do repo é a `2026-10-29-execucoes-espec.sql`, e `tests/schema.test.ts` monta o
+banco antigo **desfazendo** a 4c sobre o schema de verdade — derruba a coluna e o gatilho — em vez de
+escrever um `CREATE TABLE` reduzido à mão: um banco de mentira passaria mesmo se o `schema.sql` e a
+alteração discordassem, que é justamente o que pode dar errado aqui.
 
 ## O que NÃO existe aqui, de propósito
 

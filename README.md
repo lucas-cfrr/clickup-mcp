@@ -131,8 +131,14 @@ qualquer processo rodando como o mesmo usuário lê o arquivo. Não há cofre ci
 A forma é sempre a mesma — `command` + `args` + `env`. O que muda é o arquivo e a chave.
 
 `CLICKUP_WRITE_SCOPE` é a allowlist de destino de escrita. **Sem ela, o padrão é só o space de
-testes**: produção exige configuração explícita, e a forma é `space:<id>` ou `folder:<id>`, separados
-por vírgula.
+testes**: produção exige configuração explícita, e a forma é `space:<id>`, `folder:<id>` ou
+`list:<id>`, separados por vírgula.
+
+`space:` e `folder:` autorizam **criar uma lista nova** dentro deles; `list:<id>` autoriza escrever
+numa lista que **já existe** (é o destino da `planejar_avulso`). **O casamento é literal e não há
+herança**: liberar `space:X` **não** autoriza `list:Y` dentro de `X`. É deliberado — descobrir se `Y`
+está dentro de `X` custaria uma requisição à API e abriria uma porta de escrita que quem escreveu a
+env não escreveu. Para escrever numa lista, ponha a lista.
 
 ### Claude Desktop
 
