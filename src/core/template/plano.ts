@@ -72,12 +72,23 @@ export function buildPlan(opcoes: {
   readonly template: Template;
   readonly variaveis: Readonly<Record<string, Valor>>;
   readonly start: Dia;
+  /**
+   * O dia que `{{today}}` renderiza. Ausente = o relógio do processo.
+   *
+   * Ele **entra** porque o plano tem de ser remontável: `{{today}}` lido do
+   * relógio faz o mesmo template render diferente amanhã, o `plan_hash` divergir
+   * e `retomar_execucao` recusar para sempre com "o template, a grade do selo ou
+   * as variáveis mudaram" — acusando um template que ninguém tocou. Quem escreve
+   * grava o dia usado na procedência (como já grava o `start`) e o devolve aqui.
+   * O default continua sendo o relógio, para o `planejar` não ter de dizer nada.
+   */
+  readonly hoje?: Dia | undefined;
   /** A grade do selo. Ausente = ninguém é atribuído. */
   readonly fonte?: FonteDeAtribuicao | undefined;
 }): Plano {
   const avisos: string[] = [];
   const variaveis: Record<string, Valor> = {
-    today: paraIso(hoje()),
+    today: paraIso(opcoes.hoje ?? hoje()),
     start: paraIso(opcoes.start),
     mes: String(opcoes.start.mes).padStart(2, '0'),
     ano: String(opcoes.start.ano),

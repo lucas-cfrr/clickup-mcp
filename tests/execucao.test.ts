@@ -493,6 +493,36 @@ describe('retomar sem duplicar (3b.5)', () => {
     expect(r.motivo).toContain('concluída');
   });
 
+  /**
+   * O `start` **e o `today`** na procedência: é o que mantém a retomada possível
+   * no dia seguinte. O `buildPlan` injeta os dois como variáveis embutidas e
+   * renderiza nome e descrição com eles — lido do relógio, um template com
+   * `{{today}}` remonta diferente amanhã, o `plan_hash` divergia e
+   * `retomar_execucao` recusava para sempre acusando o template.
+   */
+  it('a procedência grava o `start` e o `today` que o plano usou', async () => {
+    const { cliente } = clickUpFalso();
+    const hash = planHash(
+      montarPlano({ ambiente: AMB, template: 'sprint', vars: { numero: '12' }, start: START }).plano,
+      FP,
+    );
+    await aplicar(contexto(cliente), {
+      template: 'sprint',
+      vars: { numero: '12' },
+      start: START,
+      destino: DESTINO,
+      plan_hash: hash,
+      confirmar: true,
+      aguardar_segundos: 0,
+    });
+    await Promise.all(trabalhos);
+
+    const reg = db.prepare('SELECT vars FROM execucoes WHERE id = 1').get() as unknown as { vars: string };
+    const vars = JSON.parse(reg.vars) as Record<string, { valor: string }>;
+    expect(vars['start']?.valor).toBe(START);
+    expect(vars['today']?.valor).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
   it('retomar com o plano MUDADO recusa, em vez de criar uma mistura dos dois', async () => {
     const { cliente } = clickUpFalso();
     const hash = planHash(

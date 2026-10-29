@@ -156,6 +156,46 @@ describe('a espec recusa antes de montar plano nenhum', () => {
       /não é uma data que eu saiba ler/,
     );
   });
+
+  /**
+   * `{{...}}` no texto de um avulso: a recusa é **aqui**, e com a frase certa.
+   *
+   * Sem ela, o placeholder atravessa até o `variaveisNecessarias`, e a recusa
+   * passa a ser "faltam variáveis para montar o plano" com conselho sobre
+   * `por_selo`, `vars` do selo e `default` do template — camadas que um pedido
+   * pontual não tem. `{{selo}}` é pior ainda: sequestra a variável de selo e a
+   * frase vira "não é um selo cadastrado".
+   */
+  it('{{...}} no nome é recusado falando de pedido avulso, não de variável que ninguém declarou', () => {
+    try {
+      templateDaEspec({ ...ESPEC, tarefa: { nome: 'Revisar {{cliente}}' } });
+      expect.unreachable('deveria ter sido recusado');
+    } catch (erro) {
+      const frase = ehErroEsperado(erro) ? erro.frase : '';
+      expect(frase).toContain('`nome`');
+      expect(frase).toContain('não tem variáveis');
+      expect(frase).not.toContain('por_selo do template');
+    }
+  });
+
+  it('{{selo}} no nome não vira erro de selo não cadastrado', () => {
+    expect(() => templateDaEspec({ ...ESPEC, tarefa: { nome: 'Pauta {{selo}}' } })).toThrow(
+      /não tem variáveis/,
+    );
+  });
+
+  it('{{...}} na descricao e no nome da lista também, e a frase diz qual campo', () => {
+    expect(() =>
+      templateDaEspec({ ...ESPEC, tarefa: { nome: 'Mãe', descricao: 'para {{cliente}}' } }),
+    ).toThrow(/`descricao` da tarefa 'Mãe'/);
+    expect(() =>
+      templateDaEspec({
+        ...ESPEC,
+        destino: { tipo: 'folder', id: '123' },
+        lista: 'Campanha {{mes}}',
+      }),
+    ).toThrow(/`lista` usa/);
+  });
 });
 
 describe('a espec com selo consulta a grade', () => {

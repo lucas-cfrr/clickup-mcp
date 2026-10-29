@@ -1,11 +1,13 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { ErroDoClickUp } from '../src/core/clickup/client.ts';
 import { ehErroEsperado } from '../src/core/erros.ts';
 import { agora } from '../src/lib/db.ts';
 import { type Contexto, retomar, statusExecucao, minhasExecucoes } from '../src/mcp/tools/aplicar.ts';
 import {
   comoTexto,
+  ENTRADA_AVULSO,
   planejarAvulso,
   SAIDA_PLANEJAR_AVULSO,
   type ArgumentosDeAvulso,
@@ -45,7 +47,13 @@ function semearMembros(db: DatabaseSync): void {
  * `tests/execucao.test.ts`, com o `/list` fora: aqui a lista já existe.)
  */
 function clickUpFalso(opcoes: { falharNaTarefa?: number } = {}) {
-  const criadas = new Map<string, string>();
+  /**
+   * `(mãe, nome) → id` **mais o `date_created`**, que o ClickUp devolve e a
+   * reconciliação de um destino `list:<id>` usa para separar tarefa nossa de
+   * tarefa que já estava na lista. Sem ele no falso, não se prova nem a
+   * reconciliação nem a recusa de adotar tarefa alheia.
+   */
+  const criadas = new Map<string, { id: string; date_created: string }>();
   const corpos: Record<string, unknown>[] = [];
   let n = 0;
   let tarefas = 0;
@@ -65,7 +73,10 @@ function clickUpFalso(opcoes: { falharNaTarefa?: number } = {}) {
         }
         corpos.push(dados);
         const id = `t${n}`;
-        criadas.set(chave(dados['parent'] as string | undefined, String(dados['name'])), id);
+        criadas.set(chave(dados['parent'] as string | undefined, String(dados['name'])), {
+          id,
+          date_created: String(Date.now()),
+        });
         return { id } as T;
       }
       return { id: `x${n}` } as T;
@@ -73,9 +84,14 @@ function clickUpFalso(opcoes: { falharNaTarefa?: number } = {}) {
     put: async <T>() => ({ id: 'x' }) as T,
     todasAsPaginas: async <T>() => {
       n += 1;
-      return [...criadas.entries()].map(([k, id]) => {
+      return [...criadas.entries()].map(([k, v]) => {
         const [pai, nome] = k.split('|');
-        return { id, name: nome, parent: pai === '' ? null : pai } as T;
+        return {
+          id: v.id,
+          name: nome,
+          parent: pai === '' ? null : pai,
+          date_created: v.date_created,
+        } as T;
       });
     },
     requisicoes: () => n,
@@ -422,6 +438,36 @@ describe('planejar_avulso', () => {
     });
   });
 
+  /**
+   * O teto de três níveis é escolha; o teto **mudo** era defeito. `z.object` tira
+   * chave desconhecida em vez de reprovar, então um pedido de quatro níveis saía
+   * do parse com `success: true` e o fundo da árvore descartado — a dash mostra
+   * três, a pessoa confirma, e as tarefas de baixo nunca são criadas, sem recusa
+   * e sem aviso. Esta é a guarda da frase.
+   */
+  describe('o quarto nível de subtarefa é RECUSADO, não descartado em silêncio', () => {
+    const ENTRADA = z.object(ENTRADA_AVULSO);
+    const comNiveis = (n: number): Record<string, unknown> =>
+      n === 1 ? { nome: `n${n}` } : { nome: `n${n}`, subtarefas: [comNiveis(n - 1)] };
+    const pedido = (n: number) => ({ destino: `list:${LISTA}`, confirmar: false, tarefa: comNiveis(n) });
+
+    it('três níveis passam, e o terceiro sobrevive ao parse', () => {
+      const r = ENTRADA.safeParse(pedido(3));
+      expect(r.success).toBe(true);
+      const tarefa = r.data?.tarefa as { subtarefas?: { subtarefas?: { nome: string }[] }[] };
+      expect(tarefa.subtarefas?.[0]?.subtarefas?.[0]?.nome).toBe('n1');
+    });
+
+    it('quatro níveis é recusa, com a frase que diz qual é o teto', () => {
+      const r = ENTRADA.safeParse(pedido(4));
+      expect(r.success).toBe(false);
+      const issues = JSON.stringify(r.error?.issues ?? []);
+      expect(issues).toContain('não existe quarto nível de subtarefa');
+      // E a recusa aponta onde: é a profundidade, não o pedido todo.
+      expect(issues).toContain('subtarefas');
+    });
+  });
+
   describe('matar no meio e retomar NÃO duplica', () => {
     it('a filha incerta é reconciliada pela leitura da lista, e não é recriada', async () => {
       // 1 — a terceira escrita (a filha `Design`) morre por rede: fica INCERTA,
@@ -440,7 +486,7 @@ describe('planejar_avulso', () => {
       const segundo = clickUpFalso();
       for (const [k, v] of primeiro.criadas) segundo.criadas.set(k, v);
       // E a tarefa incerta existia mesmo: o POST chegou, a resposta não voltou.
-      segundo.criadas.set('t1|design', 'tIncerta');
+      segundo.criadas.set('t1|design', { id: 'tIncerta', date_created: String(Date.now()) });
 
       trabalhos = [];
       const r = await retomar(contexto(segundo.cliente), id);
@@ -465,22 +511,23 @@ describe('planejar_avulso', () => {
       expect(criadas).toHaveLength(5);
     });
 
-    it('o `start` fica na procedência, e é o que mantém a retomada possível', async () => {
-      // O defeito pregado: as datas da espec são ISO absoluto, mas o `buildPlan`
-      // injeta `{{today}}` e renderiza o nome da tarefa. Sem o `start` gravado, a
-      // remontagem usa HOJE, o hash deixa de bater **no dia seguinte** e
-      // `retomar_execucao` recusa para sempre acusando o template.
+    it('o `start` e o `today` ficam na procedência, e é o que mantém a retomada possível', async () => {
+      // O defeito pregado: as datas da espec são ISO absoluto, mas é o
+      // `buildPlan` que injeta `today`, `start` e companhia e renderiza nome e
+      // descrição. Sem os dois gravados, a remontagem usa o relógio DELA, o hash
+      // deixa de bater **no dia seguinte** e `retomar_execucao` recusa para
+      // sempre acusando um template que, num avulso, não existe.
       const primeiro = clickUpFalso({ falharNaTarefa: 2 });
-      const comTodayNoNome: ArgumentosDeAvulso = {
+      const pedido: ArgumentosDeAvulso = {
         destino: `list:${LISTA}`,
         confirmar: false,
         tarefa: {
-          nome: 'Fechamento de {{today}}',
+          nome: 'Fechamento do mês',
           vence_em: '2026-12-01',
           subtarefas: [{ nome: 'Copy', vence_em_dias: -3 }],
         },
       };
-      const comConfirmar = await criar(primeiro.cliente, comTodayNoNome);
+      const comConfirmar = await criar(primeiro.cliente, pedido);
       await Promise.all(trabalhos);
       const id = comConfirmar.execucao_id as number;
 
@@ -488,13 +535,59 @@ describe('planejar_avulso', () => {
         (db.prepare('SELECT vars FROM execucoes WHERE id = ?').get(id) as unknown as { vars: string }).vars,
       ) as Record<string, { valor: string }>;
       expect(vars['start']?.valor).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(vars['today']?.valor).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
       // E a retomada remonta o MESMO plano: se ela recusasse, a frase seria "o
-      // plano não é mais o mesmo", e é essa que o `start` evita.
+      // plano não é mais o mesmo", e é essa que os dois evitam.
       trabalhos = [];
       const r = await retomar(contexto(clickUpFalso().cliente), id);
       expect(r.iniciada).toBe(true);
       await Promise.all(trabalhos);
+    });
+
+    /**
+     * **A tarefa alheia não é adotada.** Até a 4c a lista era sempre criada pela
+     * execução, então colisão de nome dentro dela era necessariamente escrita
+     * nossa. Numa lista que já existe, não: um `Campanha do cliente novo` que
+     * alguém mantém casa a chave `('' | nome)` igual, e reconciliar gravaria o id
+     * DELE no nosso nó — a mãe nunca seria criada e as filhas nasceriam embaixo
+     * da tarefa do estranho, com o registro append-only guardando isso para
+     * sempre.
+     */
+    it('tarefa que já estava na lista NÃO é reconciliada como se fosse nossa', async () => {
+      // A mãe (a primeira escrita) morre por rede: fica incerta.
+      const primeiro = clickUpFalso({ falharNaTarefa: 1 });
+      const s = await criar(primeiro.cliente);
+      await Promise.all(trabalhos);
+      const id = s.execucao_id as number;
+
+      const antes = await statusExecucao(contexto(primeiro.cliente), id, 0);
+      expect(antes.escritas_incertas).toBe(1);
+
+      // E na lista há uma tarefa homônima que NÃO é nossa: ela já estava lá
+      // antes de a execução começar.
+      const segundo = clickUpFalso();
+      for (const [k, v] of primeiro.criadas) segundo.criadas.set(k, v);
+      segundo.criadas.set('|campanha do cliente novo', {
+        id: 'tDeOutraPessoa',
+        date_created: String(Date.parse(antes.criada_em) - 60_000),
+      });
+
+      trabalhos = [];
+      const r = await retomar(contexto(segundo.cliente), id);
+      await Promise.all(trabalhos);
+
+      // Nada reconciliado, e a mãe recriada: duplicar é visível e desfazível,
+      // adotar a tarefa de outra pessoa não é nenhum dos dois.
+      expect(r.reconciliados).toBe(0);
+      expect(segundo.corpos.map((c) => c['name'])).toContain('Campanha do cliente novo');
+      const idsDaMae = db
+        .prepare(
+          `SELECT clickup_id FROM execucao_itens
+            WHERE execucao_id = ? AND node_id = 'task[0]' AND estado = 'ok'`,
+        )
+        .all(id) as unknown as { clickup_id: string }[];
+      expect(idsDaMae.map((l) => l.clickup_id)).not.toContain('tDeOutraPessoa');
     });
 
     it('a retomada conta os nós SEM o da lista, que não existe num avulso', async () => {

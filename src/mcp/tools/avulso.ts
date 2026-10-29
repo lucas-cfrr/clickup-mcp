@@ -51,11 +51,21 @@ import { type Contexto, executarPlano } from './aplicar.ts';
  * expressão. A forma recursiva é declarada à mão (e não por `z.lazy`) porque o
  * `inputSchema` publicado é lido por modelos que não são o Claude: três níveis
  * explícitos dizem mais do que um `$ref`, e três níveis é mais do que qualquer
- * pedido pontual usa.
+ * pedido pontual usa. O quarto nível é **recusado**, não descartado — ver o
+ * `NIVEL_3`.
  */
 const FOLHA = z.object({
-  nome: z.string().min(1).describe('O nome da tarefa no ClickUp. É o que casa a linha da grade do selo.'),
-  descricao: z.string().optional().describe('Vai no corpo da tarefa, como `description`.'),
+  nome: z
+    .string()
+    .min(1)
+    .describe(
+      'O nome da tarefa no ClickUp. É o que casa a linha da grade do selo. Texto literal: ' +
+        '`{{...}}` é recusado, porque um pedido avulso não tem variáveis.',
+    ),
+  descricao: z
+    .string()
+    .optional()
+    .describe('Vai no corpo da tarefa, como `description`. Texto literal, como o `nome`.'),
   vence_em: z
     .string()
     .optional()
@@ -80,7 +90,29 @@ const FOLHA = z.object({
     ),
 });
 
-const NIVEL_2 = FOLHA.extend({ subtarefas: z.array(FOLHA).optional() });
+/**
+ * O chão da árvore, e ele **recusa** em vez de truncar.
+ *
+ * O teto de três níveis é escolha (acima); o que não é escolha é ele ser mudo.
+ * `z.object` **tira** chave desconhecida em vez de reprovar, então um
+ * `subtarefas` no terceiro nível sairia do `parse` com `success: true` e o fundo
+ * da árvore descartado — a dash e o texto mostrariam três níveis, alguém
+ * confirmaria, e as tarefas de baixo nunca seriam criadas: sem recusa, sem
+ * aviso, e sem aparecer em `sem_responsavel`. É o modo de falha que este repo
+ * recusa em todo lugar (os quatro deltas de selo; a mistura `vence_em`/
+ * `due_in_days`): campo que some sem erro nenhum. Daí o `z.never`, que troca o
+ * truncamento por uma frase.
+ */
+const NIVEL_3 = FOLHA.extend({
+  subtarefas: z
+    .never({
+      error:
+        'não existe quarto nível de subtarefa: o teto é a tarefa mãe mais dois níveis. ' +
+        'Junte o que está no fundo ao nível de cima, ou faça dois pedidos.',
+    })
+    .optional(),
+});
+const NIVEL_2 = FOLHA.extend({ subtarefas: z.array(NIVEL_3).optional() });
 const NIVEL_1 = FOLHA.extend({ subtarefas: z.array(NIVEL_2).optional() });
 
 export const ENTRADA_AVULSO = {
@@ -103,7 +135,10 @@ export const ENTRADA_AVULSO = {
       'O selo, por slug ou por nome. É o que dá o responsável por queda, pela grade: a tarefa cujo ' +
         'nome CONTÉM o nome da linha recebe as pessoas dela.',
     ),
-  tarefa: NIVEL_1.describe('A tarefa mãe, com as subtarefas dentro de `subtarefas`.'),
+  tarefa: NIVEL_1.describe(
+    'A tarefa mãe, com as subtarefas dentro de `subtarefas`. O teto é a mãe mais DOIS níveis: um ' +
+      'quarto nível é recusado, não descartado.',
+  ),
   confirmar: z
     .boolean()
     .describe(
@@ -233,9 +268,19 @@ export async function planejarAvulso(c: Contexto, args: ArgumentosDeAvulso): Pro
   };
 
   const template = templateDaEspec(espec);
-  const { plano, selo, sha, start } = montarPlano({
+  const {
+    plano,
+    selo,
+    sha,
+    start,
+    hoje: diaDeHoje,
+  } = montarPlano({
     ambiente: c.ambiente,
     espec: template,
+    // O mesmo dia que leu as expressões de data: o de quem pede, não o do
+    // processo. Ele é o que `{{today}}` renderizaria, e é o que a procedência
+    // grava para a retomada remontar igual amanhã.
+    hoje: paraIso(espec.hoje),
     ...(args.selo === undefined ? {} : { selo: args.selo }),
   });
 
@@ -324,16 +369,20 @@ export async function planejarAvulso(c: Contexto, args: ArgumentosDeAvulso): Pro
       // existe arquivo em `templates/` a reler.
       espec: canonico(template),
       selo: selo ?? '(sem selo)',
-      // **O `start` entra aqui, e não é redundância com a espec.** As datas da
-      // espec já são ISO absoluto, mas o `buildPlan` injeta `today`, `start`,
-      // `mes`, `ano`, `mes_nome` e `aa` como variáveis embutidas e renderiza o
-      // nome e a descrição — um pedido cujo texto traga `{{today}}` remonta
-      // diferente amanhã, o hash não bate, e `retomar_execucao` recusa para
-      // sempre com "o plano não é mais o mesmo", acusando o template. É o mesmo
+      // **O `start` e o `today` entram aqui, e não são redundância com a espec.**
+      // As datas da espec já são ISO absoluto, e `{{...}}` no texto de um avulso
+      // é recusado (`plano/avulso.ts`) — então hoje nada do plano avulso depende
+      // do relógio. O que se grava é a independência: o `buildPlan` injeta
+      // `today`, `start`, `mes`, `ano`, `mes_nome` e `aa` e renderiza o nome e a
+      // descrição, e é ele que decide o que é embutido. Sem os dois gravados, a
+      // retomada remonta com o relógio DELA; basta o render mudar de ideia para
+      // o hash não bater e `retomar_execucao` recusar para sempre com "o plano
+      // não é mais o mesmo", acusando um template que não existe. É o mesmo
       // defeito que o `aplicar` já tinha tido, e o conserto é o mesmo.
       vars: JSON.stringify({
         ...(selo === undefined ? {} : { selo: { valor: selo, origem: 'argumento' as const } }),
         start: { valor: paraIso(start), origem: 'argumento' as const },
+        today: { valor: paraIso(diaDeHoje), origem: 'argumento' as const },
       }),
       planHash: hashDeAgora,
     },

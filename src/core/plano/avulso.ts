@@ -69,7 +69,7 @@ export interface EspecAvulsa {
  */
 export function templateDaEspec(espec: EspecAvulsa): Template {
   const naLista = espec.destino.tipo === 'list';
-  const nomeDito = espec.lista?.trim();
+  const nomeDito = espec.lista === undefined ? undefined : semPlaceholders(espec.lista, 'lista').trim();
 
   if (naLista && nomeDito) {
     throw new ErroEsperado(
@@ -101,6 +101,31 @@ export function templateDaEspec(espec: EspecAvulsa): Template {
 }
 
 /**
+ * `{{...}}` é **recusado** no texto de um pedido avulso.
+ *
+ * Não é purismo: o texto da espec passa pelo `render` do `buildPlan`, e o
+ * `variaveisNecessarias` coleta todo `{{nome}}` que ele encontra. Então
+ * `nome: 'Revisar {{cliente}}'` morreria lá dentro, com
+ * `faltam variáveis para montar o plano: 'cliente': sem valor em nenhuma camada`
+ * e um conselho sobre `por_selo`, `vars` do selo e `default` do template —
+ * camadas que, num pedido pontual, **não existem**. E `{{selo}}` é pior: ele
+ * sequestra o `nomeDaVariavelDeSelo` e a recusa passa a falar de selo não
+ * cadastrado. Duas frases erradas sobre conceitos ausentes, para um texto que
+ * iria literal para o ClickUp — daí a recusa ser aqui, onde se sabe que o
+ * pedido é avulso, e dizer isso.
+ */
+const semPlaceholders = (texto: string, campo: string, onde?: string): string => {
+  if (!texto.includes('{{')) return texto;
+  throw new ErroEsperado(
+    `\`${campo}\`${onde === undefined ? '' : ` da tarefa '${onde}'`} usa '{{...}}', e um pedido ` +
+      'avulso não tem variáveis.',
+    'Num pedido pontual não há template, `vars` nem `por_selo` para preencher o placeholder: o ' +
+      'texto vai literal para o ClickUp. Escreva o valor direto — `Revisar Acme`, não ' +
+      '`Revisar {{cliente}}`. Texto com variável é caso de template, em `templates/*.yaml`.',
+  );
+};
+
+/**
  * A tarefa, recursivamente. As expressões de data viram `AAAA-MM-DD` **aqui**,
  * e não no `buildPlan`: o plano tem de ser determinístico para o `plan_hash`
  * valer, e uma expressão resolvida na hora de montar o plano daria hash
@@ -125,8 +150,8 @@ function tarefaDaEspec(t: TarefaAvulsa, hoje: Dia, caminho: readonly string[]): 
   }
 
   return {
-    name: nome,
-    ...(t.descricao === undefined ? {} : { descricao: t.descricao }),
+    name: semPlaceholders(nome, 'nome', onde),
+    ...(t.descricao === undefined ? {} : { descricao: semPlaceholders(t.descricao, 'descricao', onde) }),
     // A expressão é lida com o `hoje` de quem pede, e guardada como ISO.
     ...(t.vence_em === undefined ? {} : { vence_em: paraIso(lerExpressaoDeData(t.vence_em, hoje)) }),
     ...(t.vence_em_dias === undefined ? {} : { vence_em_dias: t.vence_em_dias }),

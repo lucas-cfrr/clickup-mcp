@@ -4,6 +4,7 @@ import { ErroDeValidacao, ErroEsperado } from '../src/core/erros.ts';
 import { planHash } from '../src/core/plano/hash.ts';
 import { montarPlano } from '../src/core/plano/montar.ts';
 import type { ArquivoDeSelos } from '../src/core/selos/schema.ts';
+import { paraIso } from '../src/core/template/datas.ts';
 import { parsearTemplate } from '../src/core/template/parse.ts';
 import { resolverVariaveis, variaveisNecessarias } from '../src/core/template/vars.ts';
 
@@ -213,6 +214,38 @@ describe('as ferramentas de template (2.7)', () => {
       const doAplicar = planHash(montarPlano({ ambiente: AMB, ...caso, start: '2026-11-01' }).plano, FP);
       expect(doPlanejar, caso.template).toBe(doAplicar);
     }
+  });
+
+  /**
+   * **`{{today}}` tem de ser remontável**, e por isso ele entra em vez de sair do
+   * relógio.
+   *
+   * O defeito que isto fecha: o `buildPlan` lia `today` do processo, e quem
+   * escreve grava na procedência as variáveis para a retomada remontar o MESMO
+   * plano. Um template com `{{today}}` no nome remontava com a data de amanhã, o
+   * `plan_hash` divergia, e `retomar_execucao` recusava **para sempre** com "o
+   * template, a grade do selo ou as variáveis mudaram" — acusando um template
+   * que ninguém tocou. O `start` já tinha esse conserto; o `today` era a metade
+   * que faltava.
+   */
+  it('o `today` do plano é o que entra, não o relógio — é o que a retomada remonta', () => {
+    const espec = parsearTemplate('list:\n  name: "Fechamento {{today}}"\n', 'x');
+    const comum = { ambiente: AMB, espec, start: '2026-11-01' } as const;
+
+    const ontem = montarPlano({ ...comum, hoje: '2026-11-01' });
+    const amanha = montarPlano({ ...comum, hoje: '2026-11-03' });
+    expect(ontem.plano.list['name']).toBe('Fechamento 2026-11-01');
+    expect(amanha.plano.list['name']).toBe('Fechamento 2026-11-03');
+
+    // Remontar com o dia GRAVADO dá o mesmo plano, em qualquer dia de hoje — é
+    // esta igualdade que o `plan_hash` da retomada confere.
+    const FP = 'pk_…abc123def456';
+    expect(planHash(montarPlano({ ...comum, hoje: '2026-11-01' }).plano, FP)).toBe(planHash(ontem.plano, FP));
+
+    // E sem `hoje` o default continua sendo o relógio: o `planejar` não precisa
+    // dizer nada, e `montarPlano` devolve o dia que usou para quem grava.
+    const doRelogio = montarPlano(comum);
+    expect(paraIso(doRelogio.hoje)).toBe(doRelogio.plano.list['name']?.toString().split(' ')[1]);
   });
 
   it('planejar mostra a ORIGEM de cada variável (§5.2)', () => {

@@ -28,6 +28,14 @@ interface Comuns {
   readonly vars?: Readonly<Record<string, string | number | boolean>> | undefined;
   /** `AAAA-MM-DD`. Ausente = hoje. */
   readonly start?: string | undefined;
+  /**
+   * `AAAA-MM-DD`: o dia que `{{today}}` renderiza. Ausente = o relógio.
+   *
+   * É o par do `start`, e pela mesma razão: quem **escreve** grava na procedência
+   * o dia que usou e o devolve na retomada, para o plano remontar igual amanhã.
+   * Ver o `hoje` do `buildPlan`.
+   */
+  readonly hoje?: string | undefined;
 }
 
 /**
@@ -52,6 +60,8 @@ export interface PlanoMontado {
   /** O slug do selo resolvido, quando o template tem um. */
   readonly selo: string | undefined;
   readonly start: Dia;
+  /** O dia que `{{today}}` renderizou — é o que a procedência grava. */
+  readonly hoje: Dia;
   /** Valor **e origem** de cada variável (§5.2). */
   readonly variaveis: Readonly<Record<string, ValorComOrigem>>;
 }
@@ -65,12 +75,14 @@ export function montarPlano(args: ArgumentosDoPlano): PlanoMontado {
   const argumentos = { ...args.vars, ...(args.selo === undefined ? {} : { selo: args.selo }) };
   const resolucao = resolverVariaveis({ template: t.template, argumentos, selos });
   const start = args.start === undefined ? hoje() : deIso(args.start);
+  const diaDeHoje = args.hoje === undefined ? hoje() : deIso(args.hoje);
   const grade = resolucao.selo ? selos[resolucao.selo.slug]?.grade : undefined;
 
   const plano = buildPlan({
     template: t.template,
     variaveis: Object.fromEntries(Object.entries(resolucao.valores).map(([k, v]) => [k, v.valor])),
     start,
+    hoje: diaDeHoje,
     ...(resolucao.selo && grade ? { fonte: { selo: resolucao.selo.slug, grade } } : {}),
   });
 
@@ -80,6 +92,7 @@ export function montarPlano(args: ArgumentosDoPlano): PlanoMontado {
     sha: t.sha,
     selo: resolucao.selo?.slug,
     start,
+    hoje: diaDeHoje,
     variaveis: resolucao.valores,
   };
 }

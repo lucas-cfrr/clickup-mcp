@@ -150,7 +150,18 @@ export async function aplicar(
     );
   }
 
-  const { plano, slug, sha, selo, start, variaveis } = montarPlano({ ambiente: c.ambiente, ...args });
+  const {
+    plano,
+    slug,
+    sha,
+    selo,
+    start,
+    hoje: diaDeHoje,
+    variaveis,
+  } = montarPlano({
+    ambiente: c.ambiente,
+    ...args,
+  });
 
   // O destino vem do argumento ou do cadastro, nesta ordem — e o padrão **não**
   // atalha a allowlist: o valor resolvido passa pela mesma guarda do digitado.
@@ -200,12 +211,17 @@ export async function aplicar(
       template: args.template,
       templateSha: sha,
       selo: selo ?? '(sem selo)',
-      // O `start` entra no `vars` gravado, e não é detalhe: sem ele, remontar o
-      // plano a partir da procedência usa HOJE, o hash nunca bate e a retomada
-      // fica permanentemente quebrada. Foi defeito antes de ser comentário.
+      // O `start` **e o `today`** entram no `vars` gravado, e não é detalhe: sem
+      // eles, remontar o plano a partir da procedência usa HOJE, o hash nunca
+      // bate e a retomada fica permanentemente quebrada. Foi defeito antes de
+      // ser comentário — e o `today` era a metade que faltava: o `buildPlan`
+      // injeta `{{today}}` do relógio, então um template que o use no nome
+      // remonta diferente no dia seguinte e `retomar_execucao` recusa para
+      // sempre acusando um template que ninguém tocou.
       vars: JSON.stringify({
         ...variaveis,
         start: { valor: paraIso(start), origem: 'argumento' },
+        today: { valor: paraIso(diaDeHoje), origem: 'argumento' },
       }),
       planHash: hashDeAgora,
     },
@@ -564,6 +580,9 @@ function remontarDaProcedencia(
     ...(linha.selo === '(sem selo)' ? {} : { selo: linha.selo }),
     vars: Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, v.valor])),
     ...(vars['start']?.valor === undefined ? {} : { start: vars['start'].valor }),
+    // O `today` gravado volta como o dia do render. Execução antiga, de antes de
+    // ele ser gravado, cai no relógio — que é o comportamento que ela já tinha.
+    ...(vars['today']?.valor === undefined ? {} : { hoje: vars['today'].valor }),
   };
 
   return linha.espec === null
@@ -639,7 +658,8 @@ export async function retomar(c: Contexto, execucaoId: number): Promise<SaidaDeR
 
   const linha = c.db
     .prepare(
-      'SELECT template, selo, vars, plan_hash, destino, token_fp, status, espec FROM execucoes WHERE id = ?',
+      'SELECT template, selo, vars, plan_hash, destino, token_fp, status, espec, criada_em ' +
+        'FROM execucoes WHERE id = ?',
     )
     .get(execucaoId) as unknown as
     | {
@@ -651,6 +671,7 @@ export async function retomar(c: Contexto, execucaoId: number): Promise<SaidaDeR
         token_fp: string;
         status: string;
         espec: string | null;
+        criada_em: string;
       }
     | undefined;
 
@@ -691,7 +712,7 @@ export async function retomar(c: Contexto, execucaoId: number): Promise<SaidaDeR
   const nos = enumerarNos(plano, destino.tipo === 'list');
 
   const antes = c.cliente.requisicoes();
-  const reconciliados = await reconciliarIncertos(c, registro, plano, destino);
+  const reconciliados = await reconciliarIncertos(c, registro, plano, destino, linha.criada_em);
   const requisicoesDeReconciliacao = c.cliente.requisicoes() - antes;
 
   const jaCriados = nos.filter((n) => registro.idJaCriado(n.nodeId) !== undefined).length;
@@ -743,12 +764,28 @@ export async function retomar(c: Contexto, execucaoId: number): Promise<SaidaDeR
  * `(id da tarefa mãe, nome normalizado)`: sem a mãe, `Copy` de `LP Box` e `Copy`
  * de `LP Combo` seriam a mesma coisa, e a reconciliação marcaria uma como criada
  * sem que ela exista.
+ *
+ * **E a chave sozinha não basta num destino `list:<id>`** (fase 4c). Até aqui a
+ * lista era SEMPRE criada por esta execução, então colisão de nome dentro dela
+ * era necessariamente escrita nossa. Numa lista que já existe, a premissa caiu:
+ * um `Briefing` de topo que alguém mantém casa `('' | 'briefing')` igual, e
+ * reconciliar gravaria o `clickup_id` **da tarefa alheia** no nosso nó — o nosso
+ * `Briefing` nunca seria criado e as subtarefas dele nasceriam como filhas da
+ * tarefa do estranho. O registro é append-only: essa amarração é permanente.
+ *
+ * Daí o `criada_em`: numa lista que já existe, só casa tarefa criada **em ou
+ * depois** do começo desta execução, porque é quando os nossos `POST` saíram. O
+ * preço é a direção da falha, e ela é escolhida: relógio nosso adiantado em
+ * relação ao do ClickUp (ou `date_created` ausente) faz a reconciliação **não**
+ * casar, e o pior caso vira tarefa duplicada — visível na lista e desfazível à
+ * mão. Adoção de tarefa alheia é invisível e permanente.
  */
 async function reconciliarIncertos(
   c: Contexto,
   registro: ReturnType<typeof registroDe>,
   plano: Plano,
   destino: Destino,
+  criadaEm: string,
 ): Promise<number> {
   const incertos = new Set(registro.nosIncertos());
   if (incertos.size === 0) return 0;
@@ -764,16 +801,26 @@ async function reconciliarIncertos(
     id?: unknown;
     name?: unknown;
     parent?: unknown;
+    /** Milissegundos, como string — é o que a API do ClickUp devolve. */
+    date_created?: unknown;
   }
   const existentes = await c.cliente.todasAsPaginas<TarefaExistente>('/list/' + listaId + '/task', 'tasks', {
     subtasks: true,
     include_closed: true,
   });
 
+  // `undefined` na lista criada por nós: lá toda tarefa é nossa, e exigir data
+  // só acrescentaria a chance de duplicar por relógio torto.
+  const desde = destino.tipo === 'list' ? Date.parse(criadaEm) : undefined;
+
   const porChave = new Map<string, string>();
   for (const t of existentes) {
     const id = t.id === undefined || t.id === null ? '' : String(t.id);
     if (!id) continue;
+    if (desde !== undefined) {
+      const criada = Number(t.date_created);
+      if (!Number.isFinite(criada) || criada < desde) continue;
+    }
     porChave.set(
       chave(t.parent === undefined || t.parent === null ? undefined : String(t.parent), String(t.name ?? '')),
       id,
