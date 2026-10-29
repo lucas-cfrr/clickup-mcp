@@ -382,9 +382,13 @@ export function definirDestinoDoTemplate(opcoes: {
     );
   }
 
-  // A mesma forma que `parsearDestino` exige, recusada aqui com a frase do
-  // cadastro: o destino que entra no YAML é o que vai ser usado sem ninguém
-  // revisar de novo, então forma errada tem de morrer na escrita, não no uso.
+  // O destino que entra no YAML é o que vai ser usado sem ninguém revisar de
+  // novo, então forma errada tem de morrer na escrita, não no uso.
+  //
+  // E aqui são **dois** tipos, não os três do `parsearDestino`: `list:<id>`
+  // (fase 4c) é o destino de uma tarefa avulsa, que vai numa lista que já
+  // existe. O destino cadastrado de um template é onde a lista **nasce**, e um
+  // template aplicado numa lista existente não tem o que criar.
   if (!/^(space|folder):\d+$/.test(novo)) {
     throw new ErroEsperado(
       `'${opcoes.destino}' não tem a forma space:<id> ou folder:<id>, com o id só em dígitos.`,

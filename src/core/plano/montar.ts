@@ -17,17 +17,31 @@ import { lerSelos } from '../selos/arquivo.ts';
 import { lerTemplate } from '../template/arquivo.ts';
 import { type Dia, deIso, hoje } from '../template/datas.ts';
 import { buildPlan, type Plano } from '../template/plano.ts';
+import type { Template } from '../template/parse.ts';
+import { shaDaEspec, TEMPLATE_AVULSO } from './avulso.ts';
 import { resolverVariaveis, type ValorComOrigem } from '../template/vars.ts';
 
-export interface ArgumentosDoPlano {
+interface Comuns {
   /** Onde o cadastro e os templates moram, resolvido na borda (▲1). */
   readonly ambiente: Ambiente;
-  readonly template: string;
   readonly selo?: string | undefined;
   readonly vars?: Readonly<Record<string, string | number | boolean>> | undefined;
   /** `AAAA-MM-DD`. Ausente = hoje. */
   readonly start?: string | undefined;
 }
+
+/**
+ * **Duas entradas, uma sequência.** Ou o slug de um template de `templates/`, ou
+ * uma `espec` montada em memória (a fase 4c, pela `plano/avulso.ts`). O que muda
+ * é **só a primeira linha** do corpo — de onde o template vem —, e é por isso
+ * que a segunda porta não é uma segunda máquina: o `plan_hash` continua saindo
+ * do mesmo cálculo sobre o mesmo plano, que é a defesa do cabeçalho acima.
+ */
+export type ArgumentosDoPlano = Comuns &
+  (
+    | { readonly template: string; readonly espec?: undefined }
+    | { readonly espec: Template; readonly template?: undefined }
+  );
 
 export interface PlanoMontado {
   readonly plano: Plano;
@@ -43,7 +57,10 @@ export interface PlanoMontado {
 }
 
 export function montarPlano(args: ArgumentosDoPlano): PlanoMontado {
-  const t = lerTemplate(args.ambiente, args.template);
+  const t =
+    args.espec === undefined
+      ? lerTemplate(args.ambiente, args.template)
+      : { template: args.espec, slug: TEMPLATE_AVULSO, sha: shaDaEspec(args.espec) };
   const selos = lerSelos(args.ambiente);
   const argumentos = { ...args.vars, ...(args.selo === undefined ? {} : { selo: args.selo }) };
   const resolucao = resolverVariaveis({ template: t.template, argumentos, selos });

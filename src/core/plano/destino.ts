@@ -9,25 +9,40 @@
 import type { Ambiente } from '../ambiente.ts';
 import { ErroEsperado } from '../erros.ts';
 
+/**
+ * `list:<id>` chegou na fase 4c, e é o destino da tarefa avulsa: ela quase
+ * sempre vai numa lista que **já existe**, e não numa lista nova por execução.
+ * A consequência mora no `aplicarPlano`, que pula os passos de criar a lista e
+ * de pôr os status nela.
+ */
 export interface Destino {
-  readonly tipo: 'space' | 'folder';
+  readonly tipo: 'space' | 'folder' | 'list';
   readonly id: string;
 }
 
+const TIPOS = ['space', 'folder', 'list'] as const;
+
 export function parsearDestino(bruto: string): Destino {
   const [tipo, id] = bruto.trim().split(':');
-  if ((tipo !== 'space' && tipo !== 'folder') || !id || !/^\d+$/.test(id)) {
+  if (!TIPOS.includes(tipo as (typeof TIPOS)[number]) || !id || !/^\d+$/.test(id)) {
     throw new ErroEsperado(
-      `'${bruto}' não tem a forma space:<id> ou folder:<id>, com o id só em dígitos.`,
-      'Use `arvore` para ver os ids do workspace.',
+      `'${bruto}' não tem a forma ${TIPOS.map((t) => `${t}:<id>`).join(', ')}, com o id só em dígitos.`,
+      '`space:` e `folder:` criam uma lista nova; `list:` escreve numa lista que já existe. ' +
+        'Use `arvore` para ver os ids do workspace.',
     );
   }
-  return { tipo, id };
+  return { tipo: tipo as Destino['tipo'], id };
 }
 
 /**
  * Recusa destino fora da allowlist. A frase diz **o que está permitido**, porque
  * o conserto é configurar a env no host — e sem isso dito, a recusa parece bug.
+ *
+ * **O casamento é literal, e `list:` não herda de `space:` nem de `folder:`**
+ * (decisão da fase 4c). `space:X` liberado **não** autoriza `list:Y` dentro de
+ * `X`: saber se `Y` está dentro de `X` custaria requisição à API e abriria uma
+ * porta de escrita que quem configurou a env não escreveu. Quem quer escrever
+ * numa lista existente põe `list:<id>` no `CLICKUP_WRITE_SCOPE`.
  */
 export function exigirDestinoPermitido(ambiente: Ambiente, bruto: string): Destino {
   const destino = parsearDestino(bruto);

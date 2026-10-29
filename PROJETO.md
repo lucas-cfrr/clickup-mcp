@@ -37,7 +37,7 @@ ser comparação literal. As duas afirmações continuam valendo; o número é q
 A regra do ambiente na borda tem guarda própria — `check:core`, duas regras — e é lá que ela é
 executável.
 
-## O estado, em 28/10/2026
+## O estado, em 29/10/2026
 
 **Fase 0 encerrada em 26/10/2026, por decisão**, com o código completo (44 testes verdes, CI verde,
 as quatro guardas reprovando violação plantada). **F2 e F3 do §3.1 ficaram abertos de propósito** — o
@@ -73,6 +73,24 @@ filtrado na origem, a ferramenta `consultar_status`, a dash `status` com os dois
 desenhado à mão, e a guarda de orçamento. **28 testes**, e uma armadilha de contagem nova no §P8b.3 —
 a manchete da tela não pode sair do cubo por pessoa. Da fase 4 restam as views **4.3, 4.4, 4.5** e o
 teste de §3.4 da **4.6**.
+
+**E uma fase 4c, de pedido de produto, fechada em 29/10/2026:** a **tarefa sem template** —
+`planejar_avulso`, que cria mãe + filhas numa lista que **já existe**, com datas ditas em prosa
+(`nesta quinta`, `14/11`) e responsáveis vindos da grade do selo. Ela **emenda o §15**, e o **▲17** é
+o porquê; a decisão que a torna barata é **template efêmero**, que entra no caminho de escrita que já
+existia em vez de abrir um segundo. Nasceu uma **ferramenta nova**, o terceiro tipo de
+destino (`list:<id>`) e a **primeira migração de schema do repo** — com o aplicador de alterações, que
+não existia e sem o qual coluna nova nunca alcançaria banco já aberto, e a **dash `avulso`** — a
+tarefa esquematizada em iframe, pedida depois do fim a fim e feita no mesmo dia (4c.9). **73 testes** — 66 em cinco
+arquivos novos, mais o par de fusos no `tests/fuso.test.ts` e seis do aplicador de alterações no
+`tests/schema.test.ts` —, e o **fim a fim real** no workspace: duas execuções avulsas a **1
+requisição cada**, que é o destino `list:<id>` provado contra a API e não contra o cliente falso
+(§P8e.4). É também a fase
+em que a frase "`aplicar` é a única ferramenta que escreve" deixou de ser verdade, e a descrição dela
+passou a dizer "uma das **duas**" — com o mesmo contrato das duas: `confirmar` obrigatório e
+`plan_hash` exigido para criar. O "atalho de uma chamada" que a issue desenhava foi **desfeito** no
+mesmo dia, por decisão, e o ▲17 registra o porquê: num host quem monta os argumentos é o modelo, e
+criação na primeira chamada é criação que ninguém viu.
 
 **E uma P8c, também de pedido de produto, fechada em 28/10/2026:** o **local padrão de criação** por
 selo × template, que é o que faz `planejar` e `aplicar` dispensarem o argumento `destino`. Ela fecha
@@ -301,6 +319,7 @@ que parece estar certa. Isso não muda a decisão — muda a **ordem**: §3.5.
 | **`plano`** | a tela de revisão | O plano inteiro: árvore do que vai ser criado, datas legíveis, responsáveis por nome, **qual linha do selo casou com qual tarefa**, origem de cada variável, e o **custo em requisições com a estimativa de tempo**. Com o botão que chama `aplicar` passando o `plan_hash` — que é `confirmar: true` virando gesto em vez de argumento |
 | **`execucao`** | o *poll* de 2 s | Progresso contado em **requisições** (47/129), erros, estimativa de término e posição na fila. Atualiza por `callServerTool('status_execucao')`, que lê o SQLite local e **não gasta ficha do ClickUp** |
 | **`conferencia`** (menor) | — | O relatório de deriva de §4.3: ids que desapareceram, nomes que mudaram, linhas vazias — em tabela, com ação de corrigir por linha |
+| **`avulso`** (fase 4c) | — | A tarefa avulsa esquematizada: a mãe com as subtarefas, o vencimento de cada — com a marca de **derivado** quando a mãe herda o da última filha —, qual linha do selo casou com qual tarefa, as que ficaram sem responsável, e o botão de dois toques que cria com o `plan_hash` da tela. É view **própria**, e não a do `plano`: a saída do avulso não tem template, variáveis nem statuses (▲17) |
 | **`status`** (fase 4b) | — | O que está vencido, o que vence nesta semana e quantas estão **em aberto** nos spaces de selo, com dois gráficos por pessoa em SVG desenhado à mão. **Emenda o §11** (▲14), e é a única view em que **nenhum** controle gasta requisição: os quatro recortes vêm pré-calculados e o filtro é local |
 
 ### 3.4 A regra de ouro: o app é enfeite, o texto é o contrato
@@ -913,7 +932,8 @@ navegador é HTTP; o v3 fecha as três de volta, e agora a frase vale literalmen
 | `listar_templates` / `ler_template` | — | YAML, `vars` com tipo e default, selos permitidos. |
 | `validar_template` | — | A validação de §5.1, sobre arquivo ou texto. |
 | `planejar` | `plano` | Plano inteiro + `plan_hash` + **custo em requisições e estimativa** (§8.2) + origem de cada variável + qual linha do selo casou com qual tarefa. |
-| `aplicar` | (pelo app) | Cria. Exige `plan_hash` e `confirmar: true`. Devolve `execucao_id` na hora (§8.4). |
+| `aplicar` | (pelo app) | Cria **a partir de um template**. Exige `plan_hash` e `confirmar: true`. Devolve `execucao_id` na hora (§8.4). Uma das **duas** que escrevem no ClickUp. |
+| `planejar_avulso` | `avulso` | Mãe + filhas **sem template**, numa lista que já existe (▲17, fase 4c). `confirmar: false` planeja e devolve o `plan_hash`; `confirmar: true` **mais aquele hash** cria — é a outra que escreve, com o mesmo contrato do `aplicar`. Não grava template nenhum em git. |
 | `status_execucao` | `execucao` | `47/129 requisições, 2 erros, ~1min restante`, e a posição na fila (§8.6). |
 | `retomar_execucao` | — | Continua de onde parou, pulando nó que já tem `clickup_id` (§8.5). Não duplica. |
 | `minhas_execucoes` | — | Histórico com status, `plan_hash`, requisições gastas e ids criados. |
@@ -1048,6 +1068,7 @@ tabela paralela é o jeito mais confiável de uma das duas envelhecer sem ningu�
 | **3b — Aplicar** | `aplicar` assíncrono, fila, retomada, registro, `manutencao`, integração real | §P7 · **fechada** |
 | **4 — As dashes** | `selo_grade`, `plano`, `execucao`, `conferencia` como MCP Apps | §P8 · **em curso** (4.1 e 4.2 feitas) |
 | **4b — As dashes de status** | a dash de vencidas/a vencer/em aberto, por selo e por pessoa — **emenda este escopo** (▲14) | §P8b · **fechada em 28/10/2026** |
+| **4c — Tarefa sem template** | `planejar_avulso`: mãe + filhas numa lista que já existe, destino `list:<id>`, datas ditas em prosa, a primeira migração do repo, e o mesmo contrato de confirmação do `aplicar` — **emenda este escopo** (▲17) | §P8e · **fechada em 29/10/2026** |
 | **5 — Depois** | §15: `kind: container`, rotinas, `.mcpb`, chaveiro, `exportar_procedencia`, proxy `--http`, template nativo | §P11 · fora deste plano |
 
 A ordem tem dois propósitos: a **1 antes da 2** porque o template de hoje depende da grade do selo
@@ -1109,6 +1130,11 @@ Com o motivo, para que nada disto seja redescoberto como esquecimento:
   recorrente, um `--http` em `127.0.0.1` no mesmo servidor. O que **não** se faz é expor isso à
   internet: aí voltam autenticação, allowlist de origem e todo o v2.
 - **Webhooks do ClickUp, Drive e Slack** — é o que o `clickup_integration` faz; outro produto.
+- **Template nativo: gravar um template novo em `templates/` por ferramenta** — continua fora, e o
+  ▲17 é onde a fronteira ficou escrita. O que **entrou** na fase 4c foi o avesso disto: uma execução
+  **sem** template, que monta a espec em memória e **não deixa template atrás**. Gravar template é
+  mexer no cadastro em git (§4.1, B1), e cadastro se edita por delta com commit legível — não por uma
+  ferramenta que escreve YAML a partir de prosa.
 - **Apagar lista, folder, space ou tarefa no ClickUp** — não é ferramenta em nenhuma versão.
 - **Rollback automático de criação parcial** — o resultado lista tudo que foi criado, com id, e o
   registro guarda. A limpeza é humana, de propósito.
@@ -1289,7 +1315,55 @@ exatamente o seguro que o §3.4 compra.
 
 ---
 
-## P2. Os quinze **▲** — onde este plano acrescenta ao escopo
+## P2. Os dezesseis **▲** — onde este plano acrescenta ao escopo
+
+### ▲17 — Tarefa sem template **emenda** o §15, e não grava template nenhum
+
+**Capacidade nova, não dívida** — o mesmo modelo da fase 4b: nasce de pedido de produto e emenda o
+escopo, então pede um ▲ e uma fase própria, não um remendo numa fase de interface.
+
+O que faltava: **toda** escrita deste servidor passava por um dos cinco templates de
+`templates/*.yaml`. Para um conjunto de tarefas que **não repete** — pedido de cliente, uma frente que
+nasce e morre — a saída era commitar um template de uso único em git, ou criar à mão no ClickUp e
+perder o registro de execução inteiro.
+
+**O que isto emenda, e o que não.** O "template nativo" está fora de escopo desde o começo — a linha
+da fase 5 no §13 o lista entre o que fica para depois —, e isto **não é aquilo**: não grava arquivo em
+`templates/`, não entra no cadastro em git, não deixa template atrás. É uma execução **sem** template,
+e o §15 ganhou a linha que diz exatamente isso. O §8 (D8, `kind: list` só) continua valendo: `list:<id>` não
+é `kind: container` — não cria folder nem space, e a hierarquia de criação não muda.
+
+**A decisão de desenho é template efêmero, e não uma segunda porta de escrita.** A ferramenta monta
+em memória o mesmo `Template` que o `parse.ts` produz ao ler YAML, e entra no caminho que já existe:
+`buildPlan` → `aplicarPlano`. O motivo é que aquele caminho carrega **seis garantias** que uma porta
+nova teria de reimplementar ou abandonar em silêncio — `plan_hash`, custo impresso antes (§8.2),
+allowlist de destino (§7.2), trava + balde (§8.6, §8.7), registro append-only com retomada (§6, §8.5)
+e reconciliação de incertos (§8.8). Uma `criar_tarefa` que faz `POST /list/{id}/task` direto não tem
+nenhuma delas, e uma falha no meio deixaria a mãe criada e metade das filhas, sem nada que soubesse
+retomar.
+
+**E duas coisas que esta emenda obriga a dizer em voz alta.** A primeira: `planejar_avulso` com
+`confirmar: true` **escreve**, então a frase "`aplicar` é a única ferramenta deste servidor que
+escreve" deixou de ser verdade, e a descrição do `aplicar` passou a dizer "uma das **duas**". Fingir
+o contrário seria pior que a emenda, porque a descrição é o que o modelo lê para decidir. A segunda:
+é **um tool só, em dois modos**, e não `planejar_avulso` → `aplicar` — o `aplicar` remonta o plano a
+partir de `template` + `vars`, e uma espec efêmera não tem arquivo para remontar; dar um argumento
+`espec` ao `aplicar` seria exatamente a segunda porta que o desenho evita.
+
+**E o "atalho de uma chamada" da issue foi DESFEITO, em 29/10/2026.** A issue desenhava
+`confirmar: true` podendo criar na primeira invocação, com dois argumentos: obrigar duas chamadas para
+três tarefas é cerimônia, e a revisão humana se perderia "por escolha declarada de quem chamou". O
+primeiro continua verdadeiro; o segundo é o que não se sustenta — **num host, quem monta os
+argumentos é o modelo**, e `confirmar: true` na primeira chamada é uma criação que ninguém viu. Não é
+escolha declarada de quem pediu: é omissão do desenho, com a aparência de escolha. Então o contrato de
+escrita passou a ser **o mesmo do `aplicar`**: `confirmar` é campo **obrigatório** do `inputSchema`
+(quem chama declara a intenção, nunca a omite) e `confirmar: true` **exige o `plan_hash`** de um
+planejamento anterior. São duas chamadas: planeja → alguém lê o texto → confirma com o hash. É o §4.2
+valendo aqui como vale lá — o hash amarra o que foi revisado ao que vai ser criado —, e a recusa por
+hash **ausente** tem frase própria, que fala de revisão pulada e não de template editado: quem chamou
+sem hash não errou o hash.
+
+A fase é a **4c**, no §P8e.
 
 ### ▲1 — A paridade do plano não pode ser comparação literal de responsável
 
@@ -2097,6 +2171,204 @@ ali seria botão, nunca automático.
 
 ---
 
+## P8e. Fase 4c — Tarefa sem template (**▲17**)
+
+**FECHADA em 29/10/2026**, as oito tarefas, **com fim a fim real no workspace** (§P8e.4). **Emenda o
+§15 do escopo**, e o ▲17 é a justificativa inteira — não começar sem lê-lo. Entrega: criar **mãe + filhas numa lista que já existe**, com
+responsáveis vindos da grade do selo, descrição na mãe e vencimento em cada nível, com
+`status_execucao` e `retomar_execucao` funcionando como em qualquer outra execução.
+
+A mecânica de mãe/filha **já existia completa** — `TarefaDoPlano.subtasks`, o `corpo['parent']` do
+`aplicar`, o `node_id` posicional, a reconciliação por `(parent, nome)`. O que faltava era a
+**entrada**. Daí a fase ser sobre portas e não sobre criação de tarefa.
+
+**As cinco decisões tomadas antes de escrever**, que são as que mudaram o código:
+
+| Decisão | O que vale |
+|---|---|
+| **Vencimento da mãe, quando não dito** | É o **mais tardio** dos descendentes, em qualquer nível. A mãe vence quando a última filha vence |
+| **Formas de data aceitas** | `dd/mm/aaaa`, `dd/mm` (sem ano → próxima ocorrência **futura**), `nesta <dia>`, `próxima <dia>`, `hoje`, `amanhã`, `em N dias` — **mais `AAAA-MM-DD`**, que não estava no pedido: o mesmo servidor já exige ISO em `start`, e recusar ISO numa ferramenta ao lado seria armadilha. O que não casa com nenhuma é recusa **listando as formas** |
+| **"Hoje" das expressões** | `hojeEmSaoPaulo()`, por `Intl`, **nova e só para isto**. O `hoje()` — `{{today}}`, `start` implícito, os 21 goldens — fica intocado, porque mexer nele é mexer na paridade |
+| **Circularidade** | Filha com `vence_em_dias` cuja mãe não tem vencimento próprio é **recusa**, com a frase nomeando as duas tarefas. Sem precedência silenciosa, como `vence_em` + `vence_em_dias` juntos |
+| **Procedência da execução avulsa** | Coluna nova `espec` em `execucoes`, pela **primeira migração do repo** — e com ela o aplicador de alterações, que não existia |
+
+**A entrada**, e a precedência de atribuição: `responsaveis` explícito → grade do selo por "contém" →
+**sem responsável, e o plano lista quem ficou assim**. A armadilha 2 vale igual aqui, e a mitigação é
+a mesma do §4.3 — a linha que casou aparece por tarefa, antes de escrever.
+
+**E escrever são duas chamadas**, com o contrato do `aplicar`: `confirmar` obrigatório no
+`inputSchema`, e `confirmar: true` exigindo o `plan_hash` do planejamento que alguém leu. O ▲17
+registra por que o "atalho de uma chamada" da issue foi desfeito.
+
+| # | Tarefa | Pronto quando |
+|---|---|---|
+| 4c.1 ✔ | As expressões de data em `core/template/datas.ts`: `hojeEmSaoPaulo()` por `Intl`, e `lerExpressaoDeData(texto, hoje)` com as sete formas. Puras — **`hoje` entra como argumento** | ✔ `tests/datas-avulsas.test.ts` cobre cada forma com `hoje` injetado, num `hoje` que é **quarta-feira** de propósito (é o único dia em que `nesta` e `próxima` diferem para os sete e em que `nesta segunda` cai no passado) · ✔ a recusa **lista as formas aceitas** · ✔ `tests/fuso.test.ts` ganhou o par completo, em processo filho com dois fusos **26 h distantes**: o dia do processo muda com o fuso, o de São Paulo não |
+| 4c.2 ✔ | `descricao`, `vence_em`, `vence_em_dias` e `responsaveis` como chaves especiais do `corpoDaTarefa`, e a recursão passando a ir nas **duas direções** | ✔ os **21 golden files não mudaram um byte** · ✔ os `due_date` saem em **meio-dia local** · ✔ misturar as duas semânticas de vencimento na mesma tarefa é recusa · ✔ a derivação de baixo para cima é **estrutural**: só vale onde alguma descendente usa as chaves do avulso, e não "por acaso, porque nenhum template de hoje cai nela" |
+| 4c.3 ✔ | `list:<id>` como terceiro tipo de destino, **literal na allowlist** — `space:X` liberado **não** autoriza `list:Y` dentro de `X` | ✔ um teste com destino `list:<id>` **não emite** `POST /{tipo}/{id}/list` nem o `PUT` de statuses, e o `listaId` é o do destino · ✔ outro recusa `list:Y` com só `space:X` liberado, com a frase que diz o que está liberado · ✔ custo e `enumerarNos` vão a zero nas duas linhas — sem isso toda execução avulsa ficaria permanentemente "faltando 2" |
+| 4c.4 ✔ | `core/plano/avulso.ts`: a espec efêmera → `Template`, e `montarPlano` virando união de `template: string` **ou** `espec: Template`, **sem duplicar a sequência** que o cabeçalho do `montar.ts` defende | ✔ **o `plan_hash` do mesmo conjunto de tarefas é idêntico** por template de arquivo e por espec efêmera — é a asserção que prova que a espec entrou no caminho que existe, em vez de ao lado dele · ✔ `check:core` verde: nada de protocolo nem de env no núcleo · ✔ o `sha` da espec não muda com a ordem em que o pedido foi escrito |
+| 4c.5 ✔ | A **primeira migração do repo**: coluna `espec` no `schema.sql`, `schema/alteracoes/2026-10-29-execucoes-espec.sql`, e `aplicarAlteracoes(db, {bancoNovo})` com a tabela de controle `alteracoes_aplicadas` — no `schema.sql` e append-only por gatilho, como as outras de registro | ✔ um banco **sem** a coluna ganha a coluna **e o gatilho refeito**, e rodar duas vezes não falha · ✔ banco **novo marca sem executar**: o `schema.sql` já traz o estado final, e é isso que permite o aplicador não tolerar erro nenhum · ✔ `DELETE` em `alteracoes_aplicadas` aborta — `chamadas` continua sendo a única tabela sem o gatilho (§9.3) · ✔ o banco de teste continua abrindo com os pragmas de produção menos `synchronous` |
+| 4c.6 ✔ | A ferramenta `planejar_avulso`, com `SAIDA_*` em `snake_case` e `comoTexto`; e a **máquina de execução extraída** de `aplicar()` para `executarPlano()`, chamada pelas duas | ✔ `tests/contrato-de-saida.test.ts` ganhou a linha dela (sem `confirmar`, que não escreve) e passa — o `additionalProperties: false` descarta a resposta inteira se faltar campo · ✔ o texto traz, **sem app nenhum** (§3.4), mãe, filhas, responsável por filha, a linha do selo que casou em cada uma, as que ficaram sem responsável, o vencimento de cada e o custo |
+| 4c.7 ✔ | O contrato de escrita, **igual ao do `aplicar`** (revisto em 29/10/2026, ver o ▲17): `confirmar` obrigatório no `inputSchema` e `confirmar: true` exigindo o `plan_hash`. E a descrição do `aplicar` corrigida para "uma das **duas** ferramentas que escrevem" | ✔ `confirmar: true` **sem** `plan_hash` é recusa, com a frase que fala de revisão pulada, e **nenhum POST sai** antes dela · ✔ um teste cria mãe + 4 filhas pelas duas chamadas e `status_execucao` enxerga a execução, com `template = '(avulso)'` e as previstas remontadas **da espec** · ✔ outro mata no meio e **retoma sem duplicar**, como a 3b.5 fez com `posts-instagram`: a filha incerta é reconciliada pela leitura da lista e **não** recriada · ✔ toda criação da suíte passa por uma função de **duas chamadas**, que é como o teste afirma que o caminho curto não existe mais |
+| 4c.8 ✔ | O registro aqui, no `§P2` e no `§13`, e a convivência das duas semânticas de vencimento no `CLAUDE.md` | ✔ este bloco, o ▲17, a linha do §13 e a entrada em "o que parece dívida e é decisão" |
+| 4c.9 ✔ | A **dash `avulso`** (29/10/2026, de pedido de produto depois do fim a fim): a tarefa esquematizada em iframe, como a do `planejar` faz com template. View **própria**, não a do `plano` reaproveitada | ✔ a árvore mãe → filhas com o vencimento de cada, a **marca de "derivado"** no vencimento que a mãe herdou da última filha, a linha do selo por tarefa e as sem responsável em bloco próprio · ✔ botão de **dois toques** que cria com o `plan_hash` da tela · ✔ a resposta ecoa o **pedido resolvido**, e um teste prova que reenviá-lo dá o **mesmo `plan_hash`** — sem isso o botão recusaria a si mesmo · ✔ `tests/apps.test.ts` confere a lista nas duas direções e lê o **HTML construído**: arquivo único, zero origem externa (armadilha 3) |
+
+### P8e.1 Os três lugares em que esta fase quase quebrou o que existia
+
+Nenhum é hipotético: os três apareceram rodando a suíte, e valem porque são o modo como uma
+capacidade nova estraga uma antiga.
+
+1. **A derivação de vencimento de baixo para cima sobrescreveu o `due_in_days`.** A primeira versão
+   punha o `due_date` da mãe como o máximo das filhas sempre que a mãe não declarava `vence_em` — e
+   `Desenvolvimento`, do `sprint`, declara `due_in_days: 12`. A paridade reprovou com **um dia de
+   diferença**, que é exatamente o tipo de erro que se atribui a fuso. O conserto é duplo: a
+   derivação só age quando o `corpo` ainda **não tem** `due_date`, e só quando alguma descendente usa
+   as chaves do avulso. A segunda condição não é redundante — é o que torna a proteção estrutural, em
+   vez de depender de nenhum template de hoje cair no caso.
+2. **A reconciliação de incertos devolveria `0` em silêncio.** Ela tirava o id da lista de
+   `registro.idJaCriado(NO_DA_LISTA)`, e numa execução avulsa esse nó **não existe**. O sintoma seria
+   o pior possível: a retomada "funcionando", sem reconciliar nada, e recriando a tarefa incerta —
+   duplicata, que é precisamente o que a 3b.5 existe para evitar.
+3. **`espec` precisava entrar no gatilho de UPDATE restrito, e `CREATE TRIGGER IF NOT EXISTS` não
+   substitui gatilho que já existe.** Num banco antigo o gatilho continuaria sem ela, e a coluna que
+   a procedência **afirma** seria a única reescrevível. Daí o `DROP TRIGGER` dentro da migração.
+
+### P8e.2 O golden file que esta fase **não** criou, e por quê
+
+O plano da issue pedia "um golden novo com `description`". Ele não existe, e a decisão é deliberada:
+os 21 golden files são o `--dry-run` do **`cucli`**, gerados antes de existir uma linha de TypeScript,
+e `tests/golden/README.md` registra o comando exato que os gera. O Python **não tem** `descricao`,
+`vence_em` nem `vence_em_dias` — não há de onde gerar um golden para elas. Um 22º arquivo seria o
+TypeScript comparado contra si mesmo, com o nome e a autoridade de uma especificação de porte: é
+pior que não ter.
+
+O que cobre essas chaves são testes comuns — `tests/plano-avulso.test.ts` e
+`tests/avulso-tool.test.ts` —, e o que os 21 goldens garantem aqui é o **avesso**: que nada disto
+mexeu no porte. Essa garantia é `tests/paridade.test.ts` passando com os arquivos byte-idênticos, e
+é a garantia que importava.
+
+### P8e.3 O que a revisão achou depois, e o que mudou por causa dela
+
+Quatro achados sobreviveram à revisão do diff, e nenhum era cosmético. Valem registrados porque três
+deles são armadilhas **montadas para a próxima pessoa**, não defeitos ativos.
+
+1. **`planejar` imprimia custo que `aplicar` não ia gastar.** `parsearDestino` passou a aceitar
+   `list:`, então `planejar { template, destino: 'list:901…' }` virou chamada válida — e o
+   `custoDoPlano(plano)` de `tools/templates.ts` não recebia o terceiro argumento. Saía 1 ou 2
+   requisições acima, que é o modo de falha do ▲6: a barra trava perto do fim. Veio com um segundo
+   conserto que o achado não pediu e que é o mais importante dos dois: o plano **avisa** que os status
+   do template não serão aplicados numa lista que já existe. Calado, o campo `statuses: 7` prometia o
+   que a execução não faz.
+2. **A tolerância a `duplicate column name` era uma armadilha para a segunda migração.** O `db.exec`
+   aborta no primeiro statement que falha, então num banco novo o `ALTER TABLE` estourava e o
+   `DROP`/`CREATE TRIGGER` do mesmo arquivo **não rodava** — com a linha gravada como aplicada. Era
+   exatamente o que o comentário do próprio aplicador prometia evitar. O conserto foi pela raiz:
+   `abrirBanco` pergunta **antes do `aplicarSchema`** se a tabela `execucoes` existe, e banco novo
+   **marca a alteração sem executar**. Com isso o aplicador não tolera erro nenhum, e meia migração
+   deixou de ser possível.
+3. **`alteracoes_aplicadas` nascia num `CREATE TABLE` inline no `db.ts`**, o que dava ao schema duas
+   fontes e tornava falsa a frase do `schema.sql` que diz que `chamadas` é a única tabela sem gatilho
+   de `DELETE` — e um `DELETE` ali faria toda alteração rodar de novo. Foi para o `schema.sql`, com
+   `_sem_delete`, `_sem_update` e o `CHECK ... GLOB` que as outras colunas de data têm.
+4. **O `start` não entrava na procedência do avulso.** As datas da espec já são ISO absoluto, então
+   parecia desnecessário — mas o `buildPlan` injeta `{{today}}`, `{{mes}}` e `{{start}}` como
+   embutidas e renderiza o nome e a descrição. Um pedido cujo texto trouxesse `{{today}}` remontaria
+   diferente no dia seguinte, o hash não bateria, e `retomar_execucao` recusaria **para sempre** com
+   "o plano não é mais o mesmo", acusando o template. É o mesmo defeito que o `aplicar` já tinha
+   tido, com o mesmo conserto — e agora com o teste que o prega, conferido reprovando sem a linha.
+
+O quinto achado foi `pnpm lint` reprovando por formatação (`oxfmt --check`), e vale dizer **como ele
+passou batido**: a conferência tinha sido `pnpm lint | grep -cE " error "`, que devolve `0` porque o
+`oxfmt` não escreve a palavra "error" — lê-lo como verde é confundir "nenhuma linha com aquele texto"
+com "comando passou". O que decide é o **código de saída**, e o CI usa ele.
+
+### P8e.4 O fim a fim real, em 29/10/2026 — e o que ele mediu
+
+**Feito por um agente num host de verdade**, contra o workspace real: uma tarefa com descrição e
+vencimento relativo, numa lista que já existe (`Teste Lucas > CAMPANHAS > Box do Mês - Teste`). É o
+item de verificação que faltava, e é o que a 3b.8 ensinou a não dispensar — cliente falso devolve
+`{id}` para tudo e esconde defeito de forma de resposta.
+
+O registro local é a fonte dos números abaixo (`chamadas` e `execucoes`), não o relato:
+
+| O que | Medido |
+|---|---|
+| Execuções | **#15 e #16**, as duas `template = '(avulso)'`, `selo = '(sem selo)'`, destino `list:1600450000001166`, status `concluida` |
+| Requisições | **1 por execução** |
+| `espec` | preenchida nas duas — a procedência de uma execução sem arquivo |
+| Chamadas | `planejar_avulso` às 15:51:59 e às 15:52:06, **as duas `ok`** |
+
+**A medição que mais vale é o `1`.** Uma requisição por execução significa: nenhuma criação de lista,
+nenhum `PUT` de status, uma tarefa. Pelo mesmo caminho com `space:<id>` teriam sido três no mínimo. É
+o destino `list:<id>` da 4c.3 funcionando contra a API de verdade, e não contra o cliente falso.
+
+**E a falha que o host contou não foi defeito: foi o contrato novo.** O relato diz "3 usos, 1 falha",
+e `chamadas` tem as duas chamadas de `planejar_avulso` **ambas `ok`** — a falha não está lá. Ela foi
+a primeira tentativa do agente, sem `confirmar`, recusada pela validação do `inputSchema` com
+`Input validation error: confirmar: Tipo inválido, esperado boolean, recebido undefined`. O agente
+então fez em duas etapas, como o contrato pede. Reproduzido num banco temporário para confirmar.
+
+Também vale o que **não** aconteceu: o responsável pedido era "Lucas Campos Ferreira", que não existe
+no workspace. `resolverUsuarios` recusa esse nome (o `\b` do `padraoDeNome` não casa um sobrenome do
+meio que não está lá), com a frase agregada que diz qual nome falhou — e é por isso que o agente
+conseguiu corrigir sozinho em vez de atribuir para a pessoa errada. O §4.2 em funcionamento: id é
+autoridade, nome é o que se resolve uma vez.
+
+### P8e.5 O que o fim a fim revelou, e não está consertado
+
+Duas coisas, nenhuma delas defeito da 4c, e as duas registradas aqui porque é onde alguém vai
+procurar.
+
+1. **Recusa pelo `inputSchema` não entra em `chamadas`.** A validação acontece na SDK, **antes** do
+   handler — então o `registrarChamada` do `responder()` nunca roda, e o histórico de uso perde a
+   linha. Medido: uma chamada sem `confirmar` não aparece; uma com `confirmar: true` e sem
+   `plan_hash` (recusada **dentro** do handler) aparece como `FALHA`. O ponto cego existia desde
+   sempre e **cresceu** com o `confirmar` obrigatório, que move uma recusa comum para o lado de fora.
+   Não se conserta mudando o schema de volta: o campo obrigatório é a decisão, e trocar a
+   completude do log pela do contrato seria o lado errado da troca. Conserto possível, se um dia
+   incomodar, é um ponto de entrada acima do `responder()` — e ele depende do que a SDK expõe.
+2. ~~**`planejar_avulso` não devolve iframe.**~~ **Resolvido no mesmo dia, pela 4c.9**: a corrida não
+   mostrou iframe porque a ferramenta era registrada por `servidor.registerTool`, sem `_meta.ui`. O
+   que estava certo no raciocínio era só a metade: a dash `plano` da 4.2 lê o `SAIDA_PLANEJAR` do
+   template e **não** serve para o avulso — pendurar a mesma view nas duas faria a tela montar a
+   partir de campo que não existe. A conclusão errada foi "então não tem view". Tem: a **`avulso`**,
+   própria, com a linguagem visual da do `plano` e os campos que o avulso de fato tem. O texto segue
+   completo (§3.4) para quem não renderiza app — é contrato, não queda.
+
+### P8e.6 O segundo uso real: o modelo confirmou sozinho (29/10/2026)
+
+**Relatado de uso, e consertado no mesmo dia.** Com a dash da 4c.9 no ar, um pedido real
+("crie a tarefa X com subtarefas Copy e Web…") fez a dash aparecer **duas vezes** na conversa: a
+primeira com o plano, a segunda já com a tarefa criada. O modelo tinha chamado a ferramenta duas
+vezes — planejou e confirmou — e **a pessoa nunca apertou o botão**.
+
+**A causa estava no texto da resposta, e era uma instrução minha.** Ele dizia, literalmente, "Para
+CRIAR, repita esta chamada com `confirmar: true` e este `plan_hash`". O modelo leu e fez. É o §3.6
+funcionando ao contrário: nome e descrição de ferramenta são prosa **porque é o que o modelo lê para
+decidir** — e aqui a prosa mandava exatamente o que não se queria.
+
+O conserto é prosa, em três lugares, e a frase é uma só em três formas:
+
+- **o texto da resposta** passou a dizer `NÃO repita esta chamada por conta própria`, que a dash tem
+  o botão, e que a criação é da pessoa;
+- **a descrição da ferramenta** passou a abrir com `CHAME COM confirmar: false E PARE`;
+- **a descrição do argumento `confirmar`** passou a dizer `Use false` e que o `true` é do botão.
+
+E o caminho de quem **não** renderiza dash (o Claude Code, por exemplo) continua escrito, com o
+"pergunte" antes do "repita": é o único host em que o modelo confirma, e ali ele tem de perguntar
+primeiro. Por isso o `confirmar: true` não foi proibido — proibi-lo tiraria a ferramenta do host sem
+app, e é o host em que mais gente trabalha neste repo.
+
+**E o que NÃO se consegue daqui, que é a parte honesta.** Não há como o servidor saber se um
+`tools/call` veio do botão da dash ou do modelo: o host repassa a chamada do iframe como um
+`tools/call` comum (`AppBridge.oncalltool` → `tools/call` no servidor), e o protocolo não carrega
+marca de origem. Um segredo por plano também não resolve, porque o modelo lê o mesmo
+`structuredContent` que a dash lê. Então a garantia aqui é **prosa mais teste**, não tipo: a guarda é
+`tests/avulso-tool.test.ts`, que afirma que o texto manda esperar a pessoa e **não** contém
+`repita esta chamada com`. Frase que decide comportamento e não tem compilador precisa de teste, e
+esta tem.
+
+---
+
 ## P9. Caminho crítico
 
 ```
@@ -2109,11 +2381,13 @@ F0 (fundação) ──┘   0.1 ✔                                             
                                                                   │
                                                             4.1 ✔ (andaime) → 4.2 ✔ (dash do plano)
                                                                   │          4.3 · 4.4 · 4.5 · 4.6
-                                                                  └──> F4b ✔ (status, ▲14 — 28/10)
+                                                                  ├──> F4b ✔ (status, ▲14 — 28/10)
+                                                                  └──> F4c ✔ (avulso, ▲17 — 29/10)
 ```
 
 A **F4b** pendia só da **4.1** — o andaime de arquivo único, fechado em 27/10/2026 — e **fechou em
-28/10/2026**, com as cinco tarefas. O que resta da fase 4 são as views **4.3, 4.4 e 4.5** e o teste
+28/10/2026**, com as cinco tarefas. A **F4c** (§P8e) não pendia de nada da fase 4: ela é servidor e
+núcleo, sem view nenhuma, e **fechou em 29/10/2026** com as oito tarefas. O que resta da fase 4 são as views **4.3, 4.4 e 4.5** e o teste
 de §3.4 da **4.6**: três frentes independentes entre si, e independentes do que já está de pé. Se
 houver duas pessoas, é o segundo ponto do projeto em que a segunda rende (o primeiro foi 3a.1/3a.2).
 

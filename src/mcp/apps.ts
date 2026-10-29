@@ -53,6 +53,17 @@ export const APPS: readonly App[] = [
       'que aplica com o `plan_hash` revisado.',
   },
   {
+    nome: 'avulso',
+    uri: 'ui://clickup-mcp/avulso.html',
+    titulo: 'Tarefa avulsa',
+    descricao:
+      'A tarefa avulsa esquematizada (fase 4c): o custo em requisições, a mãe com as subtarefas, o ' +
+      'vencimento de cada uma — com a marca de "derivado" quando a mãe herda o da última filha —, ' +
+      'qual linha do selo casou com qual tarefa, as que ficaram sem responsável, e o botão que cria ' +
+      'com o `plan_hash` revisado. É view própria porque a saída do avulso não tem template, ' +
+      'variáveis nem statuses: a do `planejar` montaria a partir de campo que não existe.',
+  },
+  {
     nome: 'status',
     uri: 'ui://clickup-mcp/status.html',
     titulo: 'Status das tarefas',

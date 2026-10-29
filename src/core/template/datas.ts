@@ -117,3 +117,130 @@ export function indiceDoDiaDaSemana(nome: unknown): number {
   }
   return i;
 }
+
+/**
+ * Fase 4c: **o hoje de São Paulo**, por `Intl` — e não o `hoje()` acima.
+ *
+ * São duas funções de propósito. O `hoje()` lê o relógio do processo e é o que
+ * preenche `{{today}}`, o `start` implícito e os 21 golden files: mexer nele é
+ * mexer na paridade. As expressões de data do avulso (`hoje`, `amanhã`,
+ * `nesta quinta`) são **o dia de quem pede**, e quem pede está em São Paulo
+ * mesmo quando o processo não está — numa máquina em `TZ=UTC`, às 22h de uma
+ * quarta, `amanhã` tem de ser quinta e não sexta.
+ */
+export function hojeEmSaoPaulo(): Dia {
+  const partes = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  // `en-CA` formata como `AAAA-MM-DD`, que é o que o `deIso` já sabe ler.
+  return deIso(partes);
+}
+
+/** As formas que `lerExpressaoDeData` aceita, na frase da recusa. */
+export const FORMAS_DE_DATA = [
+  'AAAA-MM-DD (2026-11-14)',
+  'dd/mm/aaaa (14/11/2026)',
+  'dd/mm (14/11, a próxima ocorrência futura)',
+  'hoje',
+  'amanhã',
+  'em N dias (em 3 dias)',
+  'nesta <dia da semana> (nesta quinta)',
+  'próxima <dia da semana> (próxima quinta)',
+] as const;
+
+/**
+ * Uma data dita por quem pede → um `Dia`. Nenhum relógio aqui: `hoje` **entra
+ * como argumento**, e é isso que faz cada forma ser testável sem esperar o
+ * calendário virar.
+ *
+ * `AAAA-MM-DD` não estava no pedido original e entra por coerência: o mesmo
+ * servidor já exige ISO em `start`, e recusar ISO numa ferramenta ao lado seria
+ * armadilha. O que não casa com nenhuma forma é recusa **listando as aceitas** —
+ * adivinhar o que `14.11` quis dizer é como se cria tarefa com o vencimento
+ * errado sem ninguém ver.
+ */
+export function lerExpressaoDeData(texto: string, hojeDe: Dia): Dia {
+  const bruto = String(texto).trim();
+  const limpo = normalizar(bruto);
+
+  if (limpo === 'hoje') return hojeDe;
+  if (limpo === 'amanha') return somarDias(hojeDe, 1);
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(bruto)) return deIso(bruto);
+
+  const emDias = /^em\s+(\d+)\s+dias?$/.exec(limpo);
+  if (emDias) return somarDias(hojeDe, Number(emDias[1]));
+
+  const barras = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?$/.exec(bruto);
+  if (barras) return deBarras(bruto, barras, hojeDe);
+
+  const semana = /^(nesta|nessa|esta|essa|proxima|proximo)\s+(.+)$/.exec(limpo);
+  if (semana) {
+    const alvo = indiceDoDiaDaSemanaOuRecusa(bruto, semana[2] as string);
+    // "nesta quinta" conta a semana a partir de segunda, e **hoje conta**: pedido
+    // numa quinta, `nesta quinta` é hoje. "próxima quinta" é a da semana
+    // seguinte. Sem essa distinção, as duas significariam a mesma coisa em três
+    // dias da semana e coisas diferentes nos outros quatro.
+    const daSemana = somarDias(hojeDe, alvo - diaDaSemana(hojeDe));
+    const proxima = (semana[1] as string).startsWith('proxim');
+    return proxima ? somarDias(daSemana, 7) : daSemana;
+  }
+
+  throw new ErroEsperado(
+    `'${bruto}' não é uma data que eu saiba ler.`,
+    `As formas aceitas são: ${FORMAS_DE_DATA.join('; ')}.`,
+  );
+}
+
+/**
+ * `dd/mm` **sem ano é a próxima ocorrência futura**, nunca uma data no passado:
+ * um `30/01` pedido em novembro quer janeiro do ano que vem, e criar a tarefa
+ * vencida é o erro que ninguém revisa. Com ano de dois dígitos, `26` é 2026 —
+ * século fixo, porque a alternativa (janela deslizante) muda de significado
+ * sozinha com o tempo.
+ */
+function deBarras(bruto: string, m: RegExpExecArray, hojeDe: Dia): Dia {
+  const dia = Number(m[1]);
+  const mes = Number(m[2]);
+  const anoDito = m[3] === undefined ? undefined : Number(m[3].length === 2 ? `20${m[3]}` : m[3]);
+
+  const existe = (ano: number): boolean =>
+    mes >= 1 && mes <= 12 && dia >= 1 && dia <= ultimoDiaDoMes(ano, mes);
+
+  if (anoDito !== undefined) {
+    if (!existe(anoDito)) throw new ErroEsperado(`a data '${bruto}' não existe no calendário.`);
+    return { ano: anoDito, mes, dia };
+  }
+
+  if (mes < 1 || mes > 12) throw new ErroEsperado(`a data '${bruto}' não existe no calendário.`);
+  const futuro = mes > hojeDe.mes || (mes === hojeDe.mes && dia >= hojeDe.dia);
+  const ano = futuro ? hojeDe.ano : hojeDe.ano + 1;
+  if (!existe(ano)) {
+    // 29/02 sem ano, num ano não bissexto: o ano seguinte que tenha o dia é o
+    // que a pessoa quis, e inventar 28/02 seria decidir por ela.
+    for (const tentativa of [ano + 1, ano + 2, ano + 3]) {
+      if (existe(tentativa)) return { ano: tentativa, mes, dia };
+    }
+    throw new ErroEsperado(`a data '${bruto}' não existe no calendário.`);
+  }
+  return { ano, mes, dia };
+}
+
+/** O `indiceDoDiaDaSemana` com a frase do avulso, que fala de data e não de `repeat`. */
+function indiceDoDiaDaSemanaOuRecusa(bruto: string, nome: string): number {
+  const procurado = normalizar(nome)
+    .replace(/-feira$/, '')
+    .replace(/\s+feira$/, '');
+  const i = DIAS_SEMANA.indexOf(procurado as (typeof DIAS_SEMANA)[number]);
+  if (i === -1) {
+    throw new ErroEsperado(
+      `'${bruto}' não é uma data que eu saiba ler: '${nome}' não é um dia da semana.`,
+      `Os dias são: ${DIAS_SEMANA.join(', ')} (com ou sem '-feira'). ` +
+        `As outras formas aceitas são: ${FORMAS_DE_DATA.join('; ')}.`,
+    );
+  }
+  return i;
+}

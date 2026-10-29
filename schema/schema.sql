@@ -23,8 +23,13 @@
 -- Uma linha por planejar/aplicar.
 CREATE TABLE IF NOT EXISTS execucoes (
   id            INTEGER PRIMARY KEY,
-  template      TEXT    NOT NULL,
+  template      TEXT    NOT NULL,                       -- o slug, ou o sentinela '(avulso)' (fase 4c)
   template_sha  TEXT    NOT NULL,                      -- sha256 do YAML no instante: procedência real
+  -- A espec de uma execução AVULSA, em JSON canônico (fase 4c). NULL em toda
+  -- execução de template: ali a procedência é o par (template, template_sha), e
+  -- o plano é remontado a partir do arquivo. Numa execução sem arquivo não há o
+  -- que reler, então a espec inteira fica aqui — é ela que a retomada remonta.
+  espec         TEXT,
   selo          TEXT    NOT NULL,
   vars          TEXT    NOT NULL,                       -- json: valor E origem de cada variável (§5.2)
   plan_hash     TEXT    NOT NULL,
@@ -105,6 +110,7 @@ CREATE TRIGGER IF NOT EXISTS execucoes_update_restrito
 BEFORE UPDATE ON execucoes
 WHEN OLD.template     IS NOT NEW.template
   OR OLD.template_sha IS NOT NEW.template_sha
+  OR OLD.espec        IS NOT NEW.espec
   OR OLD.selo         IS NOT NEW.selo
   OR OLD.vars         IS NOT NEW.vars
   OR OLD.plan_hash    IS NOT NEW.plan_hash
@@ -120,6 +126,27 @@ END;
 CREATE TRIGGER IF NOT EXISTS chamadas_sem_update
 BEFORE UPDATE ON chamadas
 BEGIN SELECT RAISE(ABORT, 'chamadas é append-only: UPDATE não é permitido'); END;
+
+-- ---------------------------------------------------------------------------
+-- Quais alterações de `schema/alteracoes/` já rodaram neste arquivo. Mora AQUI,
+-- e não num `CREATE TABLE` inline no `src/lib/db.ts`, porque schema com duas
+-- fontes é schema que diverge — e porque ela precisa do gatilho abaixo: um
+-- `DELETE` aqui faz toda alteração rodar de novo, e o `ALTER TABLE` da segunda
+-- vez falha num banco que já a tem.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS alteracoes_aplicadas (
+  nome TEXT PRIMARY KEY,                               -- AAAA-MM-DD-descricao.sql
+  at   TEXT NOT NULL CHECK (at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*')
+) STRICT;
+
+CREATE TRIGGER IF NOT EXISTS alteracoes_aplicadas_sem_delete
+BEFORE DELETE ON alteracoes_aplicadas
+BEGIN SELECT RAISE(ABORT, 'alteracoes_aplicadas é append-only: DELETE não é permitido'); END;
+
+CREATE TRIGGER IF NOT EXISTS alteracoes_aplicadas_sem_update
+BEFORE UPDATE ON alteracoes_aplicadas
+BEGIN SELECT RAISE(ABORT, 'alteracoes_aplicadas é append-only: UPDATE não é permitido'); END;
 
 -- EXCEÇÃO ÚNICA E DECLARADA ao "não há DELETE" (§6, §9.3): `chamadas` tem
 -- retenção de 90 dias, aplicada pela ferramenta `manutencao`. O motivo é que

@@ -87,6 +87,12 @@ import {
   SAIDA as SAIDA_STATUS_DE_TAREFAS,
 } from './tools/consultar_status.ts';
 import { comoTexto, meuAcesso, SAIDA as SAIDA_MEU_ACESSO } from './tools/meu_acesso.ts';
+import {
+  comoTexto as avulsoComoTexto,
+  ENTRADA_AVULSO,
+  planejarAvulso,
+  SAIDA_PLANEJAR_AVULSO,
+} from './tools/avulso.ts';
 
 const VERSAO = '0.1.0';
 
@@ -416,8 +422,10 @@ export function criarServidor(ambiente: Ambiente): McpServer {
     {
       title: 'Aplicar o plano no ClickUp',
       description:
-        'CRIA de verdade no ClickUp a lista, os status, os campos e todas as tarefas do plano. É a ' +
-        'única ferramenta deste servidor que escreve. Exige o `plan_hash` devolvido por `planejar`: ' +
+        'CRIA de verdade no ClickUp a lista, os status, os campos e todas as tarefas do plano, a ' +
+        'partir de um TEMPLATE. É uma das DUAS ferramentas deste servidor que escrevem — a outra é ' +
+        '`planejar_avulso` com `confirmar: true`, para trabalho pontual sem template. Exige o ' +
+        '`plan_hash` devolvido por `planejar`: ' +
         'se o template, a grade do selo, as variáveis ou o token mudaram, a chamada é recusada — é o ' +
         'que garante que o que foi revisado é o que vai ser criado. Devolve o `execucao_id` NA HORA e ' +
         'segue em segundo plano; acompanhe com `status_execucao`. Uma execução ativa por token: a ' +
@@ -695,6 +703,49 @@ export function criarServidor(ambiente: Ambiente): McpServer {
           args.destino,
         );
         return { texto: textoDoDestino(saida), estruturado: saida };
+      }),
+  );
+
+  // A tarefa avulsa (fase 4c, issue #17): a porta para trabalho que não repete.
+  // Com `_meta.ui`, e apontando para uma view **própria**: a do `planejar` lê o
+  // `SAIDA_PLANEJAR` do template, e a saída daqui é outra forma — pendurar a
+  // mesma view nas duas faria a tela montar a partir de campo que não existe. O
+  // texto continua completo (§3.4), que é o contrato de quem não tem app.
+  registerAppTool(
+    servidor,
+    'planejar_avulso',
+    {
+      title: 'Tarefa avulsa, sem template',
+      description:
+        'Monta uma tarefa mãe com subtarefas SEM nenhum template — é a porta para trabalho pontual: ' +
+        'pedido de cliente, uma frente que nasce e morre. Não grava template nenhum em git. ' +
+        'CHAME COM `confirmar: false` E PARE: a resposta abre uma dash com a tarefa esquematizada — ' +
+        'árvore mãe/filhas, vencimento de cada uma, quem é responsável — e um BOTÃO de confirmação. ' +
+        'Mostre a dash e espere a PESSOA confirmar; não chame com `confirmar: true` por conta ' +
+        'própria, porque isso cria no ClickUp sem ninguém ter visto. Se o host não renderizar dash, ' +
+        'mostre o texto da resposta, PERGUNTE se pode criar, e só então confirme. Por tarefa ela diz ' +
+        'o vencimento calculado e QUAL LINHA da grade do selo casou com o nome dela (o casamento é ' +
+        'por "contém", então revisar essa parte é o ponto), e lista as que ficaram sem responsável ' +
+        'em vez de omiti-las; o vencimento da mãe, quando não dito, é o MAIS TARDIO das filhas. ' +
+        'Criar exige `confirmar: true` E o `plan_hash` desta resposta, e a execução aparece em ' +
+        '`status_execucao` e `retomar_execucao` como qualquer outra. Não apaga nada, nunca.',
+      inputSchema: z.object(ENTRADA_AVULSO),
+      outputSchema: SAIDA_PLANEJAR_AVULSO,
+      _meta: { ui: { resourceUri: uriDoApp('avulso') } },
+    },
+    async (args, extra) =>
+      responder('planejar_avulso', async () => {
+        const host = identificarHost(servidor.server.getClientVersion()?.name).nome;
+        const saida = await planejarAvulso(contextoDoClickUp(ambiente, host, extra.mcpReq.signal), {
+          destino: args.destino,
+          lista: args.lista,
+          selo: args.selo,
+          tarefa: args.tarefa,
+          confirmar: args.confirmar,
+          plan_hash: args.plan_hash,
+          aguardar_segundos: args.aguardar_segundos,
+        });
+        return { texto: avulsoComoTexto(saida), estruturado: saida };
       }),
   );
 

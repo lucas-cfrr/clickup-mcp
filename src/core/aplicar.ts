@@ -152,11 +152,15 @@ export async function aplicarPlano(opcoes: {
 
   registro.marcarAplicando();
 
-  // 1 — a lista.
+  // 1 — a lista. Com destino `list:<id>` ela **já existe** (fase 4c): não há o
+  // que criar, e o id vem do destino. É o caso da tarefa avulsa, que vai numa
+  // lista do ClickUp que alguém já mantém.
+  const naLista = destino.tipo === 'list';
   const caminhoDaLista = `/${destino.tipo}/${destino.id}/list`;
   const jaCriada = registro.idJaCriado(NO_DA_LISTA);
-  const lista =
-    jaCriada === undefined
+  const lista = naLista
+    ? { id: destino.id, estado: 'ok' as EstadoDoItem }
+    : jaCriada === undefined
       ? await escrever<{ id?: unknown }>({
           nodeId: NO_DA_LISTA,
           rotulo: String(plano.list['name']),
@@ -185,8 +189,15 @@ export async function aplicarPlano(opcoes: {
 
   const listaId = lista.id;
 
-  // 2 — os status, antes das tarefas.
-  if (plano.statuses && plano.statuses.length > 0 && registro.idJaCriado(NO_DOS_STATUSES) === undefined) {
+  // 2 — os status, antes das tarefas. Também **sai** quando a lista já existe:
+  // status é atributo da lista, e sobrescrever os de uma lista que outra pessoa
+  // mantém é mexer no trabalho dela a partir de um pedido pontual.
+  if (
+    !naLista &&
+    plano.statuses &&
+    plano.statuses.length > 0 &&
+    registro.idJaCriado(NO_DOS_STATUSES) === undefined
+  ) {
     await escrever({
       nodeId: NO_DOS_STATUSES,
       rotulo: `status: ${plano.statuses.map((s) => (s as Record<string, Valor>)['name']).join(', ')}`,
@@ -202,7 +213,15 @@ export async function aplicarPlano(opcoes: {
     });
   }
 
-  // 3 — os campos.
+  // 3 — os campos. **E aqui NÃO há `!naLista`**, ao contrário do passo 2, e a
+  // diferença é de natureza e não de esquecimento: o `PUT` de status leva
+  // `override_statuses: true` e **substitui** os status que a lista tem — numa
+  // lista alheia, apaga trabalho. `garantirCampos` é **aditivo e reusa por nome
+  // normalizado** o que a lista já vê: num avulso ele não cria nada (a espec da
+  // 4c nunca emite `custom_fields`), e num template aplicado numa lista
+  // existente ele acrescenta o que o template pede e deixa o resto intacto, que
+  // é o que quem escolheu aquele template quis. Por isso o custo também continua
+  // contando os campos quando a lista já existe.
   if (plano.custom_fields && plano.custom_fields.length > 0) {
     await garantirCampos({ cliente, listaId, campos: plano.custom_fields, registro, escrever, problemas });
   }

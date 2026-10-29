@@ -33,6 +33,23 @@ const LEITURAS: Readonly<Record<string, Record<string, unknown>>> = {
   ler_template: { template: 'box-do-mes' },
   validar_template: {},
   planejar: { template: 'box-do-mes', selo: 'teste', start: '2026-11-01' },
+  // `planejar_avulso` com `confirmar: false` — e o campo é **obrigatório** no
+  // `inputSchema`, então omiti-lo aqui faria o host recusar a chamada antes de
+  // chegar ao handler. Nesse modo ela não escreve nada, e é justamente o modo em
+  // que o `outputSchema` precisa valer: um campo a mais no estruturado faz o host
+  // descartar a resposta inteira, e com ela o `plan_hash` — sem o qual não há
+  // como confirmar. O destino é o space de testes, a allowlist padrão.
+  planejar_avulso: {
+    confirmar: false,
+    destino: 'space:90177957205',
+    lista: 'Guarda do contrato de saída',
+    tarefa: {
+      nome: 'Pedido do cliente',
+      descricao: 'o briefing',
+      vence_em: '2026-12-01',
+      subtarefas: [{ nome: 'Copy', vence_em_dias: -2 }],
+    },
+  },
   minhas_execucoes: {},
   diagnostico_de_app: {},
   // Sem token no CI ela recusa, e recusa é resposta legítima aqui — o que esta

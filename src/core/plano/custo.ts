@@ -61,15 +61,25 @@ export function contarTarefas(tarefas: readonly TarefaDoPlano[]): {
   return { tarefas: total, checklists, itens };
 }
 
-export function custoDoPlano(plano: Plano, ritmoPorMinuto: number = RITMO_PADRAO): Custo {
+/**
+ * `listaJaExiste` é o destino `list:<id>` da fase 4c: a lista não é criada e os
+ * status não são sobrescritos, então as duas linhas da conta vão a zero. Sem
+ * isto a estimativa sairia 1 ou 2 requisições acima, e a barra de progresso
+ * travaria perto do fim — que é o modo de falha que o ▲6 registra.
+ */
+export function custoDoPlano(
+  plano: Plano,
+  ritmoPorMinuto: number = RITMO_PADRAO,
+  listaJaExiste = false,
+): Custo {
   const c = contarTarefas(plano.tasks);
   const campos = plano.custom_fields?.length ?? 0;
 
   const detalhe: DetalheDoCusto = {
-    lista: 1,
+    lista: listaJaExiste ? 0 : 1,
     // Um `PUT /list/{id}` com `override_statuses` resolve todos os status de uma
     // vez — endpoint não documentado que o cucli já usa (§8.10).
-    statuses: plano.statuses && plano.statuses.length > 0 ? 1 : 0,
+    statuses: !listaJaExiste && plano.statuses && plano.statuses.length > 0 ? 1 : 0,
     // O `GET /list/{id}/field` é UMA vez, não um por campo.
     conferencia_de_campos: campos > 0 ? 1 : 0,
     campos,
