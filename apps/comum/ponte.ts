@@ -27,6 +27,7 @@ import {
   type McpUiHostContext,
   PostMessageTransport,
 } from '@modelcontextprotocol/ext-apps';
+export { estruturado, texto } from './resultado.ts';
 
 /** A versão vai no `clientInfo` do handshake; é o que o host mostra ao depurar. */
 const VERSAO = '0.1.0';
@@ -73,38 +74,6 @@ function aplicarAparencia(contexto: McpUiHostContext | undefined): void {
   if (contexto === undefined) return;
   if (contexto.theme !== undefined) applyDocumentTheme(contexto.theme);
   if (contexto.styles?.variables !== undefined) applyHostStyleVariables(contexto.styles.variables);
-}
-
-/**
- * O `structuredContent` do resultado, que é onde está o dado.
- *
- * O `content` de texto também vem, e é ele que o modelo lê — mas o app lê o
- * estruturado, porque a projeção `snake_case` do `outputSchema` é o contrato
- * (§3.4: o texto é o contrato para quem NÃO tem app; o app é a segunda leitura
- * do mesmo dado).
- */
-export function estruturado<T>(resultado: CallToolResult): T | undefined {
-  return resultado.structuredContent as T | undefined;
-}
-
-/**
- * O `content` de texto concatenado — a reserva de quando a ferramenta falhou.
- *
- * **Não é a mesma coisa nos dois caminhos, e isso foi medido** (27/10/2026, no
- * modo agente do Claude): o texto que vem por `callServerTool` é o `comoTexto`
- * da ferramenta, em prosa; o que vem por `ontoolresult` é o `structuredContent`
- * serializado em JSON. Quem é dono do bloco de texto encaminhado é o host, não
- * nós.
- *
- * A consequência para as views 4.2–4.5: **leia `estruturado()`, nunca este
- * texto**, para montar tela. O `texto()` serve para mostrar falha e para depurar
- * — e o §3.4 continua de pé do mesmo jeito, porque lá o texto é o que vai para
- * QUEM NÃO TEM APP, e esse caminho não passa pelo host do iframe.
- */
-export function texto(resultado: CallToolResult): string {
-  return (resultado.content ?? [])
-    .map((bloco) => (bloco.type === 'text' ? bloco.text : `[${bloco.type}]`))
-    .join('\n');
 }
 
 /**

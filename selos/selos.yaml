@@ -46,6 +46,8 @@
 realpolitik:
   nome: RealPolitik
   space_padrao: '90177808971'
+  destinos:
+    videos-youtube: 'folder:901711684552'
   grade:
     Copy:
       - { id: 101321615, nome: Gustavo Sanches Moreira Osório, rotulo: Gustavo Sanches }
@@ -64,6 +66,8 @@ realpolitik:
 logos:
   nome: Logos
   space_padrao: '90177781035'
+  destinos:
+    videos-youtube: 'folder:901711633600'
   grade:
     Copy:
       - { id: 101321611, nome: Kevin Camargo, rotulo: Kevin }
@@ -81,6 +85,8 @@ logos:
 timeless:
   nome: Timeless
   space_padrao: '90177808978'
+  destinos:
+    videos-youtube: 'folder:901711684579'
   grade:
     Copy:
       - { id: 101372808, nome: Arthur Dullius, rotulo: Arthur }
@@ -98,6 +104,8 @@ timeless:
 psicologia:
   nome: Psicologia
   space_padrao: '90177808977'
+  destinos:
+    videos-youtube: 'folder:901711684570'
   grade:
     Copy:
       - { id: 101321615, nome: Gustavo Sanches Moreira Osório, rotulo: Gustavo Sanches }

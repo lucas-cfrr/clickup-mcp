@@ -35,6 +35,24 @@ tela montada a partir do texto funciona no botão e mostra JSON cru na primeira 
 muda: lá o texto é o que vai para quem **não** tem app, e esse caminho não passa pelo host do
 iframe.)
 
+E o avesso disso, medido em **28/10/2026** e que custou a mesma tarde: **ao reabrir a conversa, o
+`structuredContent` não vem.** O host remonta o iframe e reencaminha o resultado da chamada antiga,
+mas o que ele guardou foi o texto. A view caía no caminho de erro, que imprime o texto cru — e o
+sintoma era o gráfico da dash de status *virando JSON na tela*, que parece defeito de desenho e não
+é. O conserto é `estruturado()` recuperar o objeto do texto quando o estruturado falta
+(`apps/comum/resultado.ts`), e isso é legítimo **porque** o texto deste caminho é o estruturado
+serializado: desfaz um `JSON.stringify` do host, não interpreta prosa. `isError`, prosa, array,
+escalar e texto truncado seguem voltando `undefined`, para falha continuar aparecendo como falha. A
+regra da view não mudou — ela nunca monta tela a partir de texto; quem recupera é a ponte, uma vez.
+`tests/ponte-de-app.test.ts` é a guarda, e a parte pura mora fora da `ponte.ts` só porque a ponte
+toca DOM e DOM existe apenas no `apps/tsconfig.json`.
+
+E o que **não** se conserta daqui: se o host não remontar o iframe, não há jeito. O
+`_meta.ui.resourceUri` mora na definição da ferramenta e é resolvido ao vivo, o `ext-apps` 2.0.3 não
+tem lado de resultado para ele, e o protocolo não tem nenhum método de estado persistido. Para saber
+em qual dos dois casos se está, reabrir uma conversa que tenha o **andaime**: tabela na tela = iframe
+remontado, e o conserto vale; JSON cru = iframe que não nasceu, e isso é bug de host.
+
 A segunda morde na hora de construir: o `vite-plugin-singlefile` só desliga o code
 splitting quando o build tem **uma** entrada. Com as views dividindo `apps/comum/`, um build
 multi-entrada deixaria o chunk compartilhado fora do HTML — e isso não falha no build, falha como app
@@ -85,6 +103,7 @@ não tem o nosso contexto.
 | Dependência nova tem justificativa | `check:dependencias` + `--frozen-lockfile` | O lockfile já tinha guarda; a linha em `docs/dependencias.md` com motivo e alternativa descartada não tinha |
 | Nenhum id de space do ClickUp escrito em `src/` | `tests/status.test.ts` | O mapa selo → space é **dado de equipe** e mora no `selos.yaml`, em git (4b.1). Id em código é a dash de status que não vê o selo novo até alguém editar TypeScript — e a guarda pegou o primeiro caso sozinha: um id de verdade num exemplo de comentário |
 | HTML de app sem **nenhuma** origem externa | `tests/apps.test.ts`, lendo o HTML **construído** | Armadilha 3. Quem introduz origem externa num app quase nunca escreve a URL à mão: ela entra pelo `vite`, como chunk que não foi inlinado. Olhar o fonte aprovaria exatamente esses casos |
+| Banco de teste abre com os pragmas de **produção** (menos `synchronous`) | `tests/schema.test.ts` | Faltava `journal_mode = WAL`, então a suíte rodava em journal de rollback com fsync por transação: um plano de 125 nós custava ~2 s de disco e estourava o teto de 5 s do vitest **sob a paralelização do CI**. O sintoma era "timeout" em teste que não falava de disco — e em teste diferente a cada rodada. `synchronous` é a única troca permitida: compra durabilidade contra queda de energia, que é o que nenhum teste afirma |
 | Prosa em pt-BR | `check:idioma` | Conta palavra funcional inglesa por bloco de comentário. **Não** julga identificador — a regra dele é "vem de fora?", e é revisão: ver `docs/idioma.md` |
 
 ## O harness de `.claude/`, e o que ele recusa
