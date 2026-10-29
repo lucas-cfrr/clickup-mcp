@@ -49,7 +49,22 @@ export function bancoDeTeste(): { db: DatabaseSync; caminho: string; fechar: () 
   }
 
   const db = new DatabaseSync(caminho);
+
+  // Os MESMOS pragmas da abertura de produção (`src/lib/db.ts`), com UMA troca
+  // deliberada: `synchronous = OFF` em vez de `FULL`. O motivo é medido — com
+  // `FULL` cada `registro.item()` paga um fsync, e um plano de 125 nós custava
+  // ~2 s de disco num teste com teto de 5 s. Sob a paralelização da suíte no CI
+  // isso estourava o teto, e o sintoma ("timeout") não dizia nada sobre disco.
+  // Durabilidade contra queda de energia é a única coisa que o `FULL` compra, e
+  // é exatamente o que nenhum teste afirma: o banco nasce em `mkdtemp` e morre
+  // no `fechar()`. O resto fica igual ao de produção de propósito — `WAL` não é
+  // detalhe, porque é sob WAL que o `BEGIN IMMEDIATE` da trava e do balde se
+  // comporta como vai se comportar na máquina de quem usa.
+  db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA foreign_keys = ON');
+  db.exec('PRAGMA busy_timeout = 5000');
+  db.exec('PRAGMA synchronous = OFF');
+
   aplicarSchema(db);
 
   return {

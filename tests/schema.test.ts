@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { AGORA, bancoDeTeste, inserirExecucao } from './ajuda.ts';
 
 /**
@@ -18,6 +20,39 @@ describe('schema', () => {
     fechar = t.fechar;
   });
   afterEach(() => fechar());
+
+  /**
+   * O banco de teste tem de abrir como o de PRODUÇÃO abre, e isto é guarda de
+   * uma divergência que já custou CI vermelho: `bancoDeTeste` ligava só
+   * `foreign_keys`, então a suíte rodava em journal de rollback com fsync por
+   * transação — um plano de 125 nós levava ~2 s de disco e estourava o teto de
+   * 5 s sob a paralelização do CI. A única troca permitida é `synchronous`, que
+   * compra durabilidade contra queda de energia: nenhum teste afirma isso, e o
+   * banco morre no `fechar()`. Qualquer OUTRO pragma que entre em `src/lib/db.ts`
+   * e não em `bancoDeTeste` reprova aqui, e não dez minutos depois num PR.
+   */
+  it('abre com os pragmas de produção, exceto `synchronous`', () => {
+    const fonte = readFileSync(join(import.meta.dirname, '..', 'src', 'lib', 'db.ts'), 'utf8');
+    const declarados = [...fonte.matchAll(/PRAGMA +(\w+) *= *(\w+)/g)].map((m) => ({
+      nome: String(m[1]),
+      valor: String(m[2]),
+    }));
+    // Se a abertura de produção parar de declarar pragma, é esta linha que avisa
+    // que a guarda ficou vazia — e guarda vazia é pior que guarda nenhuma.
+    expect(declarados.map((d) => d.nome)).toEqual(
+      expect.arrayContaining(['journal_mode', 'foreign_keys', 'busy_timeout', 'synchronous']),
+    );
+
+    const vivo = (nome: string) => String(Object.values(db.prepare(`PRAGMA ${nome}`).get() ?? {})[0]);
+    // `ON`/`OFF` viram 1/0 na leitura; `WAL` volta minúsculo.
+    const comoSqliteResponde = (v: string) =>
+      v.toUpperCase() === 'ON' ? '1' : v.toUpperCase() === 'OFF' ? '0' : v.toLowerCase();
+
+    for (const { nome, valor } of declarados) {
+      if (nome === 'synchronous') continue;
+      expect([nome, vivo(nome).toLowerCase()]).toEqual([nome, comoSqliteResponde(valor)]);
+    }
+  });
 
   it('STRICT recusa texto em coluna INTEGER', () => {
     expect(() =>
