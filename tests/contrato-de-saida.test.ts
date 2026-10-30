@@ -57,6 +57,11 @@ const LEITURAS: Readonly<Record<string, Record<string, unknown>>> = {
   // derruba a conversa. O `outputSchema` dela é conferido em tests/status.test.ts,
   // contra uma varredura falsa, que é o único jeito de exercitá-lo sem rede.
   consultar_status: {},
+  // Fase 4d: a prévia da cobrança. Sem token ela recusa (e recusa é resposta
+  // legítima aqui), mas o `selo` é obrigatório de propósito — `{}` é RECUSA na
+  // borda, não "todos os selos", e esta linha também afirma isso: se um dia ela
+  // passar a aceitar chamada ampla, é aqui que a omissão vai aparecer.
+  planejar_cobranca: { selo: 'teste' },
 };
 
 interface Divergencia {

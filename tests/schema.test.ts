@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { aplicarAlteracoes } from '../src/lib/db.ts';
-import { AGORA, bancoDeTeste, inserirExecucao } from './ajuda.ts';
+import { AGORA, bancoDeTeste, inserirCobranca, inserirExecucao } from './ajuda.ts';
 
 /**
  * A suíte roda contra o SCHEMA DE VERDADE num arquivo temporário (regime do
@@ -124,6 +124,31 @@ describe('schema', () => {
     ]) {
       expect(() => db.prepare(sql).run(id)).toThrow(/só status, requisicoes e terminada_em/);
     }
+  });
+
+  it('cobrancas é append-only: recusa UPDATE e DELETE (fase 4d)', () => {
+    inserirCobranca(db);
+    expect(() => db.exec("UPDATE cobrancas SET estado = 'erro'")).toThrow(/append-only/);
+    // O DELETE é o mais perigoso dos dois: apagar a linha devolve a tarefa à
+    // fila de cobrança, e a pessoa recebe a mesma pergunta outra vez.
+    expect(() => db.exec('DELETE FROM cobrancas')).toThrow(/append-only/);
+  });
+
+  it('cobrancas valida estado, data e o booleano anulável da menção', () => {
+    expect(() => inserirCobranca(db, { estado: 'enviado' })).toThrow(/estado/);
+    expect(() => inserirCobranca(db, { venceu_em: '01/10/2026' })).toThrow(/venceu_em/);
+    expect(() => inserirCobranca(db, { at: 'ontem' })).toThrow(/at/);
+    expect(() => inserirCobranca(db, { dias_vencida: -1 })).toThrow(/dias_vencida/);
+    expect(() => inserirCobranca(db, { mencao_resolvida: 2 })).toThrow(/mencao_resolvida/);
+    // `STRICT` recusa texto em coluna INTEGER, que é o que o `STRICT` compra.
+    expect(() => inserirCobranca(db, { dias_vencida: 'muitos' })).toThrow();
+
+    // NULL em `mencao_resolvida` é legítimo, e é "não conferido" — diferente de
+    // 0, que é a menção tendo virado texto.
+    const id = inserirCobranca(db, { task_id: 'sem-conferir', mencao_resolvida: null });
+    expect(db.prepare('SELECT mencao_resolvida FROM cobrancas WHERE id = ?').get(id)).toMatchObject({
+      mencao_resolvida: null,
+    });
   });
 
   it('chamadas é a ÚNICA exceção ao não-DELETE, e é a retenção declarada', () => {

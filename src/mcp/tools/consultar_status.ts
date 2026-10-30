@@ -178,7 +178,7 @@ export async function consultarStatus(
  * custa **zero** requisição. O `GET /team` é a queda para quem nunca rodou
  * `membros` — uma requisição, contada no orçamento da 4b.5.
  */
-async function idDoWorkspace(c: Contexto, cliente: ClienteClickUp): Promise<string> {
+export async function idDoWorkspace(c: Contexto, cliente: ClienteClickUp): Promise<string> {
   const doCache = lerCacheDeMembros(c.db, { incluirAusentes: true }).find((m) => m.teamId !== '');
   if (doCache !== undefined) return doCache.teamId;
 
@@ -193,8 +193,14 @@ async function idDoWorkspace(c: Contexto, cliente: ClienteClickUp): Promise<stri
   return String(id);
 }
 
-/** A recusa com informação do ▲12, aplicada ao orçamento compartilhado (4b.5). */
-function recusarSeHaExecucaoAtiva(c: Contexto): void {
+/**
+ * A recusa com informação do ▲12, aplicada ao orçamento compartilhado (4b.5).
+ *
+ * Exportada na fase 4d: a cobrança tem o mesmo motivo para recusar — ela varre
+ * as mesmas páginas e gasta do mesmo teto de 100/min — e duas cópias desta
+ * decisão divergiriam na primeira vez que uma delas fosse ajustada.
+ */
+export function recusarSeHaExecucaoAtiva(c: Contexto): void {
   if (c.tokenFp === undefined) return;
   const trava = travaAtual(c.db, c.tokenFp);
   if (trava === undefined) return;

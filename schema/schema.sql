@@ -72,6 +72,45 @@ CREATE UNIQUE INDEX IF NOT EXISTS execucao_itens_no_idx ON execucao_itens (execu
 CREATE INDEX IF NOT EXISTS execucao_itens_clickup_idx ON execucao_itens (clickup_id)
   WHERE clickup_id IS NOT NULL;
 
+-- ---------------------------------------------------------------------------
+-- Fase 4d: uma linha por COBRANÇA tentada. É o que faz o teto de "uma cobrança
+-- por tarefa, e nunca mais" existir — e o teto é a decisão central da fase: uma
+-- tarefa continua atrasada depois de cobrada, e a ferramenta não insiste.
+--
+-- `execucoes` não serve, e esse é o ponto: ela exige template, template_sha,
+-- selo, vars, plan_hash e destino TODOS NOT NULL, e uma cobrança não tem
+-- template nenhum. Preencher com sentinela mentiria justamente na coluna de
+-- procedência, que é a razão de `template_sha` existir.
+--
+-- Tabela nova alcança banco que já existe pelo `CREATE TABLE IF NOT EXISTS`, na
+-- abertura — por isso ela NÃO pede arquivo em `schema/alteracoes/`. O que não
+-- alcança é coluna nova em tabela que já existe, e gatilho que muda.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS cobrancas (
+  id               INTEGER PRIMARY KEY,
+  task_id          TEXT    NOT NULL,
+  space_id         TEXT    NOT NULL,
+  selo             TEXT    NOT NULL,                   -- o slug, ou 'space:<id>' fora do cadastro
+  pessoas          TEXT    NOT NULL,                   -- json: os ids mencionados
+  venceu_em        TEXT    NOT NULL
+                           CHECK (venceu_em GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  dias_vencida     INTEGER NOT NULL CHECK (dias_vencida >= 0),
+  comment_id       TEXT,
+  http             INTEGER CHECK (http IS NULL OR (http >= 100 AND http < 600)),
+  estado           TEXT    NOT NULL CHECK (estado IN ('ok', 'erro', 'incerto')),   -- §8.8
+  -- A menção mora num campo NÃO documentado do ClickUp (issue #23). NULL é
+  -- "não conferido", e é diferente de 0 — que é a menção tendo virado texto.
+  mencao_resolvida INTEGER CHECK (mencao_resolvida IS NULL OR mencao_resolvida IN (0, 1)),
+  erro             TEXT,
+  token_fp         TEXT    NOT NULL,                   -- impressão digital, NUNCA o token (§2.3)
+  at               TEXT    NOT NULL
+                           CHECK (at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*')
+) STRICT;
+
+-- A consulta do teto, e com teto 1 ela é um EXISTS.
+CREATE INDEX IF NOT EXISTS cobrancas_task_idx ON cobrancas (task_id);
+
 -- Uma linha por invocação de ferramenta. Barato, e é o histórico de uso.
 CREATE TABLE IF NOT EXISTS chamadas (
   id         INTEGER PRIMARY KEY,
@@ -122,6 +161,18 @@ BEGIN
   SELECT RAISE(ABORT,
     'execucoes: só status, requisicoes e terminada_em podem ser atualizados');
 END;
+
+-- Append-only como as outras tabelas de registro, e aqui o DELETE é o mais
+-- perigoso dos dois: apagar uma linha devolve a tarefa à fila de cobrança, e a
+-- pessoa recebe a mesma pergunta outra vez. Não há `descobrar` — comentário
+-- publicado não volta.
+CREATE TRIGGER IF NOT EXISTS cobrancas_sem_update
+BEFORE UPDATE ON cobrancas
+BEGIN SELECT RAISE(ABORT, 'cobrancas é append-only: UPDATE não é permitido'); END;
+
+CREATE TRIGGER IF NOT EXISTS cobrancas_sem_delete
+BEFORE DELETE ON cobrancas
+BEGIN SELECT RAISE(ABORT, 'cobrancas é append-only: DELETE não é permitido'); END;
 
 CREATE TRIGGER IF NOT EXISTS chamadas_sem_update
 BEFORE UPDATE ON chamadas

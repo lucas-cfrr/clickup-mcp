@@ -169,13 +169,15 @@ nele era trabalho virou issue. Isto não era trabalho: é guarda contra trabalho
 - **Os quatro deltas, em vez de um `atribuir_selo` genérico.** Um modelo que recebe o objeto inteiro
   reenvia o que ele *acha* que havia, e a linha que ele não conhecia some sem erro nenhum. As quatro
   funções são pequenas e chatas de propósito (`src/core/selos/deltas.ts`, cabeçalho).
-- **As duas ferramentas que escrevem pedem a MESMA coisa duas vezes.** `aplicar` e
-  `planejar_avulso` exigem `confirmar` **e** `plan_hash`, e isso parece cerimônia dobrada num pedido
-  de três tarefas — era, de fato, o "atalho de uma chamada" que a issue #17 desenhou e que foi
-  desfeito em 29/10/2026. O que decide é quem monta os argumentos: num host é o **modelo**, e
+- **As três ferramentas que escrevem pedem a MESMA coisa duas vezes.** `aplicar`,
+  `planejar_avulso` e `cobrar` exigem `confirmar` **e** `plan_hash`, e isso parece cerimônia dobrada
+  num pedido de três tarefas — era, de fato, o "atalho de uma chamada" que a issue #17 desenhou e
+  que foi desfeito em 29/10/2026. O que decide é quem monta os argumentos: num host é o **modelo**, e
   `confirmar: true` na primeira chamada é criação que ninguém viu. "Escolha declarada de quem chamou"
   só é declarada se houver alguém para declarar. O hash é o que amarra o que foi lido ao que vai ser
-  criado (§4.2); o `confirmar` obrigatório é o que impede a intenção de ser omitida.
+  criado (§4.2); o `confirmar` obrigatório é o que impede a intenção de ser omitida. Na `cobrar`
+  (fase 4d) a mesma cerimônia é a mais fácil de defender: o que sai dela é notificação para outras
+  pessoas, e **não existe `descobrar`** — comentário publicado não volta.
 - **O texto como contrato, com `comoTexto` por ferramenta.** Parece duplicação de formatação, mas o
   app é enfeite e o texto é o contrato (§3.4): nem todo host renderiza app.
 - **A projeção `core → snake_case` em cada `tools/*.ts`.** São dois contratos diferentes — o interno

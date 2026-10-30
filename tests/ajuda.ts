@@ -109,3 +109,37 @@ export function inserirExecucao(db: DatabaseSync, campos: Partial<Record<string,
   const r = stmt.run(...(Object.values(base) as never[]));
   return Number(r.lastInsertRowid);
 }
+
+/**
+ * Uma linha de `cobrancas` (fase 4d), no molde do `inserirExecucao`.
+ *
+ * Existe para o teto de "uma cobrança por tarefa" poder ser exercitado sem
+ * passar pela ferramenta: é o registro de ontem, que faz a tarefa aparecer como
+ * pulada hoje.
+ */
+export function inserirCobranca(db: DatabaseSync, campos: Partial<Record<string, unknown>> = {}): number {
+  const base = {
+    task_id: 'abc123',
+    space_id: '90177957205',
+    selo: 'teste',
+    pessoas: '[101]',
+    venceu_em: '2026-10-01',
+    dias_vencida: 29,
+    comment_id: 'c-1',
+    http: 200,
+    estado: 'ok',
+    mencao_resolvida: 1,
+    erro: null,
+    token_fp: 'pk_…abc123def456',
+    at: AGORA,
+    ...campos,
+  };
+  const colunas = Object.keys(base).join(', ');
+  const valores = Object.keys(base)
+    .map(() => '?')
+    .join(', ');
+  const r = db
+    .prepare(`INSERT INTO cobrancas (${colunas}) VALUES (${valores})`)
+    .run(...(Object.values(base) as never[]));
+  return Number(r.lastInsertRowid);
+}

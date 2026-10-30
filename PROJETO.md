@@ -37,7 +37,7 @@ ser comparação literal. As duas afirmações continuam valendo; o número é q
 A regra do ambiente na borda tem guarda própria — `check:core`, duas regras — e é lá que ela é
 executável.
 
-## O estado, em 29/10/2026
+## O estado, em 30/10/2026
 
 **Fase 0 encerrada em 26/10/2026, por decisão**, com o código completo (44 testes verdes, CI verde,
 as quatro guardas reprovando violação plantada). **F2 e F3 do §3.1 ficaram abertos de propósito** — o
@@ -45,7 +45,7 @@ F2 (teste de dez minutos) só adia a fase 4, e o F3 é decisão de repo, não c�
 três achados: **▲6**, **▲7** e **▲8**.
 
 **Fases 1, 2, 3a e 3b FECHADAS em 26/10/2026.** **379 testes** (376 + 3 atrás da flag de integração),
-seis guardas, **vinte ferramentas** (hoje **vinte e uma**, com o sexto delta do §P8c) e **três recursos**. Marcos: a **paridade com os 21 golden files**
+seis guardas, **vinte ferramentas** (hoje **vinte e três**, com as duas da fase 4d) e **três recursos**. Marcos: a **paridade com os 21 golden files**
 (fase 2), o **custo conferido contra um simulador de chamadas** (3a), **matar no meio de um
 `posts-instagram` e retomar sem duplicar** (3b.5) e a **integração real** criando e apagando (3b.8).
 
@@ -91,6 +91,21 @@ passou a dizer "uma das **duas**" — com o mesmo contrato das duas: `confirmar`
 `plan_hash` exigido para criar. O "atalho de uma chamada" que a issue desenhava foi **desfeito** no
 mesmo dia, por decisão, e o ▲17 registra o porquê: num host quem monta os argumentos é o modelo, e
 criação na primeira chamada é criação que ninguém viu.
+
+**E uma fase 4d, de pedido de produto, fechada em 30/10/2026:** **cobrar tarefa vencida** —
+`planejar_cobranca` e `cobrar`, que comentam `@nome, essa tarefa já foi concluída?` nas vencidas
+**com responsável** de um recorte. Ela **emenda o §11 outra vez**, e o **▲18** é o porquê: a 4b
+autorizou **ler** estado de tarefa, e esta é a primeira coisa do produto que **age sobre o que leu**.
+O risco dela não é técnico — é um `POST` por tarefa —, é social: não há desfazer, e por isso a prévia
+é o padrão, o teto é **uma cobrança por tarefa para sempre**, e `max_cobrancas` **recusa** em vez de
+cortar. Nasceram **duas ferramentas** (hoje **vinte e três**) e a tabela `cobrancas`, append-only e
+**sem migração** — tabela nova alcança banco que já existe sozinha, e essa correção ao desenho da
+issue tirou trabalho. O corpo do comentário foi **medido antes do código** (issue #23): a menção de
+verdade existe por um campo **não documentado**, e a única das cinco variantes que devolve o id da
+pessoa é a `advanced`. **45 testes**, nenhuma dependência nova, nenhum golden tocado. O que falta é o
+**ensaio real** — publicar dois comentários no space de testes e conferir que a pessoa mencionada
+recebeu a notificação (§P8f.3): é o ponto que a medição de 29/10 não conseguiu responder, porque
+mencionou a própria pessoa do token.
 
 **E uma P8c, também de pedido de produto, fechada em 28/10/2026:** o **local padrão de criação** por
 selo × template, que é o que faz `planejar` e `aplicar` dispensarem o argumento `destino`. Ela fecha
@@ -1069,6 +1084,7 @@ tabela paralela é o jeito mais confiável de uma das duas envelhecer sem ningu�
 | **4 — As dashes** | `selo_grade`, `plano`, `execucao`, `conferencia` como MCP Apps | §P8 · **em curso** (4.1 e 4.2 feitas) |
 | **4b — As dashes de status** | a dash de vencidas/a vencer/em aberto, por selo e por pessoa — **emenda este escopo** (▲14) | §P8b · **fechada em 28/10/2026** |
 | **4c — Tarefa sem template** | `planejar_avulso`: mãe + filhas numa lista que já existe, destino `list:<id>`, datas ditas em prosa, a primeira migração do repo, e o mesmo contrato de confirmação do `aplicar` — **emenda este escopo** (▲17) | §P8e · **fechada em 29/10/2026** |
+| **4d — Cobrar tarefa vencida** | `planejar_cobranca` e `cobrar`: comentário com menção em tarefa vencida com responsável, teto de uma por tarefa, e a prévia como padrão — **emenda este escopo** (▲18) | §P8f · **fechada em 30/10/2026** (sem o ensaio real, §P8f.3) |
 | **5 — Depois** | §15: `kind: container`, rotinas, `.mcpb`, chaveiro, `exportar_procedencia`, proxy `--http`, template nativo | §P11 · fora deste plano |
 
 A ordem tem dois propósitos: a **1 antes da 2** porque o template de hoje depende da grade do selo
@@ -1136,6 +1152,12 @@ Com o motivo, para que nada disto seja redescoberto como esquecimento:
   mexer no cadastro em git (§4.1, B1), e cadastro se edita por delta com commit legível — não por uma
   ferramenta que escreve YAML a partir de prosa.
 - **Apagar lista, folder, space ou tarefa no ClickUp** — não é ferramenta em nenhuma versão.
+- **`descobrar`: apagar ou editar um comentário de cobrança** — não existe, e é o limite da fase 4d
+  escrito de propósito. Comentário publicado **não volta**: a notificação já chegou, e apagar o
+  comentário depois não desfaz o que a pessoa leu. É por isso que a prévia é o padrão, que `cobrar`
+  exige `confirmar` **mais** o hash, e que `max_cobrancas` recusa em vez de cortar — o desfazer é o
+  que não existe, então o cuidado fica todo **antes**. E a linha de cima continua intacta: comentar
+  não apaga nada.
 - **Rollback automático de criação parcial** — o resultado lista tudo que foi criado, com id, e o
   registro guarda. A limpeza é humana, de propósito.
 - **Ferramenta MCP que recebe ou devolve o token** — §2.3. Não é "depois": é não.
@@ -1315,7 +1337,91 @@ exatamente o seguro que o §3.4 compra.
 
 ---
 
-## P2. Os dezesseis **▲** — onde este plano acrescenta ao escopo
+## P2. Os dezoito **▲** — onde este plano acrescenta ao escopo
+
+### ▲18 — Cobrar tarefa vencida **emenda** o §11 outra vez: a 4b autorizou ler, isto escreve com base no lido
+
+**Capacidade nova, não dívida** — o terceiro caso do mesmo modelo (4b e 4c): nasce de pedido de
+produto, **escreve no ClickUp** e emenda o escopo, então pede um ▲ e uma fase própria.
+
+O que faltava: o produto **lê** estado de tarefa desde a 4b (`consultar_status`, autorizado pelo
+▲14) e **cria** tarefa desde a 3b, mas **nada agia sobre o que leu**. Quem via "47 vencidas" na dash
+abria o ClickUp e comentava à mão, uma por uma — e por isso não comentava.
+
+**O que isto emenda.** O ▲14 emendou o §11 para permitir **ler** estado de tarefa sob demanda, e
+registrou a fronteira: nada de sync, nada de cache de estado, nada de varredura de fundo. Esta fase
+não mexe nessa fronteira — continua sendo leitura sob demanda, com a mesma varredura e o mesmo teto
+de páginas. O que ela acrescenta é o **verbo**: a leitura passa a poder virar uma escrita, e a
+escrita é um comentário mencionando quem tem a tarefa. O §15 ganhou a linha que diz o que isso
+**não** traz: não há `descobrar`.
+
+**O risco desta fase não é técnico, é social, e é ele que dita o desenho.** Tecnicamente é um `POST`
+por tarefa, sem lista, sem status, sem campo — a escrita mais simples que este produto tem. Só que
+uma rodada mal calibrada manda dezenas de notificações para a equipe inteira e **não tem desfazer**:
+comentário publicado não volta, e este produto não apaga nada no ClickUp, em nenhuma versão. Daí as
+quatro decisões que parecem exageradas e não são:
+
+1. **Prévia é o padrão, e são duas ferramentas.** `planejar_cobranca` não tem como escrever;
+   `cobrar` exige `confirmar: true` **e** o `plan_hash` da prévia. É o contrato de 29/10/2026 do
+   ▲17, e aqui ele é mais fácil de defender: o que uma chamada não revisada produz não é tarefa a
+   mais numa lista, é notificação para outra pessoa.
+2. **Não existe chamada ampla por omissão.** Sem `destino` e sem `selo` é **recusa**, não "todos os
+   selos do cadastro" — e os dois juntos também recusa. Numa ferramenta que notifica gente, "tudo"
+   não é um padrão aceitável.
+3. **Teto de UMA cobrança por tarefa, para sempre.** Uma tarefa continua atrasada depois de cobrada,
+   e a ferramenta não insiste. Isto **mata o `silencio_dias`** que a issue #23 desenhava: sem "quando
+   recobrar", a deduplicação é um `EXISTS` por `task_id` em `cobrancas`, sem nenhuma conta de dia
+   local. E `incerto` **consome** o teto junto com `ok`, porque comentário que talvez saiu é pergunta
+   que talvez chegou.
+4. **`max_cobrancas` é recusa, não corte.** Acima do teto a resposta diz quantas casaram e como
+   estreitar. Cortar nas 25 primeiras em silêncio seria a ferramenta decidindo quem não é cobrado.
+
+**E o corte padrão é 0, não 15 — revisto em 30/10/2026, pela primeira rodada real.** `corte: N`
+significa "vencida há **mais** de N dias", com limite estrito em dia local; com o padrão em 15, a
+primeira cobrança de verdade devolveu **0 candidatas** numa lista com seis tarefas atrasadas. Padrão
+que não cobra nada não é cauteloso, é inútil: a cautela desta fase mora nos quatro itens acima, não
+em deixar passar o que está atrasado. Com 0, entra tudo o que já venceu e o que vence **hoje** não —
+e quem quer só as antigas pede `corte: 15`, que continua querendo dizer 16 dias ou mais.
+
+**E a parte que foi medida antes da primeira linha de código** (issue #23, 29/10/2026): a menção
+existe por um campo **não documentado** do `POST /task/{id}/comment`, em duas formas que resolveram —
+`{text, type: 'tag'}` e `{text, attributes: {advanced: {id, type: 'user'}}}`. Cinco variantes contra a
+API real, cinco `200`. Como o campo não é documentado, a fase grava `mencao_resolvida` em `cobrancas`:
+o dia em que o ClickUp mudar isso aparece **no registro**, em vez de aparecer como cobrança que
+ninguém viu.
+
+**A variante em uso é a `tag`, por decisão de 30/10/2026 — e ela contraria a medição em dois
+pontos.** A medição havia escolhido a `advanced`, porque era a única a passar nos três critérios
+(resolveu, o id voltou, o texto saiu em ordem); a primeira cobrança real mostrou que a marcação da
+pessoa **não saiu correta** no ClickUp com ela, e quem viu a tela decide. O que a troca custa está
+escrito, porque foi medido: na `tag` o `user` enviado **não volta** no `GET`, então a conferência
+passa a ser por **texto do bloco** e não afirma *qual* pessoa foi marcada; e o `comment_text` saiu
+**fora de ordem** (`", essa tarefa já foi concluída?@Lucas Ferreira"`), o que importa porque é ele que
+vai para a notificação e para o e-mail. E há um buraco de procedência: o corpo do `POST` da variante
+`tag` **não** ficou registrado na issue (só o eco do `GET`) e o script da medição não existe mais —
+então a forma enviada é a do eco, e é o ensaio real que a confirma.
+
+**O `assignee` fica fora**, e isso foi ida e volta no mesmo dia: entrou por ser o único caminho
+**documentado** que notifica (decisão 6 da issue) e saiu junto com a troca de variante, por ser campo
+**não medido** na companhia dos blocos — e a lição 3 da medição é que misturar campos neste endpoint
+não é neutro. A consequência é a resposta não poder afirmar que alguém foi notificado: ela diz
+**"menção postada, notificação não conferida"**, e é o ensaio real que resolve isso.
+
+**E o `assignee` vai junto com os blocos** — decisão 6 da issue, e vale dizer que a primeira versão
+desta fase o **omitiu** por conta própria, tratando a variante não medida como reprovada. Está
+errado: a menção de verdade mora num campo **não documentado**, então sem o `assignee` nada garante
+que alguém foi avisado — e a ferramenta responderia "cobrado" apoiada só nisso, que é o pior modo de
+falha que a issue descreve. O `assignee` é o **único** caminho documentado que notifica: comentário
+atribuído entra na caixa de "comments assigned to me" da pessoa. A API tem **um**, não vários, então
+ele vai para a **primeira** pessoa da tarefa, as demais ficam mencionadas nos blocos, e a resposta diz
+a lista completa. O risco de misturar campos (lição 3 da medição) é entre os dois campos de **texto**,
+`comment` e `comment_text`; a própria medição postou `comment_text` **com** `assignee` e o assignee
+pegou. Ainda assim a combinação é **não medida**, e é o primeiro item do ensaio real.
+
+**O que a allowlist NÃO precisou.** A issue desenhava uma regra nova ("exige o space da tarefa"),
+porque o desenho dela não tinha `destino` na entrada. Com `destino`, a allowlist de escrita da 4c
+serve como está, com o casamento literal: `space:X` liberado **não** autoriza `list:Y` dentro de `X`.
+Uma decisão a menos, e nenhuma linha nova de guarda.
 
 ### ▲17 — Tarefa sem template **emenda** o §15, e não grava template nenhum
 
@@ -2369,6 +2475,115 @@ esta tem.
 
 ---
 
+## P8f. Fase 4d — Cobrar tarefa vencida (**▲18**)
+
+**FECHADA em 30/10/2026**, as oito tarefas, **sem o ensaio real** — que é humano e está no §P8f.3.
+**Emenda o §11 outra vez**, e o ▲18 é a justificativa inteira: a 4b autorizou **ler** estado de
+tarefa, e esta fase é a primeira coisa deste produto que **age sobre o que leu**.
+
+Entrega: `planejar_cobranca` lista as tarefas vencidas **com responsável** de um recorte, com selo,
+lista, há quantos dias cada uma venceu e quem seria mencionado; `cobrar` publica, em cada uma, um
+comentário `@nome, essa tarefa já foi concluída?`.
+
+O lado de leitura **já existia quase inteiro**: `varrerTarefas` (4b.2) devolve, numa varredura, as
+tarefas em aberto com `space.id`, `due_date`, o tipo do status filtrado **na origem** e os
+responsáveis com id **e** `username`. O trabalho real foi o lado de escrita, não cobrar duas vezes, e
+o teto. Daí a fase ser sobre teto e recusa, e não sobre comentário.
+
+**As sete decisões tomadas antes de escrever**, que são as que mudaram o código:
+
+| Decisão | O que vale |
+|---|---|
+| **Teto de 1 cobrança por tarefa** | Cobra uma vez e **nunca mais**. Isso **mata o `silencio_dias`** do desenho da issue: sem "quando recobrar", a deduplicação é um `EXISTS` por `task_id`, sem nenhuma conta de dia local |
+| **`incerto` consome o teto** | Junto com `ok`. Comentário que talvez saiu é pergunta que talvez chegou, e repetir é o dano que a ferramenta existe para não causar. Só `erro` de 4xx (que não postou nada) não consome |
+| **O corte padrão é 0** (revisto em 30/10/2026) | `corte: N` é "vencida há **mais** de N dias", estrito — então 0 quer dizer "tudo o que já venceu, e o que vence hoje não". Era 15, e a **primeira rodada real devolveu 0 candidatas** numa lista com seis tarefas atrasadas. Ver o ▲18 |
+| **A entrada é `destino` OU `selo`, exatamente um** | `space`/`folder` varrem tudo dentro; `list` cobra **só** as tarefas daquela lista; `selo` resolve pelo `space_padrao` do cadastro (4b.1). Nenhum dos dois é **recusa**, e os dois juntos também |
+| **A allowlist é a que já existe** | Com `destino` na entrada, `exigirDestinoPermitido` serve como está, com o casamento literal da 4c. A decisão 5 da issue — inventar uma regra "exige o space da tarefa" — ficou **descartada** |
+| **O corpo são blocos `tag`, sem `comment_text` e sem `assignee`** | Revisto em 30/10/2026: a medição havia escolhido a variante `advanced`, e a primeira cobrança real mostrou a marcação da pessoa saindo errada no ClickUp. A `tag` cobra o preço de não devolver o id (a conferência passa a ser por texto) e de inverter o `comment_text`. Até o ensaio real, a resposta diz "menção postada, notificação **não** conferida" |
+| **Sem app nesta fase** | O `comoTexto` é o contrato (§3.4). View é por forma de saída, e a lição da 4c é que o **botão** é o que puxa a view — uma prévia que ninguém confirma pelo iframe não paga uma view nova |
+
+**E uma correção ao desenho da issue, que tirou trabalho:** a tarefa 2 pedia uma **migração** para a
+tabela `cobrancas`, e ela **não era necessária**. `aplicarSchema` roda o `schema.sql` inteiro em
+**toda** abertura e o arquivo é todo `CREATE TABLE IF NOT EXISTS` / `CREATE TRIGGER IF NOT EXISTS`:
+tabela **nova** e gatilho **novo** alcançam banco que já existe sozinhos. O que não alcança é **coluna
+nova em tabela que já existe** (foi o caso do `espec` na 4c) e **gatilho que muda**. Então `cobrancas`
+entra só no `schema.sql`, e `schema/alteracoes/` continua com um arquivo só.
+
+| # | Tarefa | Pronto quando |
+|---|---|---|
+| 4d.0 ✔ | A medição da menção, **antes da primeira linha de código** — cinco variantes contra a API real, no `~/medir-mencao.mjs`, fora do repo de propósito | ✔ está no comentário da issue #23 (29/10/2026), com o corpo do `GET` colado: `advanced` é a única das cinco que passa nos três critérios · ✔ três perguntas ficaram **em aberto**, e cada uma tem o lado seguro escolhido no código (§P8f.1) |
+| 4d.1 ✔ | `core/clickup/cobranca.ts`: `selecionarVencidas` e `hashDaCobranca`, **puras**. `inicioDoDiaLocal` virou público | ✔ `tests/cobranca.test.ts` com relógio fixo: o limite é **estrito** nos dois lados, e **não depende da hora** em que a ferramenta rodou · ✔ sem responsável fora, duas pessoas em **uma** linha, subtarefa fora por padrão, ordem pela mais atrasada · ✔ o caso do fuso num processo filho, no molde do `tests/fuso.test.ts`: a tarefa da borda muda de lado fora de São Paulo |
+| 4d.2 ✔ | O recorte: `destino`/`selo` na borda, e `projectIds`/`listIds` na varredura | ✔ `list:X` **não** cobra tarefa de outra lista do mesmo space — e o teste usa um cliente que **ignora** o filtro de servidor, que é o pior caso da 4d.0 · ✔ `{}` recusa listando os selos; `{destino, selo}` recusa · ✔ o recorte vai **também** na query, e um `list:` não manda `space_ids[]` |
+| 4d.3 ✔ | `corte` estica a janela; acima do teto de páginas, a recusa do ▲16 citando o recorte **pedido** | ✔ o padrão 0 cobra o que venceu **ontem** e não o que vence **hoje**, e `corte: 15` cobra de 16 dias em diante — os dois com caso · ✔ `corte: 60` afirma `janela_dias: 60`: sem isso, vencida há 45 dias sairia da cobrança **em silêncio**, que é o modo de falha que o ▲14 já pagou · ✔ `corte` acima de 90 recusa mandando para a dash de status · ✔ acervo de 8 páginas recusa, e a frase cita `space:<id>` em vez de "menos spaces" |
+| 4d.4 ✔ | `core/clickup/comentarios.ts`: `corpoDaCobranca`, `postarComentario` e `mencaoEcoada` | ✔ o corpo são blocos `tag`, e o **id da pessoa não vai nele** — tem teste dizendo isso, porque é a consequência da variante · ✔ o corpo enviado **não tem `comment_text`** nem `assignee` · ✔ duas pessoas são dois blocos no **mesmo** comentário · ✔ 5xx no `POST` é tentado **uma** vez e fica `incerto`; 4xx é `erro` · ✔ a variante `tag` (menção sem a pessoa dentro) é gravada como **não resolvida** |
+| 4d.5 ✔ | A tabela `cobrancas` no `schema.sql`, append-only pelos dois gatilhos | ✔ `UPDATE` e `DELETE` abortam · ✔ `STRICT`, `CHECK` e `GLOB` com caso cada: estado, data, dias, e o booleano anulável da menção · ✔ `registrarCobranca`/`jaCobrada` em `core/registro.ts`, e `inserirCobranca` em `tests/ajuda.ts` |
+| 4d.6 ✔ | `planejar_cobranca` + `cobrar` em `mcp/tools/cobranca.ts` | ✔ `tests/contrato-de-saida.test.ts` verde com `planejar_cobranca` em `LEITURAS` · ✔ o `comoTexto` traz tudo **sem app nenhum**: por tarefa o selo, a lista, os dias vencida e quem vai ser mencionado; o total; o custo antes de qualquer ficha; e o que a menção fez · ✔ a frase `NÃO repita esta chamada por conta própria` **com teste afirmando a frase** |
+| 4d.7 ✔ | `max_cobrancas` como teto duro, e o custo na prévia | ✔ acima do teto é **recusa** que diz quantas casaram e como estreitar — inclusive o `max_cobrancas: <n>` explícito · ✔ a prévia não gasta ficha de escrita, e o teste afirma que **nenhum** `POST` sai |
+| 4d.8 ✔ | O registro nos documentos, e a exclusão do rascunho da fase | ✔ ▲18 no §P2, esta seção, as linhas do §13, §10.1, §15 e §P9 · ✔ o `aplicar` passou a dizer "uma das **três**" que escrevem, na descrição que o modelo lê · ✔ o `temp-fase-4d-cobranca.md` não existe mais |
+
+**51 testes** em dois arquivos novos (`tests/cobranca.test.ts` e `tests/cobranca-tool.test.ts`), mais
+duas asserções em `tests/schema.test.ts` e a linha de `planejar_cobranca` no contrato de saída.
+Nenhuma dependência nova, nenhum golden file tocado — esta fase não chega perto do motor de plano.
+
+### P8f.1 O que a medição não respondeu, e o lado seguro escolhido
+
+Três perguntas ficaram em aberto na 4d.0, e **nenhuma delas podia ser respondida sem o workspace**.
+Cada uma tem, no código, o lado que erra para o lado de não mentir:
+
+1. **Se a notificação chega.** A rodada de 29/10 mencionou a **própria** pessoa do token, e o ClickUp
+   não notifica ninguém dos próprios atos. O corpo vai **só com os blocos**, e a resposta diz
+   `menção postada, notificação NÃO conferida`. O `assignee` — único caminho documentado que
+   notifica — esteve dentro por algumas horas em 30/10 e saiu com a troca para a variante `tag`: é
+   campo **não medido** junto com os blocos, e a lição 3 da medição é que misturar campos aqui não é
+   neutro. Ele volta **se** o ensaio real mostrar que a menção sozinha não notifica, e volta medido.
+2. **Se o `POST` ecoa os blocos.** A medição conferiu pelo `GET`. O código lê o eco da resposta do
+   `POST` **quando ele vier** (é de graça) e, quando não vier, deixa `mencao_resolvida` em `NULL` —
+   que é "não conferido", diferente de `0`, que é a menção tendo virado texto. Conferir de verdade
+   custa uma requisição por tarefa, e é o que `conferir_no_clickup: true` compra.
+3. **Se `GET /team/{id}/task` aceita `project_ids[]` e `list_ids[]`.** Eles vão na query **e** são
+   conferidos localmente, sobre o `list.id`/`folder.id` que já vêm na mesma resposta e antes eram
+   descartados. A redundância custa zero requisição e torna a resposta certa nos **dois** casos: se o
+   endpoint filtra, economiza página; se ignora, o filtro local garante que `list:X` não cobra tarefa
+   de outra lista. O que muda entre os dois casos é só quantas páginas foram lidas, e isso a resposta
+   diz.
+
+### P8f.2 Os dois limites escritos e não consertados
+
+**O registro é local.** Cobrança feita por um humano na mão, ou de outro clone deste repo, não
+aparece em `cobrancas` — o banco é local, e o cadastro só é comum depois do `git pull` (B1). A
+resposta diz isso em palavras, e `conferir_no_clickup: true` é o que compra a verificação, a uma
+requisição por candidata (`GET /task/{id}/comment`, sem endpoint em lote). Por isso não é o padrão.
+
+**Duas chamadas de `cobrar` ao mesmo tempo correm.** As duas leem o registro vazio e as duas postam.
+`recusarSeHaExecucaoAtiva` não cobre isto: cobrança não abre linha em `execucoes`, logo não há trava,
+e a trava do §8.6 pede um `execucao_id`. O que limita o dano é `max_cobrancas`, e a duplicata fica
+**visível** em `cobrancas` — o que não dá para consertar com o schema de hoje é a pessoa receber duas
+vezes a mesma pergunta.
+
+### P8f.3 A primeira rodada real, e o que ela corrigiu (30/10/2026)
+
+A fase fechou com a suíte verde e **sem** um comentário publicado. A primeira rodada de verdade, numa
+lista liberada na allowlist, não publicou nada **e foi útil**: com o corte padrão em 15 dias, as seis
+tarefas da lista deram **0 candidatas** — nenhuma estava vencida há mais de 15 dias com responsável.
+Nenhuma notificação saiu, e o relato foi "o `cobrar` não tem nada para publicar".
+
+**A rodada corrigiu duas coisas.** A primeira foi o padrão, não o mecanismo: `corte` passou de 15
+para 0, pelo raciocínio do ▲18. A segunda veio da marcação não sair correta no ClickUp — a variante do
+bloco de menção passou de `advanced` para `tag`, contra a escolha da medição e pelo que se viu na
+tela, e o `assignee` que havia entrado nesse meio-tempo saiu de novo. Os dois custos da `tag` estão
+escritos no ▲18 e no cabeçalho de `comentarios.ts`, e o ensaio real agora tem uma pergunta a mais: se
+a `tag` marca a pessoa **e** notifica. O
+que a rodada provou, de passagem, é que os caminhos de leitura, recorte, allowlist e prévia funcionam
+contra a API real, a 1 requisição de varredura — e que a prévia sendo o padrão é o que transformou um
+padrão mal calibrado em uma conversa, em vez de em dezenas de notificações.
+
+**O que continua faltando é a publicação.** Uma rodada com `cobrar`, `max_cobrancas: 2`, conferindo no
+ClickUp: que os comentários aparecem com a menção **viva**, que a pessoa mencionada **recebeu** a
+notificação (é o ponto aberto da medição de 29/10 e o que decide o `assignee`), que rodar de novo
+cobra **zero**, e que `cobrancas` tem as linhas com `comment_id`. **O que ela medir volta para cá.**
+
+---
+
 ## P9. Caminho crítico
 
 ```
@@ -2382,12 +2597,16 @@ F0 (fundação) ──┘   0.1 ✔                                             
                                                             4.1 ✔ (andaime) → 4.2 ✔ (dash do plano)
                                                                   │          4.3 · 4.4 · 4.5 · 4.6
                                                                   ├──> F4b ✔ (status, ▲14 — 28/10)
+                                                                  │       └──> F4d ✔ (cobrança, ▲18 — 30/10)
                                                                   └──> F4c ✔ (avulso, ▲17 — 29/10)
 ```
 
 A **F4b** pendia só da **4.1** — o andaime de arquivo único, fechado em 27/10/2026 — e **fechou em
 28/10/2026**, com as cinco tarefas. A **F4c** (§P8e) não pendia de nada da fase 4: ela é servidor e
-núcleo, sem view nenhuma, e **fechou em 29/10/2026** com as oito tarefas. O que resta da fase 4 são as views **4.3, 4.4 e 4.5** e o teste
+núcleo, sem view nenhuma, e **fechou em 29/10/2026** com as oito tarefas. A **F4d** (§P8f) é a única
+que **pende de outra fase**: ela escreve com base na varredura da 4b, e sem `varrerTarefas` não havia
+de onde tirar as vencidas — **fechou em 30/10/2026**, com as oito tarefas e sem o ensaio real, que é
+humano (§P8f.3). O que resta da fase 4 são as views **4.3, 4.4 e 4.5** e o teste
 de §3.4 da **4.6**: três frentes independentes entre si, e independentes do que já está de pé. Se
 houver duas pessoas, é o segundo ponto do projeto em que a segunda rende (o primeiro foi 3a.1/3a.2).
 
