@@ -3,6 +3,18 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
+ * `scripts/` é JavaScript sem tipos, e de propósito: ele é o dono das regras
+ * porque **produto não depende de ferramenta de quem edita** (o harness importa
+ * de lá, nunca o contrário). Então o tipo entra à mão, aqui na fronteira — como
+ * todo `as` deste repo, na borda e não no meio.
+ */
+const { pushEmRamoProtegido } = (await import(
+  new URL('../scripts/regras-de-guarda.mjs', import.meta.url).href
+)) as {
+  pushEmRamoProtegido: (comando: string, ramoAtual: string) => string | undefined;
+};
+
+/**
  * Meta-teste do harness de `.claude/`, no mesmo espírito de `guardas.test.ts`:
  * **guarda que não reprova é pior que guarda nenhuma**, porque dá a sensação de
  * estar protegido. Um hook silencioso é indistinguível de um hook que passou —
@@ -125,8 +137,18 @@ describe('antes-de-escrever deixa passar o trabalho legítimo', () => {
 });
 
 describe('antes-de-rodar recusa o comando que desfaz uma decisão', () => {
-  it('o push é do humano, não da ferramenta', () => {
+  it('o push no ramo principal é do humano, não da ferramenta', () => {
     expect(recusa(aoRodar('git push origin master'))).toMatch(/é seu, não da ferramenta/);
+    expect(recusa(aoRodar('git push origin main'))).toMatch(/é seu, não da ferramenta/);
+  });
+
+  it('e o ramo principal não precisa ser nomeado para a recusa valer', () => {
+    // As três formas que alcançam o principal sem escrever "master" como destino
+    // óbvio: pelo `HEAD`, apagando o ramo remoto, e levando todos os refs.
+    expect(recusa(aoRodar('git push origin HEAD:master'))).toMatch(/chega em `master`/);
+    expect(recusa(aoRodar('git push origin :main'))).toMatch(/chega em `main`/);
+    expect(recusa(aoRodar('git push --mirror origin'))).toMatch(/TODOS os ramos/);
+    expect(recusa(aoRodar('git push --force origin refs/heads/master'))).toMatch(/chega em `master`/);
   });
 
   it('--no-verify é desligar a guarda para o commit passar', () => {
@@ -165,6 +187,41 @@ describe('antes-de-rodar deixa passar o trabalho legítimo', () => {
     expect(recusa(aoRodar('rm -rf node_modules'))).toBeUndefined();
     expect(recusa(aoRodar('rm -rf /tmp/x/y'))).toBeUndefined();
     expect(recusa(aoRodar('rm -rf selos'))).toBeDefined();
+  });
+
+  it('push em ramo de trabalho passa — é o que a revisão de 30/10/2026 liberou', () => {
+    // O que a decisão protege é o ramo principal, não o ato de empurrar: sem
+    // isto, todo trabalho de branch terminava em duas linhas copiadas à mão.
+    expect(recusa(aoRodar('git push -u origin fase-4d/cobrar-tarefa-vencida'))).toBeUndefined();
+    expect(recusa(aoRodar('git push origin HEAD:fase-4d/cobrar-tarefa-vencida'))).toBeUndefined();
+  });
+});
+
+/**
+ * A parte **pura** da regra do push, exercitada sem o hook: aqui o ramo atual
+ * entra como argumento, e é o único jeito de afirmar o caso "sem refspec" nos
+ * dois lados — no hook ele depende do ramo em que a suíte está rodando, que
+ * muda de uma máquina para outra.
+ */
+describe('pushEmRamoProtegido', () => {
+  it('sem refspec, quem decide é o ramo atual', () => {
+    expect(pushEmRamoProtegido('git push', 'master')).toMatch(/o ramo atual é `master`/);
+    expect(pushEmRamoProtegido('git push origin', 'main')).toMatch(/o ramo atual é `main`/);
+    expect(pushEmRamoProtegido('git push', 'fase-4d/x')).toBeUndefined();
+  });
+
+  it('`HEAD` como destino é o ramo atual', () => {
+    expect(pushEmRamoProtegido('git push origin HEAD', 'master')).toMatch(/chega em `master`/);
+    expect(pushEmRamoProtegido('git push origin HEAD', 'fase/x')).toBeUndefined();
+  });
+
+  it('comando que não é push não é assunto desta regra', () => {
+    expect(pushEmRamoProtegido('git commit -m "x: y"', 'master')).toBeUndefined();
+    expect(pushEmRamoProtegido('pnpm test', 'master')).toBeUndefined();
+  });
+
+  it('ramo desconhecido não recusa: recusar por não ter conseguido ler é recusar sem motivo', () => {
+    expect(pushEmRamoProtegido('git push', '')).toBeUndefined();
   });
 });
 

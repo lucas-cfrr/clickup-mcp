@@ -64,7 +64,30 @@ export const TETO_DE_PAGINAS = 7;
 export interface Responsavel {
   readonly id: number;
   readonly nome: string;
+  /**
+   * O `username` do ClickUp, **quando ele vem** — e `undefined` quando a pessoa
+   * não tem um utilizável.
+   *
+   * É campo separado do `nome` porque os dois têm públicos diferentes: `nome`
+   * cai em `id 101` para a tela ter o que mostrar, e isso é inofensivo numa
+   * contagem. Na menção da fase 4d não é: `@id 101` sai como comentário
+   * publicado — irreversível, não existe `descobrar` — e não marca ninguém. Daí
+   * a menção depender deste campo, e não do `nome`.
+   */
+  readonly username?: string | undefined;
 }
+
+/**
+ * Uma pessoa que **pode** ser mencionada: tem `username`.
+ *
+ * O tipo existe para que o compilador — e não a revisão — garanta que nenhuma
+ * menção é montada a partir do `nome` de queda.
+ */
+export type Mencionavel = Responsavel & { readonly username: string };
+
+/** A pessoa tem `username` utilizável? É o que decide se dá para mencioná-la. */
+export const ehMencionavel = (p: Responsavel): p is Mencionavel =>
+  p.username !== undefined && p.username.trim() !== '';
 
 /** Uma tarefa da janela, já com o tipo do status resolvido. */
 export interface TarefaDoClickUp {
@@ -72,6 +95,14 @@ export interface TarefaDoClickUp {
   readonly nome: string;
   readonly spaceId: string;
   readonly lista: string;
+  /**
+   * O id da lista e o da pasta, que vêm na **mesma** resposta da varredura e
+   * eram descartados antes da 4d (só `list.name` era lido). São o que permite o
+   * recorte por `folder:` e por `list:` ser conferido aqui, sem requisição
+   * nenhuma a mais — e o `folderId` vem vazio na lista que não está em pasta.
+   */
+  readonly listaId: string;
+  readonly folderId: string;
   readonly status: string;
   readonly tipoDeStatus: TipoDeStatus;
   /** Sempre presente: a varredura pede janela de vencimento, e sem data não vem. */
@@ -92,8 +123,15 @@ export interface ResultadoDaVarredura {
   readonly janela: { readonly de: string; readonly ate: string };
 }
 
-/** O começo do dia **local** de um instante. */
-function inicioDoDiaLocal(ms: number): number {
+/**
+ * O começo do dia **local** de um instante.
+ *
+ * Público desde a fase 4d: a seleção de vencidas (`cobranca.ts`) precisa do
+ * mesmo começo de dia que a varredura usa para montar a janela. Duas versões
+ * dele — uma aqui, outra lá — é como a janela e o corte passariam a discordar
+ * por um dia sem ninguém notar.
+ */
+export function inicioDoDiaLocal(ms: number): number {
   const d = new Date(ms);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
@@ -136,16 +174,38 @@ export async function varrerTarefas(opcoes: {
   readonly teamId: string;
   /** Os spaces dos selos, **vindos do cadastro** (4b.1) — nunca constantes aqui. */
   readonly spaceIds: readonly string[];
+  /**
+   * O recorte mais estreito da fase 4d: pastas (`project_ids[]`) e listas
+   * (`list_ids[]`) do endpoint de tarefas filtradas. Os três convivem, e um
+   * recorte **vazio nos três** é recusa, nunca "varre tudo".
+   *
+   * Eles vão na query **e** são conferidos aqui, sobre o `listaId`/`folderId`
+   * que já vêm na resposta. A redundância é de propósito e custa zero
+   * requisição: o filtro de servidor é o que economiza página, e o filtro local
+   * é o que garante a frase do critério de aceite — `list:X` não cobra tarefa
+   * de outra lista do mesmo space — mesmo que o endpoint ignore o parâmetro.
+   */
+  readonly projectIds?: readonly string[] | undefined;
+  readonly listIds?: readonly string[] | undefined;
   readonly agoraMs: number;
   readonly janelaDias?: number;
   /** Explícito, nunca default silencioso: incluir ou não muda todos os números. */
   readonly subtarefas: boolean;
   readonly tetoDePaginas?: number;
+  /**
+   * O recorte **como quem chamou o pediu** (`list:789`), para a recusa do teto
+   * de páginas falar dele. A dica padrão manda "menos spaces", que não ajuda
+   * quem já pediu uma lista só.
+   */
+  readonly recortePedido?: string | undefined;
 }): Promise<ResultadoDaVarredura> {
-  if (opcoes.spaceIds.length === 0) {
+  const projectIds = opcoes.projectIds ?? [];
+  const listIds = opcoes.listIds ?? [];
+  if (opcoes.spaceIds.length === 0 && projectIds.length === 0 && listIds.length === 0) {
     throw new ErroEsperado(
-      'não há nenhum space para varrer.',
-      'O mapa selo → space vem do `space_padrao` de cada selo em `selos/selos.yaml` (4b.1).',
+      'não há nenhum space, pasta ou lista para varrer.',
+      'O mapa selo → space vem do `space_padrao` de cada selo em `selos/selos.yaml` (4b.1); ' +
+        'pasta e lista chegam pelo `destino` de quem chamou.',
     );
   }
 
@@ -166,9 +226,14 @@ export async function varrerTarefas(opcoes: {
     if (pagina >= teto) {
       throw new ErroEsperado(
         `a varredura passou de ${teto} páginas (${lidas} tarefas lidas) e foi interrompida.`,
-        `O ▲14 mediu 6 páginas para ${opcoes.spaceIds.length} space(s) numa janela de ` +
+        `O ▲14 mediu 6 páginas para ${recorteMedido(opcoes)} numa janela de ` +
           `${janelaDias} dias; este acervo é maior do que isso. O que estreitar, em ordem: ` +
-          'menos spaces (passe `selos` com um ou dois), uma janela menor, ou `subtarefas: false`. ' +
+          (opcoes.recortePedido === undefined
+            ? 'menos spaces (passe `selos` com um ou dois), uma janela menor, ou `subtarefas: false`. '
+            : `o recorte pedido foi \`${opcoes.recortePedido}\` — peça um mais estreito ` +
+              '(uma pasta em vez do space, uma lista em vez da pasta), uma `janela_dias` menor ' +
+              '(que é o que encurta a leitura — `corte` maior ALARGA a janela, porque ela é ' +
+              '`corte` mais um mês), ou `subtarefas: false`. ') +
           'Ler o acervo inteiro não é caso de mais páginas: pede medição nova e uma decisão sobre ' +
           'onde o acervo histórico passa a morar, que é fase nova neste repo (▲16).',
       );
@@ -178,6 +243,8 @@ export async function varrerTarefas(opcoes: {
       caminhoDaVarredura({
         teamId: opcoes.teamId,
         spaceIds: opcoes.spaceIds,
+        projectIds,
+        listIds,
         de,
         ate,
         subtarefas: opcoes.subtarefas,
@@ -191,6 +258,11 @@ export async function varrerTarefas(opcoes: {
     for (const crua of pagina_) {
       const tarefa = comoTarefa(crua);
       if (tarefa === undefined) continue;
+      // O recorte conferido aqui, e não só na query: ver `projectIds` acima.
+      // Fora do recorte a tarefa não é "terminal" nem lida para contagem de
+      // recorte — ela simplesmente não é desta chamada.
+      if (listIds.length > 0 && !listIds.includes(tarefa.listaId)) continue;
+      if (projectIds.length > 0 && !projectIds.includes(tarefa.folderId)) continue;
       if (TERMINAIS.includes(tarefa.tipoDeStatus)) {
         terminais += 1;
         continue;
@@ -216,6 +288,26 @@ export async function varrerTarefas(opcoes: {
 }
 
 /**
+ * O recorte **medido**, em palavras, para a recusa do teto de páginas.
+ *
+ * Existe porque a frase dizia `${spaceIds.length} space(s)` incondicionalmente,
+ * e os recortes por pasta e por lista da 4d passam `spaceIds: []`: bater no teto
+ * com `destino: 'list:777'` imprimia "6 páginas para 0 space(s)", que se lê como
+ * defeito na própria mensagem que deveria explicar a recusa.
+ */
+function recorteMedido(opcoes: {
+  readonly spaceIds: readonly string[];
+  readonly projectIds?: readonly string[] | undefined;
+  readonly listIds?: readonly string[] | undefined;
+}): string {
+  const partes: string[] = [];
+  if (opcoes.spaceIds.length > 0) partes.push(`${opcoes.spaceIds.length} space(s)`);
+  if ((opcoes.projectIds ?? []).length > 0) partes.push(`${(opcoes.projectIds ?? []).length} pasta(s)`);
+  if ((opcoes.listIds ?? []).length > 0) partes.push(`${(opcoes.listIds ?? []).length} lista(s)`);
+  return partes.join(' e ');
+}
+
+/**
  * O caminho da varredura, com a query montada à mão.
  *
  * `space_ids[]` é **repetível** — é o que faz quatro spaces custarem o mesmo que
@@ -226,6 +318,9 @@ export async function varrerTarefas(opcoes: {
 export function caminhoDaVarredura(opcoes: {
   readonly teamId: string;
   readonly spaceIds: readonly string[];
+  /** Pastas e listas, repetíveis como `space_ids[]` e opcionais como ele. */
+  readonly projectIds?: readonly string[] | undefined;
+  readonly listIds?: readonly string[] | undefined;
   readonly de: number;
   readonly ate: number;
   readonly subtarefas: boolean;
@@ -233,6 +328,10 @@ export function caminhoDaVarredura(opcoes: {
 }): string {
   const busca = new URLSearchParams();
   for (const id of opcoes.spaceIds) busca.append('space_ids[]', id);
+  // `project_ids[]` é a pasta: o endpoint ainda chama pasta de "project", nome
+  // que a interface do ClickUp abandonou. Fica o nome do campo, que é de fora.
+  for (const id of opcoes.projectIds ?? []) busca.append('project_ids[]', id);
+  for (const id of opcoes.listIds ?? []) busca.append('list_ids[]', id);
   // `due_date_gt`/`due_date_lt` são exclusivos: um ms para fora de cada lado.
   busca.set('due_date_gt', String(opcoes.de - 1));
   busca.set('due_date_lt', String(opcoes.ate + 1));
@@ -256,11 +355,20 @@ function comoTarefa(crua: Record<string, unknown>): TarefaDoClickUp | undefined 
   const status = (crua['status'] ?? {}) as Record<string, unknown>;
   const space = (crua['space'] ?? {}) as Record<string, unknown>;
   const lista = (crua['list'] ?? {}) as Record<string, unknown>;
+  const pasta = (crua['folder'] ?? {}) as Record<string, unknown>;
   const responsaveis: Responsavel[] = [];
   for (const bruto of (crua['assignees'] ?? []) as readonly Record<string, unknown>[]) {
     const idDaPessoa = Number(bruto['id']);
     if (!Number.isFinite(idDaPessoa)) continue;
-    responsaveis.push({ id: idDaPessoa, nome: texto(bruto['username'], `id ${idDaPessoa}`) });
+    // Vazio conta como ausente: `@` sozinho não marca ninguém, e `''` passaria
+    // por um teste de `undefined`.
+    const cru = texto(bruto['username'], '').trim();
+    const username = cru === '' ? undefined : cru;
+    responsaveis.push({
+      id: idDaPessoa,
+      nome: username ?? `id ${idDaPessoa}`,
+      ...(username === undefined ? {} : { username }),
+    });
   }
 
   return {
@@ -268,6 +376,8 @@ function comoTarefa(crua: Record<string, unknown>): TarefaDoClickUp | undefined 
     nome: texto(crua['name'], id),
     spaceId: texto(space['id'], ''),
     lista: texto(lista['name'], '(sem lista)'),
+    listaId: texto(lista['id'], ''),
+    folderId: texto(pasta['id'], ''),
     status: texto(status['status'], '(sem status)'),
     tipoDeStatus: tipoDeStatus(status['type']),
     venceEmMs,

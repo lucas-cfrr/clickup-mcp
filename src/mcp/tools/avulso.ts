@@ -26,8 +26,9 @@
  *   o hash. O hash é o que amarra o que foi lido ao que vai ser criado (§4.2), e
  *   é o que pega a grade do selo ou os membros mudando no meio.
  *
- * A consequência que não se esconde: **esta é a segunda ferramenta que escreve**,
- * e por isso a descrição do `aplicar` passou a dizer "uma das duas". Fingir o
+ * A consequência que não se esconde: **esta foi a segunda ferramenta que
+ * escreve**, e por isso a descrição do `aplicar` passou a dizer "uma das duas" —
+ * hoje "uma das três", desde que a fase 4d acrescentou o `cobrar`. Fingir o
  * contrário sairia caro — a descrição é o que o modelo lê para decidir.
  */
 import { z } from 'zod';

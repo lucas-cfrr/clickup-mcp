@@ -93,6 +93,13 @@ import {
   planejarAvulso,
   SAIDA_PLANEJAR_AVULSO,
 } from './tools/avulso.ts';
+import {
+  cobranca,
+  comoTexto as cobrancaComoTexto,
+  ENTRADA_COBRANCA,
+  ENTRADA_COBRAR,
+  SAIDA_PLANEJAR_COBRANCA,
+} from './tools/cobranca.ts';
 
 const VERSAO = '0.1.0';
 
@@ -423,8 +430,9 @@ export function criarServidor(ambiente: Ambiente): McpServer {
       title: 'Aplicar o plano no ClickUp',
       description:
         'CRIA de verdade no ClickUp a lista, os status, os campos e todas as tarefas do plano, a ' +
-        'partir de um TEMPLATE. É uma das DUAS ferramentas deste servidor que escrevem — a outra é ' +
-        '`planejar_avulso` com `confirmar: true`, para trabalho pontual sem template. Exige o ' +
+        'partir de um TEMPLATE. É uma das TRÊS ferramentas deste servidor que escrevem — as outras ' +
+        'são `planejar_avulso` com `confirmar: true`, para trabalho pontual sem template, e ' +
+        '`cobrar`, que comenta em tarefa vencida. Exige o ' +
         '`plan_hash` devolvido por `planejar`: ' +
         'se o template, a grade do selo, as variáveis ou o token mudaram, a chamada é recusada — é o ' +
         'que garante que o que foi revisado é o que vai ser criado. Devolve o `execucao_id` NA HORA e ' +
@@ -801,6 +809,61 @@ export function criarServidor(ambiente: Ambiente): McpServer {
         const { cliente, db, tokenFp } = contextoDoClickUp(ambiente);
         const saida = await consultarStatus({ ambiente, db, cliente, tokenFp }, args);
         return { texto: textoDeStatusDeTarefas(saida), estruturado: saida };
+      }),
+  );
+
+  // As duas da fase 4d, no molde de `planejar`/`aplicar`: a leitura é leitura, e
+  // a que escreve é inconfundível no nome. **Sem `_meta.ui`** nas duas — não há
+  // view nesta fase, e view é por forma de saída, não por assunto.
+  servidor.registerTool(
+    'planejar_cobranca',
+    {
+      title: 'Prévia da cobrança de tarefas vencidas',
+      description:
+        'Lista as tarefas vencidas que SERIAM cobradas num recorte — space, pasta, lista ou selo — ' +
+        'com o selo, a lista, há quantos dias cada uma venceu e quem seria mencionado. NÃO escreve ' +
+        'nada: nenhum comentário é publicado por esta ferramenta. Devolve o `plan_hash` que o ' +
+        '`cobrar` exige. Só entram tarefas COM responsável (não há quem cobrar numa tarefa sem ' +
+        'ninguém) e vencidas há MAIS que o `corte`, cujo padrão é 0 — isto é, por padrão entra tudo ' +
+        'o que já venceu, e o que vence hoje não. A LEITURA varre `corte` + 30 dias para trás, e ' +
+        'o que vence antes disso não é lido nem cobrado: use `janela_dias` para alcançar atrasado ' +
+        'mais antigo. Tarefa já ' +
+        'cobrada uma vez aparece como pulada, com a data, e nunca é cobrada de novo. Exige ' +
+        '`destino` OU `selo`: não existe chamada ampla por omissão.',
+      inputSchema: z.object(ENTRADA_COBRANCA),
+      outputSchema: SAIDA_PLANEJAR_COBRANCA,
+    },
+    async (args) =>
+      responder('planejar_cobranca', async () => {
+        const { cliente, db, tokenFp } = contextoDoClickUp(ambiente);
+        // `confirmar: false` fixo: esta ferramenta não tem como escrever, e é
+        // essa impossibilidade que faz dela a de leitura.
+        const saida = await cobranca({ ambiente, db, cliente, tokenFp }, { ...args, confirmar: false });
+        return { texto: cobrancaComoTexto(saida), estruturado: saida };
+      }),
+  );
+
+  servidor.registerTool(
+    'cobrar',
+    {
+      title: 'Cobrar tarefas vencidas',
+      description:
+        'PUBLICA um comentário em cada tarefa vencida do recorte, mencionando quem a tem: "@nome, ' +
+        'essa tarefa já foi concluída?". ESCREVE no ClickUp — é uma das três ferramentas que ' +
+        'escrevem — e notifica OUTRAS pessoas. Não há como desfazer: comentário publicado não ' +
+        'volta, e este produto não apaga nada no ClickUp. Exige `confirmar: true` E o `plan_hash` ' +
+        'de um `planejar_cobranca` anterior. NÃO a chame por conta própria: rode ' +
+        '`planejar_cobranca`, mostre a lista, e espere a pessoa pedir. Cada tarefa é cobrada no ' +
+        'máximo UMA vez, para sempre; acima de `max_cobrancas` (padrão 25) a chamada recusa em vez ' +
+        'de cortar a lista.',
+      inputSchema: z.object(ENTRADA_COBRAR),
+      outputSchema: SAIDA_PLANEJAR_COBRANCA,
+    },
+    async (args) =>
+      responder('cobrar', async () => {
+        const { cliente, db, tokenFp } = contextoDoClickUp(ambiente);
+        const saida = await cobranca({ ambiente, db, cliente, tokenFp }, args);
+        return { texto: cobrancaComoTexto(saida), estruturado: saida };
       }),
   );
 

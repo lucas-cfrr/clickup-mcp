@@ -178,3 +178,76 @@ export function registroDe(db: DatabaseSync, execucaoId: number): Registro {
     },
   };
 }
+
+/**
+ * Fase 4d: o registro de cobrança, e o **teto de uma por tarefa**.
+ *
+ * Não reusa `execucoes` de propósito: ela exige `template`, `template_sha`,
+ * `vars`, `plan_hash` e `destino` todos `NOT NULL`, e uma cobrança não tem
+ * template nenhum — preencher com sentinela mentiria na coluna de procedência,
+ * que é a razão de `template_sha` existir. E `cobrancas` é append-only pelos
+ * dois gatilhos: aqui o `DELETE` é o mais perigoso dos dois, porque apagar uma
+ * linha devolve a tarefa à fila e a pessoa recebe a mesma pergunta outra vez.
+ */
+export interface DadosDaCobranca {
+  readonly taskId: string;
+  readonly spaceId: string;
+  readonly selo: string;
+  /** Os ids mencionados, na ordem em que entraram no comentário. */
+  readonly pessoas: readonly number[];
+  /** `AAAA-MM-DD`, o dia local do vencimento. */
+  readonly venceuEm: string;
+  readonly diasVencida: number;
+  readonly estado: EstadoDoItem;
+  readonly commentId?: string | undefined;
+  readonly http?: number | undefined;
+  readonly mencaoResolvida?: boolean | undefined;
+  readonly erro?: string | undefined;
+  readonly tokenFp: string;
+}
+
+export function registrarCobranca(db: DatabaseSync, dados: DadosDaCobranca, quando: string = agora()): void {
+  db.prepare(
+    `INSERT INTO cobrancas
+       (task_id, space_id, selo, pessoas, venceu_em, dias_vencida, comment_id, http, estado,
+        mencao_resolvida, erro, token_fp, at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    dados.taskId,
+    dados.spaceId,
+    dados.selo,
+    JSON.stringify(dados.pessoas),
+    dados.venceuEm,
+    dados.diasVencida,
+    dados.commentId ?? null,
+    dados.http ?? null,
+    dados.estado,
+    dados.mencaoResolvida === undefined ? null : dados.mencaoResolvida ? 1 : 0,
+    dados.erro === undefined ? null : dados.erro.slice(0, 500),
+    dados.tokenFp,
+    quando,
+  );
+}
+
+/**
+ * A cobrança anterior desta tarefa, se houver — **a consulta do teto**.
+ *
+ * `ok` e `incerto` contam; `erro` não. É a decisão de 29/10/2026: um 4xx não
+ * postou nada e a tarefa continua nunca cobrada, mas `incerto` é comentário que
+ * **talvez** saiu, e perguntar de novo é o dano que esta fase existe para não
+ * causar. Devolve a data porque a prévia mostra *quando* foi cobrada: "pulada"
+ * sem data é a ferramenta omitindo o que decidiu.
+ */
+export function jaCobrada(
+  db: DatabaseSync,
+  taskId: string,
+): { readonly at: string; readonly estado: EstadoDoItem } | undefined {
+  const linha = db
+    .prepare(
+      `SELECT at, estado FROM cobrancas
+        WHERE task_id = ? AND estado IN ('ok', 'incerto')
+        ORDER BY at LIMIT 1`,
+    )
+    .get(taskId) as unknown as { at: string; estado: EstadoDoItem } | undefined;
+  return linha;
+}

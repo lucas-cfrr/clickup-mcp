@@ -148,7 +148,7 @@ repo pelo Claude Code. São duas redes, e a de baixo continua sendo o CI.
 | Editar `tests/golden/` | hook + `deny` de permissão | Reformatar é apagar a especificação |
 | Token com forma `pk_…`, em qualquer caminho | `antes-de-escrever.mjs` | §2.3 |
 | `TZ` fora de `America/Sao_Paulo`, linha de selo < 3 caracteres, `NNN_` em `schema/alteracoes/` | `antes-de-escrever.mjs` | Armadilhas 4 e 2; §6 |
-| `git push`, `gh pr merge`, `--no-verify`, `DELETE` em tabela de registro | `antes-de-rodar.mjs` + `deny` | `push` é do humano (B1); guarda desligada é guarda que não existe |
+| `git push` em `master`/`main`, `gh pr merge`, `--no-verify`, `DELETE` em tabela de registro | `antes-de-rodar.mjs` + `deny` | Publicar no ramo principal é do humano (B1); guarda desligada é guarda que não existe. Push em **ramo de trabalho** passa desde 30/10/2026 — a regra valia para todo push, e o efeito era trabalho de branch (inclusive abrir PR) terminando sempre em duas linhas copiadas à mão. A regra pura é `pushEmRamoProtegido`, e ela cobre o que não nomeia o ramo: `HEAD:master`, `:main`, `--all`, `--mirror` |
 | Assunto de commit fora de `escopo: frase` | `antes-de-rodar.mjs` | É o formato que o `git log` deste repo tem |
 
 E o que ele **faz**, sem recusar: roda a guarda pertinente ao caminho depois de cada escrita
@@ -169,13 +169,15 @@ nele era trabalho virou issue. Isto não era trabalho: é guarda contra trabalho
 - **Os quatro deltas, em vez de um `atribuir_selo` genérico.** Um modelo que recebe o objeto inteiro
   reenvia o que ele *acha* que havia, e a linha que ele não conhecia some sem erro nenhum. As quatro
   funções são pequenas e chatas de propósito (`src/core/selos/deltas.ts`, cabeçalho).
-- **As duas ferramentas que escrevem pedem a MESMA coisa duas vezes.** `aplicar` e
-  `planejar_avulso` exigem `confirmar` **e** `plan_hash`, e isso parece cerimônia dobrada num pedido
-  de três tarefas — era, de fato, o "atalho de uma chamada" que a issue #17 desenhou e que foi
-  desfeito em 29/10/2026. O que decide é quem monta os argumentos: num host é o **modelo**, e
+- **As três ferramentas que escrevem pedem a MESMA coisa duas vezes.** `aplicar`,
+  `planejar_avulso` e `cobrar` exigem `confirmar` **e** `plan_hash`, e isso parece cerimônia dobrada
+  num pedido de três tarefas — era, de fato, o "atalho de uma chamada" que a issue #17 desenhou e
+  que foi desfeito em 29/10/2026. O que decide é quem monta os argumentos: num host é o **modelo**, e
   `confirmar: true` na primeira chamada é criação que ninguém viu. "Escolha declarada de quem chamou"
   só é declarada se houver alguém para declarar. O hash é o que amarra o que foi lido ao que vai ser
-  criado (§4.2); o `confirmar` obrigatório é o que impede a intenção de ser omitida.
+  criado (§4.2); o `confirmar` obrigatório é o que impede a intenção de ser omitida. Na `cobrar`
+  (fase 4d) a mesma cerimônia é a mais fácil de defender: o que sai dela é notificação para outras
+  pessoas, e **não existe `descobrar`** — comentário publicado não volta.
 - **O texto como contrato, com `comoTexto` por ferramenta.** Parece duplicação de formatação, mas o
   app é enfeite e o texto é o contrato (§3.4): nem todo host renderiza app.
 - **A projeção `core → snake_case` em cada `tools/*.ts`.** São dois contratos diferentes — o interno
