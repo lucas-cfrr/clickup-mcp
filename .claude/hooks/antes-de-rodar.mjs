@@ -4,9 +4,13 @@
  * A lista é curta de propósito. Hook que recusa muito é hook que alguém desliga,
  * e cada item aqui corresponde a uma decisão escrita — não a um gosto:
  *
- *   - `push` é do humano (B1 de 23/10/2026, §4.4): a ferramenta commita o delta
- *     de selo, e quem empurra é a pessoa. É o que mantém o `master` sem trava de
- *     push sem virar bagunça;
+ *   - **push no ramo principal** é do humano (B1 de 23/10/2026, §4.4): é o que
+ *     mantém o `master` sem trava de push sem virar bagunça. Revisto em
+ *     30/10/2026 — a regra valia para **todo** push, e o efeito era trabalho de
+ *     branch terminando sempre em duas linhas copiadas à mão, inclusive abrir
+ *     PR, que é o caminho que o próprio B1c prefere. Ramo de trabalho passa;
+ *     `master` e `main` continuam sendo da pessoa, e `gh pr merge` segue no
+ *     `deny` das permissões: quem mergeia é quem revisou;
  *   - `--no-verify` é desligar a guarda para fazer o commit passar, que é
  *     exatamente o caminho pelo qual a regra morre;
  *   - `TZ` diferente do pinado faz a paridade reprovar com cara de bug de cálculo
@@ -19,18 +23,40 @@
  * faz — `escopo: frase em minúscula` —, e não contra um conventional-commit que
  * o repo nunca adotou.
  */
-import { FUSO_PINADO } from '../../scripts/regras-de-guarda.mjs';
+import { execFileSync } from 'node:child_process';
+import { FUSO_PINADO, pushEmRamoProtegido, RAMOS_PROTEGIDOS } from '../../scripts/regras-de-guarda.mjs';
 import { entrada, passar, recusar } from './comum.mjs';
 
 const { tool_input: alvo } = await entrada();
 const comando = typeof alvo?.command === 'string' ? alvo.command : '';
 if (!comando) passar();
 
-if (/\bgit\b[^&|;]*\bpush\b/.test(comando)) {
+// O ramo é lido só quando há um push no comando: é um processo a mais, e o hook
+// roda em TODO Bash. Se o `git` falhar (árvore sem commit, HEAD solto), o ramo
+// vira string vazia — que não casa com a lista e deixa o push de trabalho passar,
+// porque recusar por não ter conseguido ler é recusar sem motivo.
+const ramoAtual = () => {
+  try {
+    return execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+      cwd: new URL('../..', import.meta.url).pathname,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return '';
+  }
+};
+
+const motivoDoPush = /\bgit\b[^&|;]*\bpush\b/.test(comando)
+  ? pushEmRamoProtegido(comando, ramoAtual())
+  : undefined;
+if (motivoDoPush !== undefined) {
   recusar(
-    'o `push` é seu, não da ferramenta (B1, §4.4). O delta de selo termina em UM commit e para ' +
-      'aí: a grade só passa a valer para todos depois do `git pull` de quem vai usá-la, e quem ' +
-      'decide a hora disso é uma pessoa. Imprima o comando e deixe que eu rode com `!`.',
+    `push em ${RAMOS_PROTEGIDOS.map((r) => `\`${r}\``).join(' ou ')} é seu, não da ferramenta ` +
+      `(B1, §4.4): ${motivoDoPush}. O delta de selo termina em UM commit e para aí — a grade só ` +
+      'passa a valer para todos depois do `git pull` de quem vai usá-la, e quem decide a hora ' +
+      'disso é uma pessoa. Imprima o comando e deixe que eu rode com `!`. Para ramo de trabalho, ' +
+      'o push não é recusado: faça a branch e empurre nela.',
   );
 }
 

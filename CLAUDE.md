@@ -148,7 +148,7 @@ repo pelo Claude Code. São duas redes, e a de baixo continua sendo o CI.
 | Editar `tests/golden/` | hook + `deny` de permissão | Reformatar é apagar a especificação |
 | Token com forma `pk_…`, em qualquer caminho | `antes-de-escrever.mjs` | §2.3 |
 | `TZ` fora de `America/Sao_Paulo`, linha de selo < 3 caracteres, `NNN_` em `schema/alteracoes/` | `antes-de-escrever.mjs` | Armadilhas 4 e 2; §6 |
-| `git push`, `gh pr merge`, `--no-verify`, `DELETE` em tabela de registro | `antes-de-rodar.mjs` + `deny` | `push` é do humano (B1); guarda desligada é guarda que não existe |
+| `git push` em `master`/`main`, `gh pr merge`, `--no-verify`, `DELETE` em tabela de registro | `antes-de-rodar.mjs` + `deny` | Publicar no ramo principal é do humano (B1); guarda desligada é guarda que não existe. Push em **ramo de trabalho** passa desde 30/10/2026 — a regra valia para todo push, e o efeito era trabalho de branch (inclusive abrir PR) terminando sempre em duas linhas copiadas à mão. A regra pura é `pushEmRamoProtegido`, e ela cobre o que não nomeia o ramo: `HEAD:master`, `:main`, `--all`, `--mirror` |
 | Assunto de commit fora de `escopo: frase` | `antes-de-rodar.mjs` | É o formato que o `git log` deste repo tem |
 
 E o que ele **faz**, sem recusar: roda a guarda pertinente ao caminho depois de cada escrita

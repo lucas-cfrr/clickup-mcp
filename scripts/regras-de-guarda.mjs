@@ -95,3 +95,69 @@ export function violacoes(texto, regras) {
  * versão do original comparar quando alguém for conferir a deriva.
  */
 export const CABECALHO_DE_ORIGEM = /origem:\s*[^\n]*?@\s*(\d{2}\/\d{2}\/\d{4})/;
+
+/**
+ * Os ramos em que empurrar continua sendo do humano.
+ *
+ * O B1c decidiu que o `master` **não** trava push direto — o CI é obrigatório
+ * para mergear PR e roda também no `master`, e um delta de selo não precisa de
+ * PR para valer. Isso é sobre o que o **servidor** permite; a decisão de que
+ * quem publica no ramo principal é uma pessoa continua valendo, e é o que esta
+ * lista guarda.
+ */
+export const RAMOS_PROTEGIDOS = ['master', 'main'];
+
+/**
+ * Este comando alcança um ramo protegido?
+ *
+ * Revisto em **30/10/2026**: a regra recusava **todo** envio, e o efeito era
+ * trabalho de branch terminando sempre em duas linhas copiadas à mão —
+ * inclusive abrir PR, que é o caminho que o próprio B1c prefere. O que a
+ * decisão protege é o **ramo principal**, não o ato de empurrar: ramo de
+ * trabalho passa, `master`/`main` continua sendo da pessoa.
+ *
+ * `ramoAtual` entra como argumento porque descobri-lo é rodar `git` — e nada
+ * neste arquivo roda processo. Quem o lê é o hook.
+ *
+ * Devolve `undefined` quando o comando não é um envio, e a **frase do motivo**
+ * quando ele alcança ramo protegido. Os quatro casos que importam:
+ *
+ * - **sem refspec**: o destino é o ramo atual, então quem decide é o
+ *   `ramoAtual` — é o caso mais comum e o mais fácil de errar;
+ * - **refspec com destino** (`HEAD:master`, `x:refs/heads/main`): o que vale é
+ *   o lado **depois** do `:`, que é onde o ref chega. `+` na frente é force, e
+ *   não muda o destino;
+ * - **destino vazio** (`:master`) é apagar o ramo remoto, e cai na mesma regra
+ *   por ter `master` como destino;
+ * - **`--all` e `--mirror`** levam todos os refs, logo alcançam o protegido sem
+ *   nomeá-lo — e o `--mirror` ainda apaga no remoto o que não existe aqui.
+ */
+export function pushEmRamoProtegido(comando, ramoAtual) {
+  const achado = /\bgit\b[^&|;]*?\bpush\b([^&|;]*)/.exec(comando);
+  if (!achado) return undefined;
+
+  const tokens = (achado[1] ?? '').trim().split(/\s+/).filter(Boolean);
+  if (tokens.some((t) => t === '--all' || t === '--mirror')) {
+    return 'ele leva TODOS os ramos (--all/--mirror), e com eles o principal';
+  }
+
+  // `--force`, `-u`, `--set-upstream`, `--delete`: nenhum deles muda QUAL ref
+  // chega do outro lado, e o destino é o que esta regra olha.
+  const posicionais = tokens.filter((t) => !t.startsWith('-'));
+  const refspecs = posicionais.slice(1);
+
+  if (refspecs.length === 0) {
+    return RAMOS_PROTEGIDOS.includes(ramoAtual)
+      ? `o ramo atual é \`${ramoAtual}\`, e sem refspec o destino é ele`
+      : undefined;
+  }
+
+  for (const bruto of refspecs) {
+    const partes = bruto.replace(/^\+/, '').split(':');
+    const destinoBruto = (partes.length > 1 ? partes[partes.length - 1] : partes[0]) ?? '';
+    const destino = destinoBruto.replace(/^refs\/heads\//, '');
+    const alvo = destino === 'HEAD' ? ramoAtual : destino;
+    if (RAMOS_PROTEGIDOS.includes(alvo)) return `o destino \`${bruto}\` chega em \`${alvo}\``;
+  }
+  return undefined;
+}
