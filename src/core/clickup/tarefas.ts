@@ -64,7 +64,30 @@ export const TETO_DE_PAGINAS = 7;
 export interface Responsavel {
   readonly id: number;
   readonly nome: string;
+  /**
+   * O `username` do ClickUp, **quando ele vem** — e `undefined` quando a pessoa
+   * não tem um utilizável.
+   *
+   * É campo separado do `nome` porque os dois têm públicos diferentes: `nome`
+   * cai em `id 101` para a tela ter o que mostrar, e isso é inofensivo numa
+   * contagem. Na menção da fase 4d não é: `@id 101` sai como comentário
+   * publicado — irreversível, não existe `descobrar` — e não marca ninguém. Daí
+   * a menção depender deste campo, e não do `nome`.
+   */
+  readonly username?: string | undefined;
 }
+
+/**
+ * Uma pessoa que **pode** ser mencionada: tem `username`.
+ *
+ * O tipo existe para que o compilador — e não a revisão — garanta que nenhuma
+ * menção é montada a partir do `nome` de queda.
+ */
+export type Mencionavel = Responsavel & { readonly username: string };
+
+/** A pessoa tem `username` utilizável? É o que decide se dá para mencioná-la. */
+export const ehMencionavel = (p: Responsavel): p is Mencionavel =>
+  p.username !== undefined && p.username.trim() !== '';
 
 /** Uma tarefa da janela, já com o tipo do status resolvido. */
 export interface TarefaDoClickUp {
@@ -203,13 +226,14 @@ export async function varrerTarefas(opcoes: {
     if (pagina >= teto) {
       throw new ErroEsperado(
         `a varredura passou de ${teto} páginas (${lidas} tarefas lidas) e foi interrompida.`,
-        `O ▲14 mediu 6 páginas para ${opcoes.spaceIds.length} space(s) numa janela de ` +
+        `O ▲14 mediu 6 páginas para ${recorteMedido(opcoes)} numa janela de ` +
           `${janelaDias} dias; este acervo é maior do que isso. O que estreitar, em ordem: ` +
           (opcoes.recortePedido === undefined
             ? 'menos spaces (passe `selos` com um ou dois), uma janela menor, ou `subtarefas: false`. '
             : `o recorte pedido foi \`${opcoes.recortePedido}\` — peça um mais estreito ` +
-              '(uma pasta em vez do space, uma lista em vez da pasta), um `corte` maior, que ' +
-              'encurta a janela de leitura, ou `subtarefas: false`. ') +
+              '(uma pasta em vez do space, uma lista em vez da pasta), uma `janela_dias` menor ' +
+              '(que é o que encurta a leitura — `corte` maior ALARGA a janela, porque ela é ' +
+              '`corte` mais um mês), ou `subtarefas: false`. ') +
           'Ler o acervo inteiro não é caso de mais páginas: pede medição nova e uma decisão sobre ' +
           'onde o acervo histórico passa a morar, que é fase nova neste repo (▲16).',
       );
@@ -261,6 +285,26 @@ export async function varrerTarefas(opcoes: {
     paginas,
     janela: { de: isoDoDiaLocal(de), ate: isoDoDiaLocal(ate) },
   };
+}
+
+/**
+ * O recorte **medido**, em palavras, para a recusa do teto de páginas.
+ *
+ * Existe porque a frase dizia `${spaceIds.length} space(s)` incondicionalmente,
+ * e os recortes por pasta e por lista da 4d passam `spaceIds: []`: bater no teto
+ * com `destino: 'list:777'` imprimia "6 páginas para 0 space(s)", que se lê como
+ * defeito na própria mensagem que deveria explicar a recusa.
+ */
+function recorteMedido(opcoes: {
+  readonly spaceIds: readonly string[];
+  readonly projectIds?: readonly string[] | undefined;
+  readonly listIds?: readonly string[] | undefined;
+}): string {
+  const partes: string[] = [];
+  if (opcoes.spaceIds.length > 0) partes.push(`${opcoes.spaceIds.length} space(s)`);
+  if ((opcoes.projectIds ?? []).length > 0) partes.push(`${(opcoes.projectIds ?? []).length} pasta(s)`);
+  if ((opcoes.listIds ?? []).length > 0) partes.push(`${(opcoes.listIds ?? []).length} lista(s)`);
+  return partes.join(' e ');
 }
 
 /**
@@ -316,7 +360,15 @@ function comoTarefa(crua: Record<string, unknown>): TarefaDoClickUp | undefined 
   for (const bruto of (crua['assignees'] ?? []) as readonly Record<string, unknown>[]) {
     const idDaPessoa = Number(bruto['id']);
     if (!Number.isFinite(idDaPessoa)) continue;
-    responsaveis.push({ id: idDaPessoa, nome: texto(bruto['username'], `id ${idDaPessoa}`) });
+    // Vazio conta como ausente: `@` sozinho não marca ninguém, e `''` passaria
+    // por um teste de `undefined`.
+    const cru = texto(bruto['username'], '').trim();
+    const username = cru === '' ? undefined : cru;
+    responsaveis.push({
+      id: idDaPessoa,
+      nome: username ?? `id ${idDaPessoa}`,
+      ...(username === undefined ? {} : { username }),
+    });
   }
 
   return {

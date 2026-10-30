@@ -33,6 +33,9 @@ export interface ClienteFalso extends ClienteClickUp {
   readonly corpos: readonly unknown[];
 }
 
+/** O status que o cliente falso diz ter observado nos `POST`. */
+const STATUS_FALSO = 200;
+
 /** Um corpo fixo, ou uma função que decide o corpo por caminho. */
 export type RespostaFalsa = object | ((caminho: string, metodo: string) => unknown);
 
@@ -55,6 +58,10 @@ export function clienteFalso(resposta: RespostaFalsa): ClienteFalso {
     get: <T>(caminho: string, params?: Parametros) =>
       responder<T>(params ? `${caminho}?${queryDe(params)}` : caminho, 'GET'),
     post: <T>(caminho: string, corpo?: unknown) => responder<T>(caminho, 'POST', corpo ?? {}),
+    postComStatus: async <T>(caminho: string, corpo?: unknown) => ({
+      dados: await responder<T>(caminho, 'POST', corpo ?? {}),
+      status: STATUS_FALSO,
+    }),
     put: <T>(caminho: string, corpo: unknown) => responder<T>(caminho, 'PUT', corpo),
     apagar: <T>(caminho: string) => responder<T>(caminho, 'DELETE'),
     todasAsPaginas: async <T>(caminho: string, chave: string) => {

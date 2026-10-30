@@ -70,6 +70,16 @@ import { type Contexto, idDoWorkspace, recusarSeHaExecucaoAtiva } from './consul
  */
 export const MAX_COBRANCAS_PADRAO = 25;
 
+/**
+ * O teto da janela de leitura, em dias.
+ *
+ * É o maior `corte` aceito mais o mês do ▲14 — a janela padrão de um `corte`
+ * no teto. Não é limite de API: ler mais para trás do que isso é varrer o acervo
+ * histórico, que é a fase do ▲16, e o que recusa antes disso é o teto de
+ * páginas da varredura.
+ */
+export const JANELA_MAXIMA_DIAS = CORTE_MAXIMO_DIAS + JANELA_PADRAO_DIAS;
+
 /** A entrada comum às duas ferramentas. `cobrar` acrescenta duas. */
 export const ENTRADA_COBRANCA = {
   destino: z
@@ -97,8 +107,21 @@ export const ENTRADA_COBRANCA = {
     .describe(
       `Quantos dias vencida antes de cobrar, e o limite é ESTRITO: "há MAIS de \`corte\` dias". ` +
         `Padrão: ${CORTE_PADRAO_DIAS} — cobra tudo o que já venceu, e o que vence hoje não entra. ` +
-        '`corte: 15` quer dizer 16 dias ou mais. Um `corte` maior que 30 estica a janela de ' +
-        `leitura; acima de ${CORTE_MAXIMO_DIAS} é recusado.`,
+        '`corte: 15` quer dizer 16 dias ou mais. A janela de leitura é `corte` mais ' +
+        `${JANELA_PADRAO_DIAS} dias, então um corte maior lê MAIS para trás; acima de ` +
+        `${CORTE_MAXIMO_DIAS} é recusado.`,
+    ),
+  janela_dias: z
+    .number()
+    .int()
+    .min(1)
+    .max(JANELA_MAXIMA_DIAS)
+    .optional()
+    .describe(
+      'Quantos dias para trás a LEITURA varre — diferente do `corte`, que decide quem é cobrada ' +
+        `dentro do que foi lido. Padrão: \`corte\` + ${JANELA_PADRAO_DIAS}. Tarefa vencida há mais ` +
+        'dias do que a janela não é lida, então não é cobrada: alargue aqui para alcançar o ' +
+        `atrasado antigo. Precisa ser MAIOR que o \`corte\` — igual não sobra nada. Teto: ${JANELA_MAXIMA_DIAS}.`,
     ),
   subtarefas: z
     .boolean()
@@ -120,9 +143,10 @@ export const ENTRADA_COBRANCA = {
     .boolean()
     .optional()
     .describe(
-      'Confere no ClickUp, a UMA requisição por candidata, se a menção resolveu de verdade (e, na ' +
-        'prévia, se a tarefa já tem comentário de cobrança feito fora deste repo). Padrão: false, ' +
-        'porque o custo é por tarefa e não há endpoint em lote.',
+      'Depois de comentar, confere no ClickUp — a UMA requisição por cobrança — se a menção ' +
+        'resolveu de verdade, em vez de ter virado texto comum. Padrão: false, porque o custo é por ' +
+        'tarefa e não há endpoint em lote. NÃO olha cobrança feita fora deste repo: a prévia não ' +
+        'gasta requisição nenhuma com isto, e o registro de puladas continua sendo local.',
     ),
 };
 
@@ -201,6 +225,7 @@ export interface ArgumentosDeCobranca {
   readonly destino?: string | undefined;
   readonly selo?: string | undefined;
   readonly corte?: number | undefined;
+  readonly janela_dias?: number | undefined;
   readonly subtarefas?: boolean | undefined;
   readonly max_cobrancas?: number | undefined;
   readonly conferir_no_clickup?: boolean | undefined;
@@ -227,10 +252,29 @@ export async function cobranca(c: Contexto, args: ArgumentosDeCobranca): Promise
         'outro tamanho e decisão de outra fase (▲16). Para o acervo antigo, use a dash de status.',
     );
   }
-  // **O `corte` estica a janela da varredura.** Tarefa vencida há 45 dias não
-  // está na janela `[-30d, +30d]` e sairia da cobrança **em silêncio** — que é o
-  // modo de falha que o ▲14 já pagou uma vez.
-  const janelaDias = Math.max(JANELA_PADRAO_DIAS, corte);
+  // **A janela da leitura sai do que se quer LER, e o `corte` só decide quem é
+  // cobrada dentro do lido.** A primeira versão desta linha era
+  // `Math.max(JANELA_PADRAO_DIAS, corte)`, e isso punha o piso da leitura
+  // exatamente no corte da seleção: a varredura pede `due_date_gt` no começo da
+  // janela e a seleção quer `venceEmMs` **antes** do limite, então com
+  // `corte >= 30` as duas condições viravam mutuamente exclusivas e a resposta
+  // dava **zero candidatas**, qualquer que fosse o acervo.
+  //
+  // A relação certa é a outra: corte **menor** quer janela **maior** (com
+  // `corte: 0` o que interessa é tudo o que já venceu). Daí a janela ser `corte`
+  // mais o mês do ▲14, com `janela_dias` para quem precisa alcançar atrasado mais
+  // antigo — e a resposta **dizendo** o que a janela não alcançou, em vez de
+  // deixar isso em silêncio, que é o modo de falha que o ▲14 já pagou uma vez.
+  const janelaDias = args.janela_dias ?? corte + JANELA_PADRAO_DIAS;
+  if (janelaDias <= corte) {
+    throw new ErroEsperado(
+      `uma janela de ${janelaDias} dias não alcança nada vencido há mais de ${corte} dias.`,
+      'A leitura varre a janela e a seleção pega o que venceu **antes** do corte: janela menor ou ' +
+        'igual ao corte devolve zero candidatas sempre, em vez de recusar. Passe ' +
+        `\`janela_dias\` maior que ${corte} (o padrão para este corte seria ` +
+        `${corte + JANELA_PADRAO_DIAS}), ou baixe o \`corte\`.`,
+    );
+  }
   const subtarefas = args.subtarefas ?? false;
   const max = args.max_cobrancas ?? MAX_COBRANCAS_PADRAO;
   const conferir = args.conferir_no_clickup ?? false;
@@ -250,7 +294,7 @@ export async function cobranca(c: Contexto, args: ArgumentosDeCobranca): Promise
     recortePedido: recorte.rotulo,
   });
 
-  const vencidas = selecionarVencidas({
+  const selecao = selecionarVencidas({
     tarefas: varredura.tarefas,
     agoraMs,
     corteDias: corte,
@@ -260,7 +304,19 @@ export async function cobranca(c: Contexto, args: ArgumentosDeCobranca): Promise
   // O teto de uma por tarefa, contra o registro local.
   const puladas: z.infer<typeof PULADA>[] = [];
   const aCobrar: Candidata[] = [];
-  for (const candidata of vencidas) {
+  // Quem não tem `username` não é mencionável, e a tarefa em que ninguém é aparece
+  // **como pulada**: `@id 101` seria comentário publicado que não marca ninguém, e
+  // o conserto é no cadastro da pessoa no ClickUp, não aqui.
+  for (const semMencao of selecao.semMencao) {
+    puladas.push({
+      task_id: semMencao.taskId,
+      nome: semMencao.nome,
+      motivo:
+        'nenhum responsável dela tem `username` no ClickUp, e a menção desta fase marca por ' +
+        'texto: `@id 101` sairia como comentário que não marca ninguém',
+    });
+  }
+  for (const candidata of selecao.candidatas) {
     const antiga = jaCobrada(c.db, candidata.taskId);
     if (antiga === undefined) {
       aCobrar.push(candidata);
@@ -560,6 +616,11 @@ export function comoTexto(s: SaidaDeCobranca): string {
       : `O corte é ESTRITO e em dia local: vencida há exatamente ${dias(s.corte_dias)} não entra, ` +
         `só a partir de ${dias(s.corte_dias + 1)}.`) +
       ` A leitura varreu ${s.lidas} tarefa(s) em ${s.paginas} página(s), janela de ${s.janela_dias} dias.`,
+    // O limite da LEITURA, dito porque ele é invisível no resultado: o que está
+    // fora da janela não aparece nem como pulada, e silêncio aqui se lê como
+    // "não há mais nada atrasado".
+    `Tarefa vencida há mais de ${dias(s.janela_dias)} NÃO foi lida, logo não entra nesta lista: ` +
+      'para alcançar o atrasado mais antigo, peça `janela_dias` maior.',
   );
 
   if (s.candidatas.length > 0) {
@@ -584,21 +645,23 @@ export function comoTexto(s: SaidaDeCobranca): string {
     // que decidiu — e aqui a decisão é definitiva, porque não se cobra duas vezes.
     linhas.push(
       '',
-      `${s.puladas.length} tarefa(s) pulada(s) — o teto é UMA cobrança por tarefa, para sempre:`,
+      `${s.puladas.length} tarefa(s) pulada(s), com o motivo de cada uma:`,
       ...s.puladas.map((p) => `  ${p.nome} — ${p.motivo}`),
-      'Uma tarefa continua atrasada depois de cobrada, e esta ferramenta não insiste. Recobrar é ' +
-        'decisão humana, no ClickUp.',
+      'O teto é UMA cobrança por tarefa, para sempre: uma tarefa continua atrasada depois de ' +
+        'cobrada, e esta ferramenta não insiste. Recobrar é decisão humana, no ClickUp.',
     );
   }
 
-  if (!s.mencao_conferida) {
-    linhas.push(
-      '',
-      'O registro de cobrança é LOCAL: cobrança feita à mão no ClickUp, ou de outro clone deste ' +
-        'repo, não aparece nas puladas. `conferir_no_clickup: true` olha no ClickUp, a uma ' +
-        'requisição por tarefa.',
-    );
-  }
+  // Sempre, inclusive com `conferir_no_clickup: true`: ele confere a MENÇÃO
+  // depois de comentar, e nunca procurou cobrança alheia. Gatear esta ressalva
+  // nele fazia a única chamada que se anunciava olhando fora do registro local
+  // ser justamente a que parava de avisar que não olhou.
+  linhas.push(
+    '',
+    'O registro de cobrança é LOCAL: cobrança feita à mão no ClickUp, ou de outro clone deste ' +
+      'repo, não aparece nas puladas — e `conferir_no_clickup` não muda isso, porque ele confere ' +
+      'se a menção resolveu depois de comentar, não se alguém já cobrou antes.',
+  );
 
   if (!s.aplicou) {
     linhas.push(

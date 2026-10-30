@@ -2500,6 +2500,7 @@ o teto. Daí a fase ser sobre teto e recusa, e não sobre comentário.
 | **A entrada é `destino` OU `selo`, exatamente um** | `space`/`folder` varrem tudo dentro; `list` cobra **só** as tarefas daquela lista; `selo` resolve pelo `space_padrao` do cadastro (4b.1). Nenhum dos dois é **recusa**, e os dois juntos também |
 | **A allowlist é a que já existe** | Com `destino` na entrada, `exigirDestinoPermitido` serve como está, com o casamento literal da 4c. A decisão 5 da issue — inventar uma regra "exige o space da tarefa" — ficou **descartada** |
 | **O corpo são blocos `tag`, sem `comment_text` e sem `assignee`** | Revisto em 30/10/2026: a medição havia escolhido a variante `advanced`, e a primeira cobrança real mostrou a marcação da pessoa saindo errada no ClickUp. A `tag` cobra o preço de não devolver o id (a conferência passa a ser por texto) e de inverter o `comment_text`. Até o ensaio real, a resposta diz "menção postada, notificação **não** conferida" |
+| **Pessoa sem `username` não é mencionada** (achado da revisão do PR #25) | A `tag` marca por **texto**, e o `nome` de um responsável cai em `id 101` quando a API não traz `username`: `@id 101, essa tarefa já foi concluída?` é comentário publicado — irreversível — que não marca ninguém. O tipo `Mencionavel` é o que o compilador cobra, e a tarefa em que **ninguém** é mencionável aparece como **pulada**, com o motivo |
 | **Sem app nesta fase** | O `comoTexto` é o contrato (§3.4). View é por forma de saída, e a lição da 4c é que o **botão** é o que puxa a view — uma prévia que ninguém confirma pelo iframe não paga uma view nova |
 
 **E uma correção ao desenho da issue, que tirou trabalho:** a tarefa 2 pedia uma **migração** para a
@@ -2514,14 +2515,14 @@ entra só no `schema.sql`, e `schema/alteracoes/` continua com um arquivo só.
 | 4d.0 ✔ | A medição da menção, **antes da primeira linha de código** — cinco variantes contra a API real, no `~/medir-mencao.mjs`, fora do repo de propósito | ✔ está no comentário da issue #23 (29/10/2026), com o corpo do `GET` colado: `advanced` é a única das cinco que passa nos três critérios · ✔ três perguntas ficaram **em aberto**, e cada uma tem o lado seguro escolhido no código (§P8f.1) |
 | 4d.1 ✔ | `core/clickup/cobranca.ts`: `selecionarVencidas` e `hashDaCobranca`, **puras**. `inicioDoDiaLocal` virou público | ✔ `tests/cobranca.test.ts` com relógio fixo: o limite é **estrito** nos dois lados, e **não depende da hora** em que a ferramenta rodou · ✔ sem responsável fora, duas pessoas em **uma** linha, subtarefa fora por padrão, ordem pela mais atrasada · ✔ o caso do fuso num processo filho, no molde do `tests/fuso.test.ts`: a tarefa da borda muda de lado fora de São Paulo |
 | 4d.2 ✔ | O recorte: `destino`/`selo` na borda, e `projectIds`/`listIds` na varredura | ✔ `list:X` **não** cobra tarefa de outra lista do mesmo space — e o teste usa um cliente que **ignora** o filtro de servidor, que é o pior caso da 4d.0 · ✔ `{}` recusa listando os selos; `{destino, selo}` recusa · ✔ o recorte vai **também** na query, e um `list:` não manda `space_ids[]` |
-| 4d.3 ✔ | `corte` estica a janela; acima do teto de páginas, a recusa do ▲16 citando o recorte **pedido** | ✔ o padrão 0 cobra o que venceu **ontem** e não o que vence **hoje**, e `corte: 15` cobra de 16 dias em diante — os dois com caso · ✔ `corte: 60` afirma `janela_dias: 60`: sem isso, vencida há 45 dias sairia da cobrança **em silêncio**, que é o modo de falha que o ▲14 já pagou · ✔ `corte` acima de 90 recusa mandando para a dash de status · ✔ acervo de 8 páginas recusa, e a frase cita `space:<id>` em vez de "menos spaces" |
+| 4d.3 ✔ | A janela de leitura é `corte` **mais** o mês do ▲14, com `janela_dias` para alargar; acima do teto de páginas, a recusa do ▲16 citando o recorte **pedido** | ✔ o padrão 0 cobra o que venceu **ontem** e não o que vence **hoje**, e `corte: 15` cobra de 16 dias em diante — os dois com caso · ✔ `corte: 30` com um cliente que **respeita** `due_date_gt` devolve a tarefa: a fórmula `max(30, corte)` da primeira versão punha o piso da leitura no corte da seleção e dava **zero candidatas** de `corte: 30` para cima (achado da revisão do PR #25) · ✔ janela menor ou igual ao corte é **recusa**, não zero em silêncio · ✔ `corte` acima de 90 recusa mandando para a dash de status · ✔ acervo de 8 páginas recusa, a frase cita `space:<id>` em vez de "menos spaces", conta o recorte **de verdade** (`1 lista(s)`, nunca "0 space(s)") e manda estreitar a **janela** |
 | 4d.4 ✔ | `core/clickup/comentarios.ts`: `corpoDaCobranca`, `postarComentario` e `mencaoEcoada` | ✔ o corpo são blocos `tag`, e o **id da pessoa não vai nele** — tem teste dizendo isso, porque é a consequência da variante · ✔ o corpo enviado **não tem `comment_text`** nem `assignee` · ✔ duas pessoas são dois blocos no **mesmo** comentário · ✔ 5xx no `POST` é tentado **uma** vez e fica `incerto`; 4xx é `erro` · ✔ a variante `tag` (menção sem a pessoa dentro) é gravada como **não resolvida** |
 | 4d.5 ✔ | A tabela `cobrancas` no `schema.sql`, append-only pelos dois gatilhos | ✔ `UPDATE` e `DELETE` abortam · ✔ `STRICT`, `CHECK` e `GLOB` com caso cada: estado, data, dias, e o booleano anulável da menção · ✔ `registrarCobranca`/`jaCobrada` em `core/registro.ts`, e `inserirCobranca` em `tests/ajuda.ts` |
 | 4d.6 ✔ | `planejar_cobranca` + `cobrar` em `mcp/tools/cobranca.ts` | ✔ `tests/contrato-de-saida.test.ts` verde com `planejar_cobranca` em `LEITURAS` · ✔ o `comoTexto` traz tudo **sem app nenhum**: por tarefa o selo, a lista, os dias vencida e quem vai ser mencionado; o total; o custo antes de qualquer ficha; e o que a menção fez · ✔ a frase `NÃO repita esta chamada por conta própria` **com teste afirmando a frase** |
 | 4d.7 ✔ | `max_cobrancas` como teto duro, e o custo na prévia | ✔ acima do teto é **recusa** que diz quantas casaram e como estreitar — inclusive o `max_cobrancas: <n>` explícito · ✔ a prévia não gasta ficha de escrita, e o teste afirma que **nenhum** `POST` sai |
 | 4d.8 ✔ | O registro nos documentos, e a exclusão do rascunho da fase | ✔ ▲18 no §P2, esta seção, as linhas do §13, §10.1, §15 e §P9 · ✔ o `aplicar` passou a dizer "uma das **três**" que escrevem, na descrição que o modelo lê · ✔ o `temp-fase-4d-cobranca.md` não existe mais |
 
-**51 testes** em dois arquivos novos (`tests/cobranca.test.ts` e `tests/cobranca-tool.test.ts`), mais
+**60 testes** em dois arquivos novos (`tests/cobranca.test.ts` e `tests/cobranca-tool.test.ts`), mais
 duas asserções em `tests/schema.test.ts` e a linha de `planejar_cobranca` no contrato de saída.
 Nenhuma dependência nova, nenhum golden file tocado — esta fase não chega perto do motor de plano.
 
@@ -2576,6 +2577,37 @@ a `tag` marca a pessoa **e** notifica. O
 que a rodada provou, de passagem, é que os caminhos de leitura, recorte, allowlist e prévia funcionam
 contra a API real, a 1 requisição de varredura — e que a prévia sendo o padrão é o que transformou um
 padrão mal calibrado em uma conversa, em vez de em dezenas de notificações.
+
+### P8f.4 A revisão do PR #25, e os sete consertos (30/10/2026)
+
+A revisão achou **um crítico** e seis menores, todos de borda e nenhum de desenho. O crítico é o que
+vale registrar: a janela da varredura saía de `Math.max(JANELA_PADRAO_DIAS, corte)`, o que punha o
+piso da **leitura** no mesmo dia que o corte da **seleção** — a varredura pede `due_date_gt` no começo
+da janela, a seleção quer vencimento **antes** do limite, e de `corte: 30` para cima as duas condições
+viravam mutuamente exclusivas: **zero candidatas, qualquer que fosse o acervo**. Nenhum teste via isso
+porque o cliente falso da suíte **ignora os filtros de servidor** de propósito (é o pior caso da
+4d.0), e sob ele a janela deixa de ser variável. Hoje a janela é `corte + 30`, há `janela_dias` para
+alargar, janela menor ou igual ao corte é **recusa**, e há um cliente de teste que respeita
+`due_date_gt`/`due_date_lt` — sem ele o conserto não seria demonstrável.
+
+Os outros seis, em uma linha cada:
+
+- **A conferência da menção virou best-effort.** O `GET` de conferência rodava **fora** do `try` do
+  `POST`: um 5xx ali jogava exceção para fora do `postarComentario`, o `registrarCobranca` não rodava,
+  e o comentário ficava **publicado sem linha em `cobrancas`** — tarefa que volta para a fila e é
+  cobrada outra vez, que é o dano que o teto existe para impedir. Falha agora vira "não conferido".
+- **`conferir_no_clickup` parou de prometer o que não faz na prévia.** Ele confere a menção *depois* de
+  comentar; nunca procurou cobrança feita fora deste repo. E a ressalva do registro **local** estava
+  gateada em `!mencao_conferida`, então a única chamada que se anunciava olhando fora do registro era
+  justamente a que parava de avisar que não olhou.
+- **Pessoa sem `username` não é mencionada**, e a tarefa sem ninguém mencionável é **pulada** com o
+  motivo (a decisão nova na tabela acima).
+- **A recusa do teto de páginas conta o recorte de verdade** — `1 lista(s)`, em vez de "0 space(s)"
+  nos recortes por pasta e lista — e manda estreitar a **janela**, não o `corte`, que a alarga.
+- **O `http` de `cobrancas` é o status observado**: `postComStatus` no cliente, porque um `201`
+  gravado como `200` numa coluna append-only é incorrigível depois.
+- **A fixture da suíte ficou realista**: a tarefa padrão vencia há 45 dias e só voltava porque o
+  cliente falso ignora filtro — da API real, com a janela padrão, ela não viria.
 
 **O que continua faltando é a publicação.** Uma rodada com `cobrar`, `max_cobrancas: 2`, conferindo no
 ClickUp: que os comentários aparecem com a menção **viva**, que a pessoa mencionada **recebeu** a

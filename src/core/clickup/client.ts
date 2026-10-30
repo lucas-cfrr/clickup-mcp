@@ -67,6 +67,16 @@ export type Buscador = (
 export interface ClienteClickUp {
   get<T>(caminho: string, params?: Parametros): Promise<T>;
   post<T>(caminho: string, corpo?: unknown): Promise<T>;
+  /**
+   * Como o `post`, mais o **status observado**.
+   *
+   * Existe desde a fase 4d, e por um motivo estreito: `cobrancas.http` é coluna
+   * de procedência append-only, e gravar `200` fixo no caminho de sucesso é a
+   * coluna afirmando o que ninguém mediu — um `201` do `POST /task/{id}/comment`
+   * ficaria registrado como `200`, sem conserto depois. Quem só precisa do corpo
+   * continua usando `post`.
+   */
+  postComStatus<T>(caminho: string, corpo?: unknown): Promise<{ readonly dados: T; readonly status: number }>;
   put<T>(caminho: string, corpo: unknown): Promise<T>;
   /**
    * **Existe só para a limpeza do teste de integração real** (3b.8), que apaga
@@ -108,7 +118,11 @@ export function criarCliente(opcoes: {
   let contador = 0;
   let esperado = 0;
 
-  async function requisitar<T>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
+  async function requisitarComStatus<T>(
+    metodo: string,
+    caminho: string,
+    corpo?: unknown,
+  ): Promise<{ dados: T; status: number }> {
     const url = `${base}${caminho}`;
     // `POST` de criação não repete (§8.8): duplicar tarefa é pior que falhar.
     const repetivel = metodo !== 'POST';
@@ -160,15 +174,19 @@ export function criarCliente(opcoes: {
     if (!resposta.ok) throw erroDeStatus(resposta.status, metodo, caminho, opcoes.ondePorOToken);
 
     const texto = await resposta.text();
-    if (texto.trim() === '') return {} as T;
+    if (texto.trim() === '') return { dados: {} as T, status: resposta.status };
     try {
-      return JSON.parse(texto) as T;
+      return { dados: JSON.parse(texto) as T, status: resposta.status };
     } catch {
       throw new ErroEsperado(
         `o ClickUp respondeu ${resposta.status} em ${metodo} ${caminho}, mas o corpo não é JSON.`,
         'Normalmente é página de erro do proxy, não resposta da API.',
       );
     }
+  }
+
+  async function requisitar<T>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
+    return (await requisitarComStatus<T>(metodo, caminho, corpo)).dados;
   }
 
   function comParametros(caminho: string, params?: Parametros): string {
@@ -182,6 +200,8 @@ export function criarCliente(opcoes: {
   return {
     get: <T>(caminho: string, params?: Parametros) => requisitar<T>('GET', comParametros(caminho, params)),
     post: <T>(caminho: string, corpo?: unknown) => requisitar<T>('POST', caminho, corpo ?? {}),
+    postComStatus: <T>(caminho: string, corpo?: unknown) =>
+      requisitarComStatus<T>('POST', caminho, corpo ?? {}),
     put: <T>(caminho: string, corpo: unknown) => requisitar<T>('PUT', caminho, corpo),
     apagar: <T>(caminho: string) => requisitar<T>('DELETE', caminho),
 

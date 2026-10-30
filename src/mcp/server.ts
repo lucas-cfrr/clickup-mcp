@@ -825,7 +825,9 @@ export function criarServidor(ambiente: Ambiente): McpServer {
         'nada: nenhum comentário é publicado por esta ferramenta. Devolve o `plan_hash` que o ' +
         '`cobrar` exige. Só entram tarefas COM responsável (não há quem cobrar numa tarefa sem ' +
         'ninguém) e vencidas há MAIS que o `corte`, cujo padrão é 0 — isto é, por padrão entra tudo ' +
-        'o que já venceu, e o que vence hoje não. Tarefa já ' +
+        'o que já venceu, e o que vence hoje não. A LEITURA varre `corte` + 30 dias para trás, e ' +
+        'o que vence antes disso não é lido nem cobrado: use `janela_dias` para alcançar atrasado ' +
+        'mais antigo. Tarefa já ' +
         'cobrada uma vez aparece como pulada, com a data, e nunca é cobrada de novo. Exige ' +
         '`destino` OU `selo`: não existe chamada ampla por omissão.',
       inputSchema: z.object(ENTRADA_COBRANCA),

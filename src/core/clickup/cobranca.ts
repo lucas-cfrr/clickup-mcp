@@ -7,7 +7,7 @@
  * morar aqui, longe de rede e de banco, onde um relógio fixo prova o que ela
  * decide: janela, corte, quem fica de fora e em que ordem o teto corta.
  *
- * Quatro decisões deste arquivo, e nenhuma delas se deduz do código:
+ * Cinco decisões deste arquivo, e nenhuma delas se deduz do código:
  *
  * 1. **O limite é dia local e estrito** (armadilha 4). Ele sai de
  *    `diaLocalMais(inicioDoDiaLocal(agora), -corte)`, nunca de
@@ -26,6 +26,14 @@
  *    (`subtasks=false`), e conferir aqui de novo é defesa em profundidade de
  *    graça: os templates deste repo geram até 125 nós, e uma rodada com
  *    subtarefas ligadas vira enxurrada de notificação.
+ * 5. **Pessoa sem `username` não é mencionável, e a tarefa em que ninguém é fica
+ *    de fora — mas aparece.** A menção desta fase marca por TEXTO (`@nome`), e o
+ *    `nome` de um responsável cai em `id 101` quando a API não traz `username`:
+ *    `@id 101, essa tarefa já foi concluída?` é comentário publicado que não
+ *    marca ninguém, e não existe `descobrar`. Então essas pessoas saem da
+ *    menção, e a tarefa que sobra sem nenhuma volta em `semMencao` — não em
+ *    silêncio, que é a diferença desta decisão com a decisão 2: ali não há quem
+ *    cobrar, aqui há, e o que falta é dado de cadastro que alguém pode consertar.
  *
  * E o que **não** está aqui: `done` e `closed`. Elas não chegam a esta função
  * porque `varrerTarefas` as filtra na origem (▲14) — e é o defeito que o ▲14 já
@@ -33,7 +41,13 @@
  */
 import { createHash } from 'node:crypto';
 import { canonico } from '../plano/hash.ts';
-import { diaLocalMais, inicioDoDiaLocal, type Responsavel, type TarefaDoClickUp } from './tarefas.ts';
+import {
+  diaLocalMais,
+  ehMencionavel,
+  inicioDoDiaLocal,
+  type Mencionavel,
+  type TarefaDoClickUp,
+} from './tarefas.ts';
 
 /**
  * O corte padrão, em dias: quanto tempo vencida antes de alguém perguntar.
@@ -68,8 +82,25 @@ export interface Candidata {
   readonly status: string;
   readonly venceEmMs: number;
   readonly diasVencida: number;
-  /** As pessoas da tarefa, todas num comentário só. Nunca vazio: ver a decisão 2. */
-  readonly pessoas: readonly Responsavel[];
+  /**
+   * As pessoas da tarefa, todas num comentário só. Nunca vazio, e **todas
+   * mencionáveis**: ver as decisões 2 e 5.
+   */
+  readonly pessoas: readonly Mencionavel[];
+}
+
+/**
+ * O que a seleção devolve: as candidatas e as que **ficaram de fora por não ter
+ * quem mencionar**.
+ *
+ * As segundas são devolvidas, e não descartadas em silêncio, porque a borda as
+ * mostra como puladas: tarefa atrasada que nunca vai ser cobrada por um defeito
+ * de cadastro de pessoa é exatamente o tipo de coisa que desaparece quando a
+ * função pura resolve sozinha.
+ */
+export interface Selecao {
+  readonly candidatas: readonly Candidata[];
+  readonly semMencao: readonly { readonly taskId: string; readonly nome: string }[];
 }
 
 export function selecionarVencidas(opcoes: {
@@ -77,16 +108,25 @@ export function selecionarVencidas(opcoes: {
   readonly agoraMs: number;
   readonly corteDias: number;
   readonly subtarefas: boolean;
-}): readonly Candidata[] {
+}): Selecao {
   const hoje = inicioDoDiaLocal(opcoes.agoraMs);
   // Dia local, por componente, e estrito: `<` e não `<=`.
   const limite = diaLocalMais(hoje, -opcoes.corteDias);
 
   const candidatas: Candidata[] = [];
+  const semMencao: { taskId: string; nome: string }[] = [];
   for (const t of opcoes.tarefas) {
     if (t.venceEmMs >= limite) continue;
     if (!opcoes.subtarefas && t.ehSubtarefa) continue;
     if (t.responsaveis.length === 0) continue;
+
+    // Decisão 5: quem não tem `username` não é mencionável, e a tarefa em que
+    // NINGUÉM é mencionável não vira candidata — ela vai para `semMencao`.
+    const pessoas = t.responsaveis.filter(ehMencionavel);
+    if (pessoas.length === 0) {
+      semMencao.push({ taskId: t.id, nome: t.nome });
+      continue;
+    }
 
     candidatas.push({
       taskId: t.id,
@@ -96,13 +136,16 @@ export function selecionarVencidas(opcoes: {
       status: t.status,
       venceEmMs: t.venceEmMs,
       diasVencida: diasVencida(hoje, t.venceEmMs),
-      pessoas: t.responsaveis,
+      pessoas,
     });
   }
 
   // A mais atrasada primeiro, que é a ordem em que um teto corta: se alguém
   // estreitar a rodada, o que sobra é o que está esperando há mais tempo.
-  return candidatas.sort((a, b) => a.venceEmMs - b.venceEmMs || a.taskId.localeCompare(b.taskId));
+  return {
+    candidatas: candidatas.sort((a, b) => a.venceEmMs - b.venceEmMs || a.taskId.localeCompare(b.taskId)),
+    semMencao,
+  };
 }
 
 /**

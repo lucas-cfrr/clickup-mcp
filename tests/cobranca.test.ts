@@ -39,14 +39,17 @@ function tarefa(partes: Partial<TarefaDoClickUp> & { readonly id: string }): Tar
     // afirmaria o vazio sem dizer nada.
     venceEmMs: new Date(2026, 9, 1, 12, 0, 0).getTime(),
     ehSubtarefa: false,
-    responsaveis: [{ id: 101, nome: 'Lucas Ferreira' }],
+    responsaveis: [{ id: 101, nome: 'Lucas Ferreira', username: 'Lucas Ferreira' }],
     ...partes,
   };
 }
 
-/** O corte vai **explícito** aqui: é ele que cada caso está afirmando. */
+/**
+ * O corte vai **explícito** aqui: é ele que cada caso está afirmando. E o que
+ * volta é só `candidatas` — a `semMencao` tem bloco próprio, logo abaixo.
+ */
 const selecionar = (tarefas: readonly TarefaDoClickUp[], corteDias = 15, subtarefas = false) =>
-  selecionarVencidas({ tarefas, agoraMs: AGORA, corteDias, subtarefas });
+  selecionarVencidas({ tarefas, agoraMs: AGORA, corteDias, subtarefas }).candidatas;
 
 describe('selecionarVencidas', () => {
   it('o limite é estrito nos dois lados: vencida há exatamente `corte` dias NÃO entra', () => {
@@ -84,7 +87,7 @@ describe('selecionarVencidas', () => {
         agoraMs,
         corteDias: 15,
         subtarefas: false,
-      });
+      }).candidatas;
     // `agora - corte * 86_400_000` faria o segundo caso cobrar um dia a mais.
     expect(comAgora(new Date(2026, 10, 15, 8, 0, 0).getTime()).map((x) => x.diasVencida)).toEqual(
       comAgora(new Date(2026, 10, 15, 23, 59, 0).getTime()).map((x) => x.diasVencida),
@@ -101,8 +104,8 @@ describe('selecionarVencidas', () => {
       tarefa({
         id: 'dupla',
         responsaveis: [
-          { id: 101, nome: 'Lucas' },
-          { id: 202, nome: 'Emily' },
+          { id: 101, nome: 'Lucas', username: 'Lucas' },
+          { id: 202, nome: 'Emily', username: 'Emily' },
         ],
       }),
     ]);
@@ -127,6 +130,33 @@ describe('selecionarVencidas', () => {
     expect(r.map((x) => x.taskId)).toEqual(['antiga', 'media']);
   });
 
+  it('responsável sem `username` não é mencionável: a pessoa sai, e a tarefa pode sair', () => {
+    // A menção desta fase marca por TEXTO, e o `nome` de quem não tem `username`
+    // cai em `id 101` (`comoTarefa`): `@id 101` é comentário publicado — sem
+    // `descobrar` — que não marca ninguém. Decisão 5.
+    const r = selecionarVencidas({
+      tarefas: [
+        tarefa({ id: 'so-anonimo', responsaveis: [{ id: 101, nome: 'id 101' }] }),
+        tarefa({
+          id: 'mista',
+          responsaveis: [
+            { id: 101, nome: 'id 101' },
+            { id: 202, nome: 'Emily', username: 'Emily' },
+          ],
+        }),
+      ],
+      agoraMs: AGORA,
+      corteDias: 15,
+      subtarefas: false,
+    });
+
+    // A mista é cobrada, mencionando SÓ quem dá para mencionar.
+    expect(r.candidatas.map((x) => x.taskId)).toEqual(['mista']);
+    expect(r.candidatas[0]?.pessoas.map((p) => p.username)).toEqual(['Emily']);
+    // E a outra não desaparece: ela volta para a borda mostrar como pulada.
+    expect(r.semMencao).toEqual([{ taskId: 'so-anonimo', nome: 'tarefa so-anonimo' }]);
+  });
+
   it('`dias_vencida` é a diferença entre começos de dia local', () => {
     const r = selecionar([tarefa({ id: 'x', venceEmMs: new Date(2026, 9, 16, 12, 0, 0).getTime() })]);
     // 16/10 → 15/11 são 30 dias de calendário.
@@ -140,7 +170,7 @@ describe('hashDaCobranca', () => {
     tarefa({
       id: 'b',
       venceEmMs: new Date(2026, 8, 21, 12, 0, 0).getTime(),
-      responsaveis: [{ id: 9, nome: 'X' }],
+      responsaveis: [{ id: 9, nome: 'X', username: 'X' }],
     }),
   ]);
 
@@ -161,7 +191,7 @@ describe('hashDaCobranca', () => {
     expect(hashDaCobranca(renomeada, 'fp')).toBe(hashDaCobranca(candidatas, 'fp'));
 
     const outraPessoa = candidatas.map((c, i) =>
-      i === 0 ? { ...c, pessoas: [{ id: 999, nome: 'Alguém' }] } : c,
+      i === 0 ? { ...c, pessoas: [{ id: 999, nome: 'Alguém', username: 'Alguém' }] } : c,
     );
     expect(hashDaCobranca(outraPessoa, 'fp')).not.toBe(hashDaCobranca(candidatas, 'fp'));
   });
@@ -173,14 +203,14 @@ describe('hashDaCobranca', () => {
 });
 
 describe('corpoDaCobranca', () => {
-  const corpo = (pessoas: readonly { id: number; nome: string }[]) =>
+  const corpo = (pessoas: readonly { id: number; nome: string; username: string }[]) =>
     corpoDaCobranca(pessoas) as {
       comment: { text: string; type?: string }[];
       notify_all: boolean;
     };
 
   it('é a variante `tag`: bloco de menção com o `@` mais o nome, e `type: tag`', () => {
-    const c = corpo([{ id: 101384092, nome: 'Lucas Ferreira' }]);
+    const c = corpo([{ id: 101384092, nome: 'Lucas Ferreira', username: 'Lucas Ferreira' }]);
     expect(c.comment[0]).toEqual({ text: '@Lucas Ferreira', type: 'tag' });
     expect(c.comment[1]).toEqual({ text: PERGUNTA });
     expect(c.notify_all).toBe(false);
@@ -190,23 +220,25 @@ describe('corpoDaCobranca', () => {
     // Consequência escrita, não descuido: a `tag` marca pelo nome, e o id só
     // existe no registro local. Quem decide se a pessoa certa é marcada é o
     // `username` que veio da varredura.
-    expect(JSON.stringify(corpo([{ id: 101384092, nome: 'Lucas Ferreira' }]))).not.toContain('101384092');
+    expect(
+      JSON.stringify(corpo([{ id: 101384092, nome: 'Lucas Ferreira', username: 'Lucas Ferreira' }])),
+    ).not.toContain('101384092');
   });
 
   it('NÃO manda `assignee`: é campo não medido junto com os blocos', () => {
-    const c = corpo([{ id: 1, nome: 'A' }]) as unknown as Record<string, unknown>;
+    const c = corpo([{ id: 1, nome: 'A', username: 'A' }]) as unknown as Record<string, unknown>;
     expect(Object.keys(c)).not.toContain('assignee');
   });
 
   it('NÃO manda `comment_text`: mandar os dois duplicou a frase na medição', () => {
-    const c = corpo([{ id: 1, nome: 'A' }]) as unknown as Record<string, unknown>;
+    const c = corpo([{ id: 1, nome: 'A', username: 'A' }]) as unknown as Record<string, unknown>;
     expect(Object.keys(c)).not.toContain('comment_text');
   });
 
   it('duas pessoas são dois blocos de menção no MESMO comentário', () => {
     const c = corpo([
-      { id: 1, nome: 'A' },
-      { id: 2, nome: 'B' },
+      { id: 1, nome: 'A', username: 'A' },
+      { id: 2, nome: 'B', username: 'B' },
     ]);
     expect(c.comment.map((b) => b.text)).toEqual(['@A', ', ', '@B', PERGUNTA]);
   });
@@ -261,9 +293,9 @@ describe('o corte é dia LOCAL (armadilha 4)', () => {
           'const agora = new Date(2026, 10, 15, 10, 0, 0).getTime();' +
           'const t = { id: "borda", nome: "borda", spaceId: "900", lista: "l", listaId: "1",' +
           ' folderId: "", status: "to do", tipoDeStatus: "open", venceEmMs: vence,' +
-          ' ehSubtarefa: false, responsaveis: [{ id: 1, nome: "A" }] };' +
+          ' ehSubtarefa: false, responsaveis: [{ id: 1, nome: "A", username: "A" }] };' +
           'const r = m.selecionarVencidas({ tarefas: [t], agoraMs: agora, corteDias: 15, subtarefas: false });' +
-          'process.stdout.write(JSON.stringify(r.map((x) => x.taskId)));' +
+          'process.stdout.write(JSON.stringify(r.candidatas.map((x) => x.taskId)));' +
           '})',
       ],
       {

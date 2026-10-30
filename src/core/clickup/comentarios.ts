@@ -45,13 +45,21 @@
  */
 import { ErroDoClickUp } from './client.ts';
 import type { ClienteClickUp } from './client.ts';
-import type { Responsavel } from './tarefas.ts';
+import type { Mencionavel } from './tarefas.ts';
 
 /** A pergunta, depois das menções. É ela que a pessoa lê na notificação. */
 export const PERGUNTA = ', essa tarefa já foi concluída?';
 
-/** O texto da menção, que **é** a marcação nesta variante: `@` mais o `username`. */
-export const mencaoDe = (p: Responsavel): string => `@${p.nome}`;
+/**
+ * O texto da menção, que **é** a marcação nesta variante: `@` mais o `username`.
+ *
+ * O tipo é `Mencionavel`, e não `Responsavel`, de propósito: o `nome` de um
+ * responsável cai em `id 101` quando a API não traz `username`, e `@id 101` sai
+ * como comentário publicado que não marca ninguém — irreversível. Quem não tem
+ * `username` é descartado na seleção (`cobranca.ts`), e aqui o compilador é que
+ * garante que ninguém reintroduz o `nome` de queda.
+ */
+export const mencaoDe = (p: Mencionavel): string => `@${p.username}`;
 
 /**
  * O corpo do `POST`, puro e testável — `unknown` porque o que sai daqui é
@@ -66,7 +74,7 @@ export const mencaoDe = (p: Responsavel): string => `@${p.nome}`;
  * `@` mais o nome, o que faz do `username` da varredura a única coisa que decide
  * se a pessoa certa é marcada.
  */
-export function corpoDaCobranca(pessoas: readonly Responsavel[]): unknown {
+export function corpoDaCobranca(pessoas: readonly Mencionavel[]): unknown {
   const blocos: { text: string; type?: string }[] = [];
   pessoas.forEach((p, i) => {
     if (i > 0) blocos.push({ text: ', ' });
@@ -110,18 +118,23 @@ export interface ResultadoDaCobranca {
 export async function postarComentario(opcoes: {
   readonly cliente: ClienteClickUp;
   readonly taskId: string;
-  readonly pessoas: readonly Responsavel[];
+  readonly pessoas: readonly Mencionavel[];
   /** Conferir a menção com um `GET` quando o `POST` não ecoar os blocos. */
   readonly conferir?: boolean | undefined;
 }): Promise<ResultadoDaCobranca> {
   const mencoes = opcoes.pessoas.map(mencaoDe);
 
   let resposta: Record<string, unknown>;
+  // O status vem **observado**, não assumido: `cobrancas.http` é coluna de
+  // procedência append-only, e um `201` gravado como `200` é incorrigível depois.
+  let status: number;
   try {
-    resposta = await opcoes.cliente.post<Record<string, unknown>>(
+    const r = await opcoes.cliente.postComStatus<Record<string, unknown>>(
       `/task/${opcoes.taskId}/comment`,
       corpoDaCobranca(opcoes.pessoas),
     );
+    resposta = r.dados;
+    status = r.status;
   } catch (erro) {
     if (erro instanceof ErroDoClickUp) {
       return {
@@ -140,18 +153,29 @@ export async function postarComentario(opcoes: {
   let resolvida = mencaoEcoada(resposta['comment'], mencoes);
 
   if (resolvida === undefined && opcoes.conferir === true) {
-    const lido = await opcoes.cliente.get<{ comments?: readonly Record<string, unknown>[] }>(
-      `/task/${opcoes.taskId}/comment`,
-    );
-    const nosso = (lido.comments ?? []).find((c) => texto(c['id']) === commentId);
-    resolvida = mencaoEcoada(nosso?.['comment'], mencoes);
+    // **A conferência é best-effort, e isso não é desleixo.** Neste ponto o
+    // comentário JÁ está publicado: deixar a exceção subir faria a borda não
+    // registrar a cobrança em `cobrancas` — e tarefa comentada sem linha no
+    // registro volta para a fila e é cobrada outra vez, que é exatamente o dano
+    // que o teto de uma por tarefa existe para impedir. Falha aqui vira
+    // `mencaoResolvida: undefined`, que é "não conferido" — o mesmo valor de
+    // quem não pediu conferência nenhuma.
+    try {
+      const lido = await opcoes.cliente.get<{ comments?: readonly Record<string, unknown>[] }>(
+        `/task/${opcoes.taskId}/comment`,
+      );
+      const nosso = (lido.comments ?? []).find((c) => texto(c['id']) === commentId);
+      resolvida = mencaoEcoada(nosso?.['comment'], mencoes);
+    } catch {
+      resolvida = undefined;
+    }
   }
 
   return {
     estado: 'ok',
     commentId,
     mencaoResolvida: resolvida,
-    http: 200,
+    http: status,
     erro: undefined,
   };
 }

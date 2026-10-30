@@ -20,7 +20,7 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { criarCliente } from '../src/core/clickup/client.ts';
+import { criarCliente, ErroDoClickUp } from '../src/core/clickup/client.ts';
 import { postarComentario } from '../src/core/clickup/comentarios.ts';
 import { TETO_DE_PAGINAS } from '../src/core/clickup/tarefas.ts';
 import { ehErroEsperado } from '../src/core/erros.ts';
@@ -53,8 +53,12 @@ interface Crua {
 function crua(partes: Partial<Crua> & { readonly id: string }): Crua {
   return {
     name: `tarefa ${partes.id}`,
-    // Vencida em 01/10, há 45 dias: atrasada em qualquer corte destes testes.
-    due_date: String(dia(2026, 9, 1)),
+    // Vencida em 25/10, há 21 dias: atrasada em qualquer corte destes testes **e**
+    // dentro da janela padrão de leitura (30 dias). A fixture antiga vencia há 45
+    // dias e só voltava porque o `clienteDeTarefas` ignora os filtros de
+    // servidor — da API real ela não viria, e o caso passava afirmando o que não
+    // aconteceria em produção.
+    due_date: String(dia(2026, 9, 25)),
     status: { status: 'to do', type: 'open' },
     space: { id: SPACE },
     list: { id: LISTA, name: 'Produção' },
@@ -80,6 +84,30 @@ function clienteDeTarefas(tarefas: readonly Crua[], opcoes: { readonly ultima?: 
     const pagina = Number(new URL(`http://x${caminho}`).searchParams.get('page') ?? 0);
     const fatia = tarefas.slice(pagina * 100, (pagina + 1) * 100);
     return { tasks: fatia, last_page: opcoes.ultima === false ? false : fatia.length < 100 };
+  });
+}
+
+/**
+ * O mesmo cliente, mas **respeitando `due_date_gt`/`due_date_lt`** — que é o que
+ * a API real faz.
+ *
+ * Ele existe porque o `clienteDeTarefas` ignora os filtros de servidor de
+ * propósito, e sob ele a janela de leitura some como variável: a versão anterior
+ * da fórmula (`max(30, corte)`) punha o piso da leitura no mesmo dia que o corte
+ * da seleção e devolvia ZERO candidatas a partir de `corte: 30` — e nenhum teste
+ * que ignorasse a janela conseguiria ver isso.
+ */
+function clienteComJanela(tarefas: readonly Crua[]) {
+  return clienteFalso((caminho, metodo) => {
+    if (caminho === '/team' || caminho.startsWith('/team?')) return { teams: [{ id: '9013' }] };
+    if (caminho.includes('/comment')) {
+      return metodo === 'POST' ? { id: 'novo-comentario' } : { comments: [] };
+    }
+    const q = new URL(`http://x${caminho}`).searchParams;
+    const de = Number(q.get('due_date_gt'));
+    const ate = Number(q.get('due_date_lt'));
+    const dentro = tarefas.filter((t) => Number(t.due_date) > de && Number(t.due_date) < ate);
+    return { tasks: dentro, last_page: true };
   });
 }
 
@@ -221,14 +249,56 @@ describe('o `corte` estica a janela, e o teto recusa', () => {
     expect(comoTexto(r)).toMatch(/vencida há exatamente 15 dias não entra, só a partir de 16 dias/);
   });
 
-  it('`corte: 60` afirma a janela de 60 dias, e não a de 30', async () => {
-    const antiga = crua({ id: 'antiga', due_date: String(dia(2026, 8, 20)) });
-    const cliente = clienteDeTarefas([antiga]);
-    const r = await cobranca(contexto(cliente, banco.db), { selo: 'teste', corte: 60 });
+  it('a janela de leitura é `corte` + 30, e NÃO `max(30, corte)`', async () => {
+    // `max(30, corte)` punha o piso da leitura no mesmo dia que o corte da
+    // seleção: a varredura só trazia o que venceu DEPOIS do começo da janela, a
+    // seleção só guardava o que venceu ANTES do corte, e a partir de `corte: 30`
+    // as duas condições eram mutuamente exclusivas — zero candidatas, qualquer
+    // que fosse o acervo. O cliente aqui respeita a janela, que é o que faz este
+    // caso ver a diferença.
+    const cliente = clienteComJanela([crua({ id: 'ha-45-dias', due_date: String(dia(2026, 9, 1)) })]);
+    const r = await cobranca(contexto(cliente, banco.db), { selo: 'teste', corte: 30 });
     expect(r.janela_dias).toBe(60);
+    expect(r.candidatas.map((x) => x.task_id)).toEqual(['ha-45-dias']);
+  });
+
+  it('`corte: 60` lê 90 dias para trás: corte maior quer janela maior', async () => {
+    const antiga = crua({ id: 'antiga', due_date: String(dia(2026, 8, 20)) });
+    const cliente = clienteComJanela([antiga]);
+    const r = await cobranca(contexto(cliente, banco.db), { selo: 'teste', corte: 60 });
+    expect(r.janela_dias).toBe(90);
     expect(r.corte_dias).toBe(60);
-    // Vencida há 56 dias: dentro da janela de 60, fora do corte de 60.
+    // Vencida há 56 dias: foi LIDA (está na janela de 90), e ficou fora do corte
+    // de 60 — que é a diferença entre "não entrou" e "não foi nem lida".
+    expect(r.lidas).toBe(1);
     expect(r.candidatas).toEqual([]);
+  });
+
+  it('`janela_dias` alarga a leitura, e o texto diz o que a janela não alcança', async () => {
+    // Vencida há 100 dias: fora da janela padrão (30), dentro de uma de 120.
+    const muitoAntiga = crua({ id: 'centenaria', due_date: String(dia(2026, 7, 7)) });
+    const cliente = clienteComJanela([muitoAntiga]);
+
+    const padrao = await cobranca(contexto(cliente, banco.db), { selo: 'teste' });
+    expect(padrao.janela_dias).toBe(30);
+    expect(padrao.candidatas).toEqual([]);
+    // O silêncio é o modo de falha, então o texto fala dele.
+    expect(comoTexto(padrao)).toMatch(/vencida há mais de 30 dias NÃO foi lida/i);
+
+    const larga = await cobranca(contexto(cliente, banco.db), { selo: 'teste', janela_dias: 120 });
+    expect(larga.candidatas.map((x) => x.task_id)).toEqual(['centenaria']);
+  });
+
+  it('janela menor ou igual ao corte é RECUSA, não zero candidatas em silêncio', async () => {
+    const texto = await frase(() =>
+      cobranca(contexto(clienteComJanela([crua({ id: 'a' })]), banco.db), {
+        selo: 'teste',
+        corte: 30,
+        janela_dias: 30,
+      }),
+    );
+    expect(texto).toMatch(/não alcança nada vencido há mais de 30 dias/);
+    expect(texto).toMatch(/janela_dias` maior que 30/);
   });
 
   it('`corte` acima de 90 é recusa, e a frase manda para a dash de status', async () => {
@@ -237,6 +307,22 @@ describe('o `corte` estica a janela, e o teto recusa', () => {
     );
     expect(texto).toMatch(/passa do teto de 90/);
     expect(texto).toMatch(/acervo histórico/);
+  });
+
+  it('a recusa do teto conta o recorte de verdade, e manda estreitar a JANELA', async () => {
+    // Dois defeitos da mesma frase: ela interpolava `spaceIds.length` sempre, e
+    // os recortes por lista da 4d passam `spaceIds: []` — dava "6 páginas para 0
+    // space(s)", que se lê como defeito na mensagem que explica a recusa. E a
+    // dica mandava aumentar o `corte`, que ALARGA a janela e pede mais páginas.
+    const muitas = Array.from({ length: 100 * (TETO_DE_PAGINAS + 1) }, (_, i) => crua({ id: `t${i}` }));
+    const cliente = clienteDeTarefas(muitas, { ultima: false });
+    const texto = await frase(() =>
+      cobranca(contexto(cliente, banco.db, [{ tipo: 'list', id: LISTA }]), { destino: `list:${LISTA}` }),
+    );
+    expect(texto).toContain('1 lista(s)');
+    expect(texto).not.toContain('0 space(s)');
+    expect(texto).toMatch(/`janela_dias` menor/);
+    expect(texto).toMatch(/`corte` maior ALARGA a janela/);
   });
 
   it('acervo grande: a recusa do teto de páginas cita o RECORTE pedido', async () => {
@@ -311,7 +397,7 @@ describe('a prévia e o contrato de escrita', () => {
     expect(texto).toContain('teste');
     expect(texto).toContain('lista Produção');
     expect(texto).toContain('@Lucas Ferreira');
-    expect(texto).toMatch(/há 45 dia\(s\)/);
+    expect(texto).toMatch(/há 21 dia\(s\)/);
     // Com o padrão 0, a frase do limite estrito fala do HOJE — que é o que
     // alguém olhando a lista pergunta primeiro.
     expect(texto).toMatch(/O corte é ESTRITO e em dia local: o que vence HOJE não entra/);
@@ -431,6 +517,75 @@ describe('cobrar de verdade (com cliente falso)', () => {
   });
 });
 
+describe('o que foi publicado fica registrado, mesmo quando a conferência falha', () => {
+  it('`GET` de conferência que falha NÃO perde o registro do comentário publicado', async () => {
+    // O comentário já saiu quando a conferência roda. Exceção subindo daqui
+    // fazia a borda não gravar `cobrancas` — e tarefa comentada sem linha no
+    // registro volta para a fila e é cobrada OUTRA vez, que é o dano que o teto
+    // de uma por tarefa existe para impedir.
+    let posts = 0;
+    const cliente = clienteFalso((caminho, metodo) => {
+      if (caminho === '/team' || caminho.startsWith('/team?')) return { teams: [{ id: '9013' }] };
+      if (caminho.includes('/comment')) {
+        if (metodo === 'POST') {
+          posts += 1;
+          return { id: 'c1' };
+        }
+        throw new ErroDoClickUp('o ClickUp respondeu 500 em GET /comment.', undefined, { status: 500 });
+      }
+      return { tasks: [crua({ id: 'a' })], last_page: true };
+    });
+    const c = contexto(cliente, banco.db);
+    const previa = await cobranca(c, { selo: 'teste', conferir_no_clickup: true });
+    const feito = await cobranca(c, {
+      selo: 'teste',
+      conferir_no_clickup: true,
+      confirmar: true,
+      plan_hash: previa.plan_hash,
+    });
+
+    // A rodada não se perde, e o estado é `ok`: o POST deu certo.
+    expect(feito.cobradas).toBe(1);
+    expect(feito.candidatas[0]?.estado).toBe('ok');
+    // "Não conferido" — que é diferente de "não resolveu".
+    expect(feito.candidatas[0]?.mencao_resolvida).toBeUndefined();
+    expect(banco.db.prepare('SELECT task_id, mencao_resolvida FROM cobrancas').get()).toMatchObject({
+      task_id: 'a',
+      mencao_resolvida: null,
+    });
+
+    // E a segunda rodada não cobra de novo: o teto valeu porque a linha existe.
+    const depois = await cobranca(c, { selo: 'teste' });
+    expect(depois.total_de_candidatas).toBe(0);
+    expect(posts).toBe(1);
+  });
+
+  it('a ressalva do registro LOCAL aparece mesmo com `conferir_no_clickup: true`', async () => {
+    // Ela estava gateada em `!mencao_conferida`, então a única chamada que se
+    // anunciava olhando fora do registro local era justamente a que parava de
+    // avisar que não olhou — e `conferir_no_clickup` confere a MENÇÃO depois de
+    // comentar, nunca cobrança feita por outra pessoa.
+    const r = await cobranca(contexto(clienteDeTarefas([crua({ id: 'a' })]), banco.db), {
+      selo: 'teste',
+      conferir_no_clickup: true,
+    });
+    expect(r.mencao_conferida).toBe(true);
+    expect(comoTexto(r)).toMatch(/O registro de cobrança é LOCAL/);
+  });
+
+  it('a tarefa cujo responsável não tem `username` é PULADA, não cobrada por id', async () => {
+    const cliente = clienteDeTarefas([
+      { ...crua({ id: 'anonima' }), assignees: [{ id: 101 } as never] },
+      crua({ id: 'com-nome' }),
+    ]);
+    const r = await cobranca(contexto(cliente, banco.db), { selo: 'teste' });
+
+    expect(r.candidatas.map((x) => x.task_id)).toEqual(['com-nome']);
+    expect(r.puladas[0]).toMatchObject({ task_id: 'anonima' });
+    expect(r.puladas[0]?.motivo).toMatch(/username/);
+  });
+});
+
 describe('o POST da cobrança não repete (§8.8)', () => {
   it('5xx fica `incerto` e é tentado UMA vez', async () => {
     const { buscador, chamadas } = buscadorDeRoteiro([() => resposta({ err: 'boom' }, 500)]);
@@ -438,7 +593,7 @@ describe('o POST da cobrança não repete (§8.8)', () => {
     const r = await postarComentario({
       cliente,
       taskId: 'a',
-      pessoas: [{ id: 101, nome: 'Lucas Ferreira' }],
+      pessoas: [{ id: 101, nome: 'Lucas Ferreira', username: 'Lucas Ferreira' }],
     });
 
     expect(chamadas()).toBe(1);
@@ -447,13 +602,27 @@ describe('o POST da cobrança não repete (§8.8)', () => {
     expect(r.commentId).toBeUndefined();
   });
 
+  it('o `http` gravado é o STATUS observado, não um 200 fixo', async () => {
+    // `cobrancas.http` é coluna de procedência append-only: um `201` gravado
+    // como `200` é incorrigível depois.
+    const { buscador } = buscadorDeRoteiro([() => resposta({ id: 'c1' }, 201)]);
+    const cliente = criarCliente({ token: 'x', buscador, relogio: relogioFalso() });
+    const r = await postarComentario({
+      cliente,
+      taskId: 'a',
+      pessoas: [{ id: 101, nome: 'Lucas Ferreira', username: 'Lucas Ferreira' }],
+    });
+    expect(r.estado).toBe('ok');
+    expect(r.http).toBe(201);
+  });
+
   it('4xx é `erro`: não postou nada, e a tarefa continua nunca cobrada', async () => {
     const { buscador } = buscadorDeRoteiro([() => resposta({ err: 'não achou' }, 404)]);
     const cliente = criarCliente({ token: 'x', buscador, relogio: relogioFalso() });
     const r = await postarComentario({
       cliente,
       taskId: 'a',
-      pessoas: [{ id: 101, nome: 'Lucas Ferreira' }],
+      pessoas: [{ id: 101, nome: 'Lucas Ferreira', username: 'Lucas Ferreira' }],
     });
     expect(r.estado).toBe('erro');
     expect(r.http).toBe(404);
