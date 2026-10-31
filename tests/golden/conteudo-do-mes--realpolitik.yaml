@@ -29,7 +29,6 @@ tasks:
   - name: Design
     assignee_names:
     - Gabriela Leal
-    - Gabriel Ribeiro
     subtasks: []
     checklists: []
   - name: Postagem
@@ -48,7 +47,6 @@ tasks:
   - name: Design
     assignee_names:
     - Gabriela Leal
-    - Gabriel Ribeiro
     subtasks: []
     checklists: []
   - name: Postagem
