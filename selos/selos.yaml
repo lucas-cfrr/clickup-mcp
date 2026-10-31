@@ -55,7 +55,6 @@ realpolitik:
       - { id: 101321642, nome: Miguel Moraes, rotulo: Miguel Morae }
     Design:
       - { id: 101372635, nome: Gabriela de Moraes Leal, rotulo: Gabriela Leal }
-      - { id: 101321593, nome: Gabriel Ribeiro }
     Edicao:
       - { id: 101321608, nome: Caue Demarchi, rotulo: Caue }
     Postagem:
