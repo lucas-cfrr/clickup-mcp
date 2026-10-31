@@ -28,7 +28,7 @@ tasks:
     checklists: []
   - name: Design
     assignee_names:
-    - Pollyana
+    - Vitor Gomes
     subtasks: []
     checklists: []
   - name: Postagem
@@ -46,7 +46,7 @@ tasks:
     checklists: []
   - name: Design
     assignee_names:
-    - Pollyana
+    - Vitor Gomes
     subtasks: []
     checklists: []
   - name: Postagem
