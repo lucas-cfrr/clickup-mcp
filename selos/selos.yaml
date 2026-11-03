@@ -88,6 +88,7 @@ timeless:
   space_padrao: '90177808978'
   destinos:
     videos-youtube: 'folder:901711684579'
+    posts-instagram: 'folder:901711684578'
   grade:
     Copy:
       - { id: 101372808, nome: Arthur Dullius, rotulo: Arthur }
