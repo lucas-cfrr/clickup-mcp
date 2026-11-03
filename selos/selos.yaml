@@ -48,6 +48,7 @@ realpolitik:
   space_padrao: '90177808971'
   destinos:
     videos-youtube: 'folder:901711684552'
+    posts-instagram: 'folder:901711684553'
   grade:
     Copy:
       - { id: 101321615, nome: Gustavo Sanches Moreira Osório, rotulo: Gustavo Sanches }
