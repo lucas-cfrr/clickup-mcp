@@ -107,6 +107,7 @@ psicologia:
   space_padrao: '90177808977'
   destinos:
     videos-youtube: 'folder:901711684570'
+    posts-instagram: 'folder:901711684571'
   grade:
     Copy:
       - { id: 101321615, nome: Gustavo Sanches Moreira Osório, rotulo: Gustavo Sanches }
