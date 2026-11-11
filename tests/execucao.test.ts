@@ -235,20 +235,20 @@ describe('aplicar assíncrono e status (3b.4)', () => {
     expect(erro.message).toContain('`plan_hash` não corresponde');
   });
 
-  it('destino fora da allowlist recusa', async () => {
+  it('destino malformado recusa', async () => {
     const { cliente } = clickUpFalso();
     const erro = await pegarErroAsync(async () =>
       aplicar(contexto(cliente), {
         template: 'videos-youtube',
         selo: 'logos',
         start: START,
-        destino: 'space:111',
+        destino: 'lista:111',
         plan_hash: hashDe('videos-youtube', 'logos'),
         confirmar: true,
         aguardar_segundos: 0,
       }),
     );
-    expect((erro as ErroEsperado).frase).toContain('CLICKUP_WRITE_SCOPE');
+    expect((erro as ErroEsperado).frase).toContain('list:<id>');
   });
 
   it('sem token, recusa dizendo onde pôr o token', async () => {

@@ -36,7 +36,7 @@ import { lerCacheDeMembros } from '../../core/clickup/membros.ts';
 import { ErroEsperado } from '../../core/erros.ts';
 import { type EspecAvulsa, type TarefaAvulsa, templateDaEspec } from '../../core/plano/avulso.ts';
 import { custoDoPlano } from '../../core/plano/custo.ts';
-import { exigirDestinoPermitido } from '../../core/plano/destino.ts';
+import { parsearDestino } from '../../core/plano/destino.ts';
 import { canonico, planHash } from '../../core/plano/hash.ts';
 import { montarPlano } from '../../core/plano/montar.ts';
 import { resolverUsuarios } from '../../core/selos/nomes.ts';
@@ -121,9 +121,7 @@ export const ENTRADA_AVULSO = {
     .string()
     .describe(
       'Onde criar: `list:<id>` põe as tarefas numa lista que JÁ existe (o caso comum de uma tarefa ' +
-        'avulsa); `space:<id>` ou `folder:<id>` criam uma lista nova, e aí `lista` é obrigatório. ' +
-        'Conferido contra a allowlist de escrita, que é literal: `space:X` liberado NÃO autoriza ' +
-        '`list:Y` dentro de X.',
+        'avulsa); `space:<id>` ou `folder:<id>` criam uma lista nova, e aí `lista` é obrigatório.',
     ),
   lista: z
     .string()
@@ -254,7 +252,7 @@ export async function planejarAvulso(c: Contexto, args: ArgumentosDeAvulso): Pro
   // resolver nome de pessoa: é a recusa mais barata e a que mais confunde quando
   // aparece por último. Aqui não há a assimetria do `planejar` (digitado recusa,
   // padrão avisa): o destino de um avulso é sempre digitado.
-  const destino = exigirDestinoPermitido(c.ambiente, args.destino);
+  const destino = parsearDestino(args.destino);
 
   // Os nomes de pessoa são resolvidos AQUI, e não no núcleo, porque o cache de
   // membros é banco e `src/core/` não o conhece (check:core). O que desce é

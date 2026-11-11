@@ -10,8 +10,8 @@
  *    em vez de silencioso;
  * 2. **a origem**, que viaja no estruturado e no texto — é a única frase que diz
  *    onde a lista nasceu num `aplicar` sem `destino`;
- * 3. **a allowlist**, que o padrão NÃO atalha: o valor resolvido do cadastro
- *    passa pela mesma guarda do digitado.
+ * 3. **a forma**: o valor resolvido do cadastro passa pelo mesmo `parsearDestino`
+ *    do digitado.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -97,15 +97,7 @@ describe('o `planejar` sem `destino`', () => {
 
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  /** A allowlist tem os dois, para o padrão não ser recusado pela guarda. */
-  const amb = () =>
-    ambienteDeTeste({
-      caminhoDoCadastro: caminho,
-      escopoDeEscrita: [
-        { tipo: 'space', id: SPACE_DO_SELO },
-        { tipo: 'folder', id: '901800000001' },
-      ],
-    });
+  const amb = () => ambienteDeTeste({ caminhoDoCadastro: caminho });
 
   const plano = (destino?: string) =>
     planejar({
@@ -141,43 +133,6 @@ describe('o `planejar` sem `destino`', () => {
 
   it('destino igual ao padrão não gera aviso nenhum', () => {
     expect(plano(FOLDER_DO_INSTAGRAM).avisos.some((a) => a.includes('difere do padrão'))).toBe(false);
-  });
-
-  /** A allowlist sem o folder do cadastro: é o host padrão, sem WRITE_SCOPE. */
-  const estreito = () =>
-    ambienteDeTeste({
-      caminhoDoCadastro: caminho,
-      escopoDeEscrita: [{ tipo: 'space', id: SPACE_DO_SELO }],
-    });
-
-  it('padrão fora da allowlist AVISA em vez de recusar — planejar não escreve', () => {
-    // A assimetria é a decisão: recusar aqui quebraria planejar inteiro para
-    // quem não configurou CLICKUP_WRITE_SCOPE, que é o padrão documentado. Quem
-    // recusa é o `aplicar`; o aviso é o que faz isso aparecer agora.
-    const s = planejar({
-      ambiente: estreito(),
-      template: 'posts-instagram',
-      selo: 'logos',
-      start: '2026-11-01',
-    });
-
-    expect(s.destino).toBe(FOLDER_DO_INSTAGRAM);
-    const aviso = s.avisos.find((a) => a.includes('fora da allowlist'));
-    expect(aviso).toContain('`aplicar` vai recusar');
-    expect(aviso).toContain('CLICKUP_WRITE_SCOPE');
-  });
-
-  it('mas destino DIGITADO fora da allowlist recusa na hora, como desde a 3a.5', () => {
-    const erro = pegarErro(() =>
-      planejar({
-        ambiente: estreito(),
-        template: 'posts-instagram',
-        selo: 'logos',
-        start: '2026-11-01',
-        destino: 'folder:901800000077',
-      }),
-    );
-    expect(erro.message).toContain('não é permitido por este processo');
   });
 
   it('selo sem padrão nenhum planeja sem destino — planejar não exige um', () => {
@@ -265,7 +220,7 @@ describe('o delta `definir_destino_do_template`', () => {
     }
   });
 
-  it('destino fora da allowlist deste processo AVISA, e o cadastro vale', () => {
+  it('qualquer destino de forma válida é cadastrado, sem aviso de allowlist', () => {
     const banco = bancoDeTeste();
     try {
       const s = definirDestino(
@@ -274,11 +229,8 @@ describe('o delta `definir_destino_do_template`', () => {
         'posts-instagram',
         FOLDER_DO_INSTAGRAM,
       );
-      // Avisa porque a allowlist é do host de quem roda, e o cadastro é da
-      // equipe — recusar impediria cadastrar produção de uma máquina de teste.
       expect(s.mudou).toBe(true);
-      expect(s.fora_da_allowlist).toBe(true);
-      expect(textoDoDestino(s)).toContain('fora da allowlist de escrita DESTE processo');
+      expect(textoDoDestino(s)).not.toContain('allowlist');
       expect(lerSelos(amb())['novo']?.destinos?.['posts-instagram']).toBe(FOLDER_DO_INSTAGRAM);
     } finally {
       banco.fechar();

@@ -19,7 +19,6 @@
  * processo filho, e esse ambiente é decisão da borda — foi um `GIT_DIR` herdado
  * apontando para outro repositório que custou a tarefa 1.3 (§4.4).
  */
-import type { Destino } from './plano/destino.ts';
 
 export interface Ambiente {
   /** A raiz do repo, de onde saem `selos/` e `templates/` (B1b). */
@@ -30,8 +29,6 @@ export interface Ambiente {
   readonly diretorioDeTemplates: string;
   readonly caminhoDoBanco: string;
   readonly diretorioDeBackups: string;
-  /** A allowlist de escrita (§7.2), já parseada e validada. */
-  readonly escopoDeEscrita: readonly Destino[];
   /** Requisições por minuto que o balde sustenta, já validado contra o teto. */
   readonly ritmoPorMinuto: number;
   /** A frase de §2.3, que toda recusa de escrita repete — tem o caminho dentro. */

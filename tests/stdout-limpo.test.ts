@@ -152,9 +152,9 @@ describe('stdout pertence ao protocolo', () => {
     const chamada = respostas.find((r) => r.id === 3);
     const texto = chamada?.result?.content?.[0]?.text ?? '';
 
-    // O texto sozinho carrega a resposta inteira: token, destino e host.
+    // O texto sozinho carrega a resposta inteira: token e host.
     expect(texto).toMatch(/Token:/);
-    expect(texto).toMatch(/Escrita permitida em:/);
+    expect(texto).not.toMatch(/Escrita permitida em:/);
     expect(texto).toMatch(/Host: claude-code/);
   }, 10_000);
 });
@@ -218,10 +218,14 @@ describe('verificações de boot', () => {
     expect(stderr).not.toMatch(/at Object\.|at Module\./); // frase, não stack trace
   }, 10_000);
 
-  it('CLICKUP_WRITE_SCOPE malformado derruba o boot', async () => {
-    const { codigo, stderr } = await subir({ CLICKUP_WRITE_SCOPE: 'lista:999' });
-    expect(codigo).toBe(1);
-    expect(stderr).toMatch(/space:<id>, folder:<id> ou list:<id>/);
+  it('CLICKUP_WRITE_SCOPE setado não derruba o boot: sobe e AVISA em stderr', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'clickup-mcp-boot-escopo-'));
+    const { codigo, stderr } = await subir({ XDG_CONFIG_HOME: dir, CLICKUP_WRITE_SCOPE: 'lista:999' });
+    rmSync(dir, { recursive: true, force: true });
+
+    expect(codigo).not.toBe(1);
+    expect(stderr).toMatch(/CLICKUP_WRITE_SCOPE não tem mais efeito/);
+    expect(stderr).toMatch(/clickup-mcp no ar/);
   }, 10_000);
 
   it('AUSÊNCIA de token não derruba o boot: a leitura continua possível', async () => {

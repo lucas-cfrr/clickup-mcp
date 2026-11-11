@@ -6,9 +6,8 @@
  *
  * 1. **Sem recorte é recusa**, e os dois recortes juntos também. Não existe
  *    chamada ampla por omissão numa ferramenta que notifica gente.
- * 2. **A allowlist é literal** (4c): `space:X` liberado não autoriza `list:Y`
- *    dentro de `X`, e a prévia passa pela MESMA recusa que a escrita — prévia
- *    que lista o que `cobrar` vai negar é prévia que promete o que não cumpre.
+ * 2. **A prévia passa pelo MESMO recorte que a escrita** — prévia que lista o
+ *    que `cobrar` não vai fazer é prévia que promete o que não cumpre.
  * 3. **Uma cobrança por tarefa, para sempre**, com `incerto` consumindo o teto.
  * 4. **`max_cobrancas` recusa, não corta.** E a frase da recusa diz quantas
  *    casaram e como estreitar.
@@ -29,7 +28,7 @@ import type { Contexto } from '../src/mcp/tools/consultar_status.ts';
 import { ambienteDeTeste, bancoDeTeste, inserirCobranca } from './ajuda.ts';
 import { buscadorDeRoteiro, clienteFalso, resposta, relogioFalso } from './ajuda-clickup.ts';
 
-/** O space do selo `teste`, que é também o único destino liberado por padrão. */
+/** O space do selo `teste`, que é o space do cadastro. */
 const SPACE = '90177957205';
 const LISTA = '777';
 const OUTRA_LISTA = '888';
@@ -113,13 +112,9 @@ function clienteComJanela(tarefas: readonly Crua[]) {
 
 let banco: ReturnType<typeof bancoDeTeste>;
 
-const contexto = (cliente: unknown, db: DatabaseSync, escopo?: readonly { tipo: string; id: string }[]) =>
+const contexto = (cliente: unknown, db: DatabaseSync) =>
   ({
-    ambiente: ambienteDeTeste(
-      escopo === undefined
-        ? {}
-        : { escopoDeEscrita: escopo as { tipo: 'space' | 'folder' | 'list'; id: string }[] },
-    ),
+    ambiente: ambienteDeTeste(),
     db,
     cliente: cliente as Contexto['cliente'],
     tokenFp: 'fp-de-teste',
@@ -172,24 +167,19 @@ describe('o recorte: destino OU selo, exatamente um', () => {
   });
 });
 
-describe('a allowlist é a da 4c, e literal', () => {
-  it('`list:Y` é recusado quando o liberado é `space:X` — mesmo com Y dentro de X', async () => {
-    const texto = await frase(() =>
-      cobranca(contexto(clienteDeTarefas([]), banco.db), { destino: `list:${LISTA}` }),
-    );
-    expect(texto).toMatch(/não é permitido por este processo/);
-    expect(texto).toContain(`space:${SPACE}`);
+describe('o destino não tem allowlist', () => {
+  it('`list:Y` é aceito sem nenhuma configuração de escrita', async () => {
+    const r = await cobranca(contexto(clienteDeTarefas([crua({ id: 'a' })]), banco.db), {
+      destino: `list:${LISTA}`,
+    });
+    expect(r.candidatas.map((x) => x.task_id)).toEqual(['a']);
   });
 
-  it('a PRÉVIA passa pela mesma recusa que a escrita', async () => {
-    // Quem chama `planejar_cobranca` chega aqui com `confirmar: false`.
+  it('forma inválida continua recusada, dizendo as formas aceitas', async () => {
     const texto = await frase(() =>
-      cobranca(contexto(clienteDeTarefas([]), banco.db), {
-        destino: `list:${LISTA}`,
-        confirmar: false,
-      }),
+      cobranca(contexto(clienteDeTarefas([]), banco.db), { destino: 'lista:123' }),
     );
-    expect(texto).toMatch(/não é permitido/);
+    expect(texto).toContain('list:<id>');
   });
 });
 
@@ -199,7 +189,7 @@ describe('`list:X` cobra só as tarefas daquela lista', () => {
       crua({ id: 'dentro' }),
       crua({ id: 'fora', list: { id: OUTRA_LISTA, name: 'Outra' } }),
     ]);
-    const r = await cobranca(contexto(cliente, banco.db, [{ tipo: 'list', id: LISTA }]), {
+    const r = await cobranca(contexto(cliente, banco.db), {
       destino: `list:${LISTA}`,
     });
     expect(r.candidatas.map((x) => x.task_id)).toEqual(['dentro']);
@@ -207,7 +197,7 @@ describe('`list:X` cobra só as tarefas daquela lista', () => {
 
   it('o recorte vai também na query, para o servidor filtrar antes de paginar', async () => {
     const cliente = clienteDeTarefas([crua({ id: 'dentro' })]);
-    await cobranca(contexto(cliente, banco.db, [{ tipo: 'list', id: LISTA }]), {
+    await cobranca(contexto(cliente, banco.db), {
       destino: `list:${LISTA}`,
     });
     const varredura = cliente.caminhos.find((c) => c.includes('/task?')) ?? '';
@@ -221,7 +211,7 @@ describe('`list:X` cobra só as tarefas daquela lista', () => {
       crua({ id: 'na-pasta', folder: { id: '555' } }),
       crua({ id: 'noutra-pasta', folder: { id: '556' } }),
     ]);
-    const r = await cobranca(contexto(cliente, banco.db, [{ tipo: 'folder', id: '555' }]), {
+    const r = await cobranca(contexto(cliente, banco.db), {
       destino: 'folder:555',
     });
     expect(r.candidatas.map((x) => x.task_id)).toEqual(['na-pasta']);
@@ -316,9 +306,7 @@ describe('o `corte` estica a janela, e o teto recusa', () => {
     // dica mandava aumentar o `corte`, que ALARGA a janela e pede mais páginas.
     const muitas = Array.from({ length: 100 * (TETO_DE_PAGINAS + 1) }, (_, i) => crua({ id: `t${i}` }));
     const cliente = clienteDeTarefas(muitas, { ultima: false });
-    const texto = await frase(() =>
-      cobranca(contexto(cliente, banco.db, [{ tipo: 'list', id: LISTA }]), { destino: `list:${LISTA}` }),
-    );
+    const texto = await frase(() => cobranca(contexto(cliente, banco.db), { destino: `list:${LISTA}` }));
     expect(texto).toContain('1 lista(s)');
     expect(texto).not.toContain('0 space(s)');
     expect(texto).toMatch(/`janela_dias` menor/);

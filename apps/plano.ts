@@ -327,7 +327,7 @@ function acao(p: Plano): HTMLElement {
         classe: 'cu-fraco',
         texto:
           'Para aplicar é preciso um destino: rode `planejar` de novo com `destino: space:<id>` ' +
-          '(ou `folder:<id>`), que é conferido contra a allowlist de escrita.',
+          '(ou `folder:<id>`).',
       }),
     );
     return bloco;

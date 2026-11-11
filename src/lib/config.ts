@@ -5,7 +5,6 @@ import { dirname, join } from 'node:path';
 import type { Ambiente } from '../core/ambiente.ts';
 import { ritmoConfigurado } from '../core/clickup/balde.ts';
 import { ErroEsperado } from '../core/erros.ts';
-import type { Destino } from '../core/plano/destino.ts';
 import { caminhoDoArquivoDeSelos } from '../core/selos/arquivo.ts';
 import { diretorioDeTemplates } from '../core/template/arquivo.ts';
 
@@ -85,42 +84,6 @@ export function lerToken(): Token | undefined {
   return { valor, origem: 'arquivo' };
 }
 
-/**
- * A allowlist de destino de escrita (§7.2). **Sem a env, o padrão é só o space
- * de testes** — produção exige configuração explícita no host.
- */
-export const SPACE_DE_TESTES = '90177957205';
-
-export type { Destino };
-
-export function escopoDeEscrita(): readonly Destino[] {
-  const bruto = process.env['CLICKUP_WRITE_SCOPE']?.trim();
-  if (!bruto) return [{ tipo: 'space', id: SPACE_DE_TESTES }];
-
-  const destinos: Destino[] = [];
-  const problemas: string[] = [];
-  for (const parte of bruto
-    .split(',')
-    .map((p) => p.trim())
-    .filter(Boolean)) {
-    const [tipo, id] = parte.split(':');
-    // `list:` entrou na fase 4c, e entra **literal**: `space:X` liberado não
-    // autoriza `list:Y` dentro de `X`. Ver `exigirDestinoPermitido`.
-    if ((tipo !== 'space' && tipo !== 'folder' && tipo !== 'list') || !id) {
-      problemas.push(`'${parte}' não tem a forma space:<id>, folder:<id> ou list:<id>`);
-      continue;
-    }
-    destinos.push({ tipo, id });
-  }
-  if (problemas.length > 0) {
-    throw new ErroEsperado(
-      `CLICKUP_WRITE_SCOPE inválido: ${problemas.join('; ')}.`,
-      'Exemplo: CLICKUP_WRITE_SCOPE=space:90177957205,folder:901234567,list:901234567',
-    );
-  }
-  return destinos;
-}
-
 export function garantirDiretorio(caminho: string): void {
   mkdirSync(caminho, { recursive: true, mode: 0o700 });
 }
@@ -130,8 +93,8 @@ export function garantirDiretorio(caminho: string): void {
  * que `process.env` é lido para configuração; `src/core/` recebe o resultado e
  * a guarda `pnpm check:core` reprova quem voltar a adivinhar.
  *
- * Resolver tudo de uma vez tem uma consequência que vale: `CLICKUP_WRITE_SCOPE`
- * ou `CLICKUP_RATE_LIMIT` escritos errado **falham no boot**, com a frase que diz
+ * Resolver tudo de uma vez tem uma consequência que vale: `CLICKUP_RATE_LIMIT`
+ * escrito errado **falha no boot**, com a frase que diz
  * o conserto, e não na primeira ferramenta que por acaso tocar naquele valor.
  */
 export function resolverAmbiente(): Ambiente {
@@ -142,7 +105,6 @@ export function resolverAmbiente(): Ambiente {
     diretorioDeTemplates: diretorioDeTemplates(raiz),
     caminhoDoBanco: caminhoDoBanco(),
     diretorioDeBackups: diretorioDeBackups(),
-    escopoDeEscrita: escopoDeEscrita(),
     ritmoPorMinuto: ritmoConfigurado(process.env['CLICKUP_RATE_LIMIT']),
     ondePorOToken: ONDE_POR_O_TOKEN,
     envDoProcesso: process.env,

@@ -153,7 +153,7 @@ O que **continua valendo, sem mudança**: o porte 1:1 da lógica pura do `cucli`
 `assignments`, `build_plan`) e o teste de paridade por golden file (§12); o comportamento do cliente
 HTTP (retry, 429 até o `X-RateLimit-Reset`, paginação, `Authorization` **sem** `Bearer`); o teto de
 **100 req/min por token** como restrição de primeira classe, com custo impresso no plano, execução
-assíncrona e retomada (§8); os guardrails `plan_hash` + `dry_run` + allowlist de destino (§7); a
+assíncrona e retomada (§8); os guardrails `plan_hash` + `dry_run` (§7; a allowlist de destino foi retirada em 11/11/2026); a
 avaliação de id × nome do selo, com resolução no cadastro (§4.2); a precedência de variáveis em
 cinco camadas, com a origem declarada no plano (§5.2); e aposentar a escrita do Python para não ter
 duas fontes da verdade.
@@ -659,9 +659,9 @@ Em ordem de importância, e todos em código, não em parágrafo de documentaç�
 1. **O token nunca entra no contexto do modelo.** Não existe ferramenta que o receba ou devolva
    (§2.3). `meu_acesso` responde impressão digital. O log nunca recebe o objeto de token, e dois
    testes procuram `pk_` no registro e no log.
-2. **Allowlist de destino de escrita.** `CLICKUP_WRITE_SCOPE=space:90177957205,folder:…`. Toda
-   escrita resolve o destino **até o space** e recusa fora da lista. **Sem a env, o padrão é só o
-   space de testes `90177957205`** — produção exige configuração explícita no host.
+2. **~~Allowlist de destino de escrita~~ — retirada em 11/11/2026.** Era `CLICKUP_WRITE_SCOPE`, com
+   padrão só no space de testes. Hoje qualquer `space:`/`folder:`/`list:` de forma válida é aceito;
+   a env, se ainda estiver no host, só gera aviso em `stderr`. O freio é `plan_hash` + `confirmar`.
 3. **`plan_hash` obrigatório, amarrado ao token.** `aplicar` só aceita hash devolvido por
    `planejar`, recalcula o plano e exige hash igual; o hash entra na `execucoes`. Amarrar à
    impressão digital do token fecha o caso de o token ter trocado entre revisar e aplicar — com
@@ -1061,7 +1061,7 @@ Sem `scriptedDb`: um teste que grava e relê é mais forte que um que casa a str
 | Token e segredo | Boot recusa arquivo de token com modo mais frouxo que `600`; **nenhum `pk_` em `execucoes`, `execucao_itens`, `chamadas` nem no log**; `meu_acesso` não devolve o valor em nenhum campo. |
 | Registro | `execucoes`/`execucao_itens` gravados inclusive em falha parcial, com os ids criados; append-only recusando `UPDATE`/`DELETE`; a retenção de `chamadas` é a única exceção e está declarada. |
 | **Orçamento de requisições** (§8) | A conta do plano bate com o número de chamadas que o cliente falso recebeu, nos 5 templates; balde com relógio falso **e sobrevivendo a reinício do processo**; `X-RateLimit-Remaining` menor que a conta local **rebaixa** o balde; 429 espera até o `Reset`; `POST` de criação que estourou tempo **não** é repetido cegamente; retomada pula nó com `clickup_id` e não duplica; segunda execução entra na fila em vez de concorrer. |
-| Guardrails | Escrita fora da allowlist recusada; `aplicar` sem `plan_hash` recusado; `plan_hash` de outro token recusado; sem token, escrita recusa com a frase que diz onde pôr o token. |
+| Guardrails | `aplicar` sem `plan_hash` recusado; `plan_hash` de outro token recusado; sem token, escrita recusa com a frase que diz onde pôr o token. |
 | Integração real | **Manual, atrás de flag**, só no space `90177957205`, apagando o que criar. Inclui o contrato dos dois endpoints não documentados (`override_statuses` no `PUT /list/{id}`, `POST /list/{id}/field`), verificados em 19/10/2026. |
 | **Teto de resposta** (§3.6) | Toda ferramenta de lista, no pior caso real (5 selos, um mês de execuções, `posts-instagram` inteiro), responde abaixo do orçamento do host mais restrito — o teste mede os caracteres da resposta e falha acima do limite declarado, em vez de confiar no agregado. |
 | **Host real** | Manual, com lista no `README`: acoplar no **Claude Code**, no **Claude Desktop** e em **um terceiro host** (Cursor ou VS Code), rodar `meu_acesso` → `planejar` → `aplicar` no space de testes, e conferir que a app renderiza onde há suporte e que o **texto** responde igual onde não há (§3.4, §3.5, §3.6). |
@@ -1103,7 +1103,7 @@ resposta e a data — pergunta sem resposta ao lado é o que faz alguém reabrir
 |---|---|---|
 | 1 | **Quem clona o repo, e onde ele mora?** | **B1, decidido em 23/10/2026** (§P1): `lucas-cfrr/clickup-mcp`, privado, **repo único** — `selos/` e `templates/` aqui dentro. O `CLICKUP_DADOS_DIR` deixou de existir. O `master` aceita push direto, com CI obrigatório no PR (B1c) |
 | 2 | **O plano do workspace sobe o teto de 100 req/min?** | **Não** — `x-ratelimit-limit: 100` na resposta real, conferido em 23/10/2026 (B2). O §8.10 não precisa de investimento, e o balde continua lendo o teto de uma env |
-| 3 | **Quais spaces entram na allowlist, e quem decide?** | O padrão é o space de testes `90177957205`, que **existe e responde** (B2). Produção exige `CLICKUP_WRITE_SCOPE` explícito no host — e num MCP local isso significa que cada pessoa muda a sua |
+| 3 | **Quais spaces entram na allowlist, e quem decide?** | **Moot desde 11/11/2026**: a allowlist foi retirada. O space de testes `90177957205` segue existindo e respondendo (B2) |
 | 4 | **Todo mundo tem token com escrita nos spaces dos selos?** | Os dois casos estão implementados: sem token, a escrita recusa com a frase que diz onde pôr o token; sem permissão no destino, o 401 do ClickUp é traduzido em vez de repassado |
 | 5 | **Os selos são os 5 do `equipes.csv` ou os 14 de `core.business_units`?** | Mantida a decisão do v1: cadastro próprio, divergência aceita e documentada. As duas armadilhas de nome continuam valendo — "Logos Editora" é **entidade fiscal, nunca selo**, e o selo de slug `logoseditora` chama-se **Clube de Filosofia**. (E desde o ▲14 há uma terceira: `Logos Publishing` é o Logos **US**, e o selo `logos` deste cadastro é o Logos **BR**) |
 | 6 | **O dashboard Python vai ler o arquivo daqui, e quem faz esse trabalho?** | **Ninguém, e a pergunta morreu** com o **▲16** (28/10/2026): a API Python não será mais usada. O §11.2 fica como porta destrancada |
@@ -1337,7 +1337,50 @@ exatamente o seguro que o §3.4 compra.
 
 ---
 
-## P2. Os dezoito **▲** — onde este plano acrescenta ao escopo
+## P2. Os dezenove **▲** — onde este plano acrescenta ao escopo
+
+### ▲19 — A allowlist de destino de escrita foi retirada: o freio antes de escrever é `plan_hash` + `confirmar` · **DECIDIDO em 11/11/2026**
+
+**Retirada, não enfraquecida.** Não há modo "allowlist vazia = tudo liberado": o mecanismo inteiro saiu.
+Foram removidos `CLICKUP_WRITE_SCOPE`, `escopoDeEscrita`, `SPACE_DE_TESTES` e
+`exigirDestinoPermitido`. O que o §7.2 chamava de allowlist de destino deixou de existir, e as
+referências a ela nesta parte (▲4, ▲17, ▲18, 3a.5, 4c.3, §P8c, §P8f) descrevem o que valia até
+10/11/2026.
+
+**O que o destino passa a ser.** `aplicar`, `retomar_execucao`, `planejar`, `planejar_avulso` e
+`cobrar` conferem o destino **só** por `parsearDestino`: a forma `space:`, `folder:` ou `list:` com o
+id em dígitos. Id bem formado vale. O servidor não decide mais *onde* se pode escrever.
+
+**O que ficou como freio antes de escrever.** Dois, e são os que o §4.2 e o ▲17 já exigiam:
+
+- o `plan_hash` amarra o que foi revisado ao que vai ser criado;
+- o `confirmar` obrigatório impede que a intenção seja omitida.
+
+A prévia continua sendo o padrão nas três ferramentas que escrevem. Nenhum dos dois freios diz *onde*:
+eles dizem *o quê* e *se alguém quis*. Quem monta o `destino` é o modelo, e um id bem formado de outro
+space passa em `parsearDestino`. A mitigação que sobra é a que já existia: o destino aparece na prévia
+e vai para o registro de execução, e este produto não apaga nada no ClickUp (§15).
+
+**O que mudou na superfície.**
+
+| Onde | Antes | Agora |
+|---|---|---|
+| `meu_acesso` | devolvia `escrita_permitida_em` | o campo não existe mais |
+| `definir_destino_do_template` | devolvia `fora_da_allowlist` | o campo não existe mais |
+| Boot, com `CLICKUP_WRITE_SCOPE` ainda no ambiente | a env era lida e valia | `verificarBoot` só **avisa em `stderr`**; **não é mais fatal**, e o servidor sobe |
+
+O aviso no boot existe para a env legada não ficar calada: quem a deixou na config do host acreditava
+estar protegido por ela, e agora não está.
+
+**Testes.** Saíram os que afirmavam a recusa por allowlist. Entraram casos de aceitação em
+`tests/cobranca-tool.test.ts` e o caso de boot com a env legada em `tests/stdout-limpo.test.ts`. Suíte:
+**631 passam**.
+
+**O que este registro não cobre.** O motivo da retirada e o decisor não vieram com o pedido de
+registro. Quem decidiu deve acrescentá-los aqui, como o ▲14 e o ▲16 têm: sem eles, a retirada lê como
+argumento que o implementador ganhou. Fora desta parte, o `CLAUDE.md` ainda tem a linha da tabela de
+fronteiras sobre `list:<id>` literal na allowlist, ancorada em `tests/destino-lista.test.ts`; ela
+precisa ser revista junto.
 
 ### ▲18 — Cobrar tarefa vencida **emenda** o §11 outra vez: a 4b autorizou ler, isto escreve com base no lido
 
@@ -1418,7 +1461,8 @@ a lista completa. O risco de misturar campos (lição 3 da medição) é entre o
 `comment` e `comment_text`; a própria medição postou `comment_text` **com** `assignee` e o assignee
 pegou. Ainda assim a combinação é **não medida**, e é o primeiro item do ensaio real.
 
-**O que a allowlist NÃO precisou.** A issue desenhava uma regra nova ("exige o space da tarefa"),
+**O que a allowlist NÃO precisou.** *(Retirada inteira em 11/11/2026, ▲19; o parágrafo registra o
+que valia até 10/11.)* A issue desenhava uma regra nova ("exige o space da tarefa"),
 porque o desenho dela não tinha `destino` na entrada. Com `destino`, a allowlist de escrita da 4c
 serve como está, com o casamento literal: `space:X` liberado **não** autoriza `list:Y` dentro de `X`.
 Uma decisão a menos, e nenhuma linha nova de guarda.
@@ -2213,7 +2257,9 @@ Três decisões que a implementação tomou e que não se deduzem:
 - **O argumento ganha do cadastro, e o conflito é avisado.** Recusar o conflito impediria aplicar num
   folder avulso sem antes editar o YAML; ficar calado é como um id colado do selo errado passa. Então
   o informado vale e `planejar` acrescenta `o destino informado difere do padrão de '…' em '…'`.
-- **A allowlist é dura para o destino digitado e AVISO para o que vem do cadastro.** A assimetria é o
+- ~~**A allowlist é dura para o destino digitado e AVISO para o que vem do cadastro.**~~ *(Deixou de
+  se aplicar em 11/11/2026: sem allowlist não há o que ser duro nem aviso — ▲19. O texto abaixo é o
+  registro do que valia.)* A assimetria é o
   ponto, e o motivo é que `planejar` não escreve nada: recusar o padrão quebraria planejar inteiro
   para quem não configurou `CLICKUP_WRITE_SCOPE` — que é o default documentado, só o space de testes
   —, e o produto deixaria de **ler** um plano do `logos` por causa de um destino que ninguém pediu
@@ -2498,7 +2544,7 @@ o teto. Daí a fase ser sobre teto e recusa, e não sobre comentário.
 | **`incerto` consome o teto** | Junto com `ok`. Comentário que talvez saiu é pergunta que talvez chegou, e repetir é o dano que a ferramenta existe para não causar. Só `erro` de 4xx (que não postou nada) não consome |
 | **O corte padrão é 0** (revisto em 30/10/2026) | `corte: N` é "vencida há **mais** de N dias", estrito — então 0 quer dizer "tudo o que já venceu, e o que vence hoje não". Era 15, e a **primeira rodada real devolveu 0 candidatas** numa lista com seis tarefas atrasadas. Ver o ▲18 |
 | **A entrada é `destino` OU `selo`, exatamente um** | `space`/`folder` varrem tudo dentro; `list` cobra **só** as tarefas daquela lista; `selo` resolve pelo `space_padrao` do cadastro (4b.1). Nenhum dos dois é **recusa**, e os dois juntos também |
-| **A allowlist é a que já existe** | Com `destino` na entrada, `exigirDestinoPermitido` serve como está, com o casamento literal da 4c. A decisão 5 da issue — inventar uma regra "exige o space da tarefa" — ficou **descartada** |
+| ~~**A allowlist é a que já existe**~~ *(retirada em 11/11/2026, ▲19; `cobrar` passa só por `parsearDestino`)* | Com `destino` na entrada, `exigirDestinoPermitido` serve como está, com o casamento literal da 4c. A decisão 5 da issue — inventar uma regra "exige o space da tarefa" — ficou **descartada** |
 | **O corpo são blocos `tag`, sem `comment_text` e sem `assignee`** | Revisto em 30/10/2026: a medição havia escolhido a variante `advanced`, e a primeira cobrança real mostrou a marcação da pessoa saindo errada no ClickUp. A `tag` cobra o preço de não devolver o id (a conferência passa a ser por texto) e de inverter o `comment_text`. Até o ensaio real, a resposta diz "menção postada, notificação **não** conferida" |
 | **Pessoa sem `username` não é mencionada** (achado da revisão do PR #25) | A `tag` marca por **texto**, e o `nome` de um responsável cai em `id 101` quando a API não traz `username`: `@id 101, essa tarefa já foi concluída?` é comentário publicado — irreversível — que não marca ninguém. O tipo `Mencionavel` é o que o compilador cobra, e a tarefa em que **ninguém** é mencionável aparece como **pulada**, com o motivo |
 | **Sem app nesta fase** | O `comoTexto` é o contrato (§3.4). View é por forma de saída, e a lição da 4c é que o **botão** é o que puxa a view — uma prévia que ninguém confirma pelo iframe não paga uma view nova |

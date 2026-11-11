@@ -125,7 +125,7 @@ psicologia:
 
 teste:
   nome: Teste
-  # "Teste Lucas": o padrão da allowlist de escrita, e o primeiro space conferido
+  # "Teste Lucas": o space de testes, e o primeiro space conferido
   # contra a API (23/10/2026). Os outros quatro entraram na 4b.1, por delta, com
   # os ids da tabela do §P8b do PROJETO.md — e é DAQUI que a dash de status lê o
   # mapa selo → space. Nenhum id de space é constante em `src/`, e há guarda.

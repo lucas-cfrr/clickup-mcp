@@ -17,9 +17,8 @@
  *
  * **O que este módulo NÃO faz, de propósito:**
  *
- * - não conhece a allowlist. O padrão **não** é atalho pela guarda do §7.2: quem
- *   resolve passa o resultado por `exigirDestinoPermitido` como passaria um
- *   destino digitado, e é na borda que isso acontece;
+ * - não confere a forma: quem resolve passa o resultado por `parsearDestino` como
+ *   passaria um destino digitado, e é na borda que isso acontece;
  * - não entra no `plan_hash`. O hash é do *plano*, não do *lugar*
  *   (`plano/hash.ts` recebe `plano` + `tokenFp`), e metê-lo ali invalidaria todo
  *   hash já emitido para ganhar pouco — o `aplicar` já exige `confirmar: true` e
@@ -34,7 +33,7 @@ import { normalizar } from './nomes.ts';
 import { acharSelo } from './schema.ts';
 
 export interface DestinoPadrao {
-  /** `space:<id>` ou `folder:<id>`, como vai para `exigirDestinoPermitido`. */
+  /** `space:<id>` ou `folder:<id>`, como vai para `parsearDestino`. */
   readonly bruto: string;
   /**
    * De onde ele veio, para ir no texto e no `structuredContent`. É o mesmo

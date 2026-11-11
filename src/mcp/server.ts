@@ -122,7 +122,7 @@ export function criarServidor(ambiente: Ambiente): McpServer {
     },
     async () => {
       const host = identificarHost(servidor.server.getClientVersion()?.name);
-      const saida = meuAcesso(ambiente, host);
+      const saida = meuAcesso(host);
       return { content: [{ type: 'text', text: comoTexto(saida) }], structuredContent: saida };
     },
   );
@@ -345,7 +345,7 @@ export function criarServidor(ambiente: Ambiente): McpServer {
           .string()
           .optional()
           .describe(
-            'Onde criar: space:<id> ou folder:<id>. Conferido contra a allowlist de escrita já aqui. ' +
+            'Onde criar: space:<id> ou folder:<id>. A forma é conferida já aqui. ' +
               'Omitido, o padrão do cadastro é resolvido e devolvido em `destino` e ' +
               '`destino_origem` — é o que o `aplicar` vai usar.',
           ),
@@ -444,7 +444,7 @@ export function criarServidor(ambiente: Ambiente): McpServer {
           .string()
           .optional()
           .describe(
-            'Onde criar: space:<id> ou folder:<id>, dentro da allowlist de escrita. OPCIONAL: sem ' +
+            'Onde criar: space:<id> ou folder:<id>. OPCIONAL: sem ' +
               'ele vale o padrão do cadastro — o destino deste template no selo e, na falta dele, o ' +
               '`space_padrao` do selo. Passado aqui, ganha do padrão; a resposta diz qual valeu.',
           ),
@@ -1023,20 +1023,23 @@ async function responder(
  * - **ausência de token NÃO é fatal**: as ferramentas de leitura que não
  *   dependem do ClickUp continuam funcionando, e toda escrita recusa com a
  *   frase que diz onde pôr o token.
- * - **`CLICKUP_WRITE_SCOPE` malformado é FATAL**: allowlist que não parseia é
- *   allowlist que não protege, e a alternativa (cair no padrão silenciosamente)
- *   faria o produto escrever no space de testes achando que escreve em produção.
+ * - **`CLICKUP_WRITE_SCOPE` não é fatal, mas AVISA**: a allowlist foi retirada em
+ *   11/11/2026 e a env não tem mais efeito. Calar deixaria quem a configurou
+ *   achando que ainda está protegido.
  *
  * A frase sai em `stderr`, que é onde o host mostra o log dele (§2.2) — e é com
  * ela que se descobre o problema, em vez de com um servidor que "não aparece".
  */
 export function verificarBoot(ambiente: Ambiente): void {
-  // A allowlist já foi parseada por `resolverAmbiente()`, que é o que torna
-  // `CLICKUP_WRITE_SCOPE` malformado fatal ANTES daqui (▲1): um valor errado
-  // derruba o boot com a frase que diz o conserto, e não na primeira ferramenta
-  // que por acaso tocasse nele.
-  const destinos = ambiente.escopoDeEscrita;
   const token = lerToken();
+
+  // Borda: é aqui que `process.env` pode ser lido (o núcleo não lê).
+  if (process.env['CLICKUP_WRITE_SCOPE']?.trim()) {
+    logger.warn(
+      'CLICKUP_WRITE_SCOPE não tem mais efeito: a allowlist de destino foi retirada. ' +
+        'A escrita não é limitada por destino; o freio é `plan_hash` + `confirmar`. Remova a env da config do host.',
+    );
+  }
 
   // O backup do dia (§6), e só se o banco JÁ existir: um servidor que nunca
   // escreveu nada não tem o que salvar, e criar o arquivo no boot contrariaria
@@ -1052,7 +1055,6 @@ export function verificarBoot(ambiente: Ambiente): void {
       // poderia de fato aparecer.
       tem_token: token !== undefined,
       origem: token?.origem,
-      escrita_em: destinos.map((d) => `${d.tipo}:${d.id}`),
     },
     token ? 'token encontrado' : 'sem token: só leitura que não depende do ClickUp',
   );

@@ -6,7 +6,7 @@ import type { ClienteClickUp } from '../../core/clickup/client.ts';
 import { ErroEsperado, ehErroEsperado } from '../../core/erros.ts';
 import { comoDuracao, custoDoPlano } from '../../core/plano/custo.ts';
 import type { Ambiente } from '../../core/ambiente.ts';
-import { type Destino, exigirDestinoPermitido } from '../../core/plano/destino.ts';
+import { type Destino, parsearDestino } from '../../core/plano/destino.ts';
 import { COMO_RESOLVER_O_DESTINO, destinoPadrao } from '../../core/selos/destinos.ts';
 import { planHash } from '../../core/plano/hash.ts';
 import { montarPlano } from '../../core/plano/montar.ts';
@@ -67,7 +67,7 @@ export type SaidaDeAplicar = z.infer<typeof SAIDA_APLICAR>;
 export type SaidaDeStatus = z.infer<typeof SAIDA_STATUS>;
 
 export interface Contexto {
-  /** Onde o cadastro, os templates e a allowlist moram — resolvido na borda (▲1). */
+  /** Onde o cadastro, e os templates moram — resolvido na borda (▲1). */
   readonly ambiente: Ambiente;
   readonly db: DatabaseSync;
   readonly cliente: ClienteClickUp | undefined;
@@ -111,7 +111,7 @@ function estaRodando(db: DatabaseSync, execucaoId: number): boolean {
  * 2. **`plan_hash`** — o plano é remontado aqui e o hash tem de bater. É o que
  *    garante que **o que foi revisado é o que vai ser criado** (§4.2): template
  *    editado, grade mexida ou outro token mudam o hash;
- * 3. **destino na allowlist** — sem `CLICKUP_WRITE_SCOPE`, só o space de testes.
+ * 3. **destino com forma válida** — `space:`, `folder:` ou `list:` com id em dígitos.
  */
 export async function aplicar(
   c: Contexto,
@@ -163,14 +163,14 @@ export async function aplicar(
     ...args,
   });
 
-  // O destino vem do argumento ou do cadastro, nesta ordem — e o padrão **não**
-  // atalha a allowlist: o valor resolvido passa pela mesma guarda do digitado.
+  // O destino vem do argumento ou do cadastro, nesta ordem; o valor resolvido
+  // passa pelo mesmo `parsearDestino` do digitado.
   //
   // A resolução é depois do `montarPlano` porque é ele que diz qual selo e qual
   // template a chamada quis dizer (`logos` e `Logos` são o mesmo selo, §4.3), e
   // o padrão é cadastrado por slug. Continua **antes** da conferência de hash:
-  // destino fora da allowlist tem de ser a recusa que aparece, não a frase do
-  // hash, que acusaria o template errado.
+  // destino malformado tem de ser a recusa que aparece, não a frase do hash,
+  // que acusaria o template errado.
   const padrao = selo === undefined ? undefined : destinoPadrao(c.ambiente, selo, slug);
   const bruto = args.destino ?? padrao?.bruto;
   if (bruto === undefined) {
@@ -179,7 +179,7 @@ export async function aplicar(
       COMO_RESOLVER_O_DESTINO,
     );
   }
-  const destino = exigirDestinoPermitido(c.ambiente, bruto);
+  const destino = parsearDestino(bruto);
   const destinoOrigem = args.destino === undefined ? (padrao?.origem ?? 'argumento') : 'argumento';
 
   const hashDeAgora = planHash(plano, c.tokenFp);
@@ -708,7 +708,7 @@ export async function retomar(c: Contexto, execucaoId: number): Promise<SaidaDeR
   }
 
   const registro = registroDe(c.db, execucaoId);
-  const destino = exigirDestinoPermitido(c.ambiente, linha.destino);
+  const destino = parsearDestino(linha.destino);
   const nos = enumerarNos(plano, destino.tipo === 'list');
 
   const antes = c.cliente.requisicoes();

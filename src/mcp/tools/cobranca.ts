@@ -55,7 +55,7 @@ import { postarComentario } from '../../core/clickup/comentarios.ts';
 import { isoDoDiaLocal, JANELA_PADRAO_DIAS, varrerTarefas } from '../../core/clickup/tarefas.ts';
 import { ErroEsperado } from '../../core/erros.ts';
 import { comoDuracao } from '../../core/plano/custo.ts';
-import { exigirDestinoPermitido } from '../../core/plano/destino.ts';
+import { parsearDestino } from '../../core/plano/destino.ts';
 import { jaCobrada, registrarCobranca } from '../../core/registro.ts';
 import { lerSelos } from '../../core/selos/arquivo.ts';
 import { ONDE_POR_O_TOKEN } from '../../lib/config.ts';
@@ -87,8 +87,7 @@ export const ENTRADA_COBRANCA = {
     .optional()
     .describe(
       'Onde cobrar: `space:<id>`, `folder:<id>` (varrem tudo dentro) ou `list:<id>` (só as tarefas ' +
-        'daquela lista). Conferido contra a allowlist de escrita, que é literal: `space:X` liberado ' +
-        'NÃO autoriza `list:Y` dentro de X. Exatamente um entre `destino` e `selo`.',
+        'daquela lista). Exatamente um entre `destino` e `selo`.',
     ),
   selo: z
     .string()
@@ -235,7 +234,7 @@ export interface ArgumentosDeCobranca {
 
 export async function cobranca(c: Contexto, args: ArgumentosDeCobranca): Promise<SaidaDeCobranca> {
   // A ordem é a do `planejarAvulso`, e cada passo é mais barato que o seguinte:
-  // o recorte (que não toca em nada), a allowlist, o token, a trava — e só então
+  // o recorte (que não toca em nada), o token, a trava — e só então
   // a primeira requisição.
   const recorte = resolverRecorte(c, args);
 
@@ -448,15 +447,9 @@ interface Recorte {
 }
 
 /**
- * `destino` **ou** `selo`, exatamente um — e o resultado passa pela allowlist de
- * escrita nos dois caminhos.
- *
- * A allowlist é a que já existe, com o casamento literal da 4c: `space:X`
- * liberado **não** autoriza `list:Y` dentro de `X`. A ideia de inventar aqui uma
- * regra "exige o space da tarefa" ficou descartada — ela só existia porque o
- * desenho da issue não tinha `destino` na entrada. E a prévia passa pela mesma
- * recusa que a escrita, de propósito: prévia que lista o que `cobrar` vai negar
- * é prévia que promete o que não cumpre.
+ * `destino` **ou** `selo`, exatamente um. A prévia e a escrita passam pelo mesmo
+ * recorte, de propósito: prévia que lista o que `cobrar` não vai fazer é prévia
+ * que promete o que não cumpre.
  */
 function resolverRecorte(c: Contexto, args: ArgumentosDeCobranca): Recorte {
   const temDestino = args.destino !== undefined && args.destino !== '';
@@ -480,7 +473,7 @@ function resolverRecorte(c: Contexto, args: ArgumentosDeCobranca): Recorte {
     // O mapa selo → space vem do cadastro em git, nunca de constante em código:
     // é dado de equipe, e a guarda disso é `tests/status.test.ts`.
     const spaces = spacesDoSelo(c, args.selo as string);
-    const destino = exigirDestinoPermitido(c.ambiente, `space:${spaces.spaceId}`);
+    const destino = parsearDestino(`space:${spaces.spaceId}`);
     return {
       rotulo: `${destino.tipo}:${destino.id}`,
       spaceIds: [destino.id],
@@ -490,7 +483,7 @@ function resolverRecorte(c: Contexto, args: ArgumentosDeCobranca): Recorte {
     };
   }
 
-  const destino = exigirDestinoPermitido(c.ambiente, args.destino as string);
+  const destino = parsearDestino(args.destino as string);
   return {
     rotulo: `${destino.tipo}:${destino.id}`,
     spaceIds: destino.tipo === 'space' ? [destino.id] : [],
