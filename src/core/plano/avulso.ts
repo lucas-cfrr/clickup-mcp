@@ -6,7 +6,7 @@
  * escrita.** A ferramenta monta aqui, em memória, a estrutura que o `buildPlan`
  * já sabe consumir, e entra no caminho que existe — `buildPlan` → `aplicarPlano`.
  * É por isso que as seis garantias daquele caminho continuam valendo sem
- * nenhuma reimplementação: `plan_hash`, custo impresso antes, allowlist de
+ * nenhuma reimplementação: `plan_hash`, custo impresso antes, forma de
  * destino, trava + balde, registro append-only e reconciliação de incertos. Uma
  * `criar_tarefa` que faz `POST /list/{id}/task` direto não tem nenhuma delas —
  * e uma falha no meio deixaria a mãe criada e metade das filhas, sem nada que

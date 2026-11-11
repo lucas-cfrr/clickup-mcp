@@ -38,7 +38,7 @@ const LEITURAS: Readonly<Record<string, Record<string, unknown>>> = {
   // chegar ao handler. Nesse modo ela não escreve nada, e é justamente o modo em
   // que o `outputSchema` precisa valer: um campo a mais no estruturado faz o host
   // descartar a resposta inteira, e com ela o `plan_hash` — sem o qual não há
-  // como confirmar. O destino é o space de testes, a allowlist padrão.
+  // como confirmar. O destino é o space de testes.
   planejar_avulso: {
     confirmar: false,
     destino: 'space:90177957205',

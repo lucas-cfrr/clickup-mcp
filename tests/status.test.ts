@@ -125,15 +125,12 @@ describe('4b.1 — o mapa selo → space vem do cadastro', () => {
 
   it('e `src/core/` não tem id de space NENHUM fora de comentário', () => {
     // A regra geral, e não só a dos quatro ids de hoje: o núcleo nunca conhece
-    // space, porque o destino vem do cadastro ou do argumento. A única digitação
-    // longa que o repo aceita é a de `src/lib/config.ts` — o `SPACE_DE_TESTES`,
-    // que é o padrão da allowlist de ESCRITA e não um mapa de selo —, e ela está
-    // fora do núcleo de propósito.
+    // space, porque o destino vem do cadastro ou do argumento.
     for (const [arquivo, texto] of arquivosDe('src/core')) {
       expect(idsLongosEmCodigo(texto), `${arquivo} escreve um id longo`).toEqual([]);
     }
     const config = readFileSync(new URL('../src/lib/config.ts', import.meta.url), 'utf8');
-    expect(idsLongosEmCodigo(config)).toContain('90177957205');
+    expect(idsLongosEmCodigo(config)).toEqual([]);
   });
 
   it('a varredura de um selo sem `space_padrao` RECUSA dizendo onde preencher', () => {

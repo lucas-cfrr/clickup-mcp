@@ -13,7 +13,6 @@ import {
   type ResultadoDoDelta,
 } from '../../core/selos/deltas.ts';
 import type { GitSelos } from '../../core/selos/git.ts';
-import { parsearDestino } from '../../core/plano/destino.ts';
 import { lerTemplate, slugsDeTemplates } from '../../core/template/arquivo.ts';
 import { ehErroEsperado, ErroEsperado } from '../../core/erros.ts';
 
@@ -42,8 +41,7 @@ export const SAIDA_SPACE = z.object({
 export type SaidaDeSpace = z.infer<typeof SAIDA_SPACE>;
 
 /**
- * O delta de destino padrão: tem `template`, que o de space não tem, e
- * `fora_da_allowlist`, que é **aviso e não recusa** — ver `definirDestino`.
+ * O delta de destino padrão: tem `template`, que o de space não tem.
  */
 export const SAIDA_DESTINO = z.object({
   mudou: z.boolean(),
@@ -53,7 +51,6 @@ export const SAIDA_DESTINO = z.object({
   selo: z.string(),
   template: z.string(),
   destino: z.string(),
-  fora_da_allowlist: z.boolean(),
 });
 
 export type SaidaDeDestino = z.infer<typeof SAIDA_DESTINO>;
@@ -169,12 +166,8 @@ export function textoDoSpace(s: SaidaDeSpace): string {
  *    que existem. É aqui porque é aqui que `lerTemplate` está à mão: o núcleo do
  *    cadastro não lê `templates/`, e fazê-lo ler seria o cadastro passando a
  *    depender da outra metade do produto para validar um campo seu.
- * 2. **Destino fora da allowlist AVISA, não recusa.** A allowlist é
- *    `CLICKUP_WRITE_SCOPE` do host de quem está rodando agora; o cadastro é
- *    compartilhado por git e vale para a equipe. Recusar faria quem tem o escopo
- *    só do space de testes não conseguir cadastrar o destino de produção — e o
- *    cadastro não escreve nada no ClickUp. Quem recusa de verdade é o `aplicar`,
- *    no momento em que a escrita ia acontecer.
+ * 2. **A forma do destino é conferida** pelo núcleo, e nada além: o cadastro
+ *    não escreve nada no ClickUp.
  */
 export function definirDestino(c: Contexto, selo: string, template: string, destino: string): SaidaDeDestino {
   const slugDoTemplate = exigirTemplate(c.ambiente, template);
@@ -186,9 +179,6 @@ export function definirDestino(c: Contexto, selo: string, template: string, dest
     git: c.git,
   });
 
-  const alvo = parsearDestino(r.destino);
-  const permitido = c.ambiente.escopoDeEscrita.some((p) => p.tipo === alvo.tipo && p.id === alvo.id);
-
   return {
     mudou: r.mudou,
     ...(r.commit === undefined ? {} : { commit: r.commit }),
@@ -197,7 +187,6 @@ export function definirDestino(c: Contexto, selo: string, template: string, dest
     selo: r.selo,
     template: r.template,
     destino: r.destino,
-    fora_da_allowlist: !permitido,
   };
 }
 
@@ -224,15 +213,6 @@ export function textoDoDestino(s: SaidaDeDestino): string {
       '`planejar` e `aplicar` forem chamados sem `destino`. Destino passado na chamada continua ' +
       'ganhando deste padrão.',
   ];
-  if (s.fora_da_allowlist) {
-    // Aviso, não recusa: ver o cabeçalho de `definirDestino`.
-    linhas.push(
-      '',
-      `aviso: ${s.destino} está fora da allowlist de escrita DESTE processo, então um \`aplicar\` ` +
-        'aqui seria recusado. O cadastro valeu de todo modo — ele é da equipe, e a allowlist é do ' +
-        'host. Para escrever nele, ajuste CLICKUP_WRITE_SCOPE no bloco "env" da config do host.',
-    );
-  }
   if (s.mudou) {
     linhas.push('', PUSH_E_SEU);
   }

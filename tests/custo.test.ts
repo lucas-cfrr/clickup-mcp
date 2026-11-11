@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ambienteDeTeste } from './ajuda.ts';
 import { limparCacheDaArvore, lerArvore } from '../src/core/clickup/arvore.ts';
 import { comoDuracao, custoDoPlano } from '../src/core/plano/custo.ts';
-import { exigirDestinoPermitido, parsearDestino } from '../src/core/plano/destino.ts';
+import { parsearDestino } from '../src/core/plano/destino.ts';
 import { canonico, planHash } from '../src/core/plano/hash.ts';
 import { enumerarNos } from '../src/core/plano/node_id.ts';
 import { ErroEsperado } from '../src/core/erros.ts';
@@ -210,19 +210,8 @@ describe('plan_hash (3a.5)', () => {
   });
 });
 
-describe('allowlist de destino (3a.5)', () => {
-  it('o padrão é só o space de testes', () => {
-    expect(exigirDestinoPermitido(AMB, 'space:90177957205')).toEqual({ tipo: 'space', id: '90177957205' });
-  });
-
-  it('destino fora da lista é recusado, dizendo o que está permitido', () => {
-    const erro = pegarErro(() => exigirDestinoPermitido(AMB, 'space:12345'));
-    expect(erro).toBeInstanceOf(ErroEsperado);
-    expect((erro as ErroEsperado).frase).toContain('space:90177957205');
-    expect((erro as ErroEsperado).frase).toContain('CLICKUP_WRITE_SCOPE');
-  });
-
-  it('forma errada é recusada antes da allowlist', () => {
+describe('destino (3a.5)', () => {
+  it('forma errada é recusada', () => {
     expect(pegarErro(() => parsearDestino('90177957205')).message).toContain('space:<id>');
     expect(pegarErro(() => parsearDestino('space:abc')).message).toContain('dígitos');
   });
@@ -237,9 +226,13 @@ describe('allowlist de destino (3a.5)', () => {
     expect(s.destino).toBe('space:90177957205');
     expect(textoDePlanejar(s)).toContain('Destino conferido: space:90177957205');
 
+    // Sem allowlist: outro space de forma válida passa. Forma inválida recusa.
+    expect(
+      planejar({ ambiente: AMB, template: 'sprint', vars: { numero: 1 }, destino: 'space:999' }).destino,
+    ).toBe('space:999');
     expect(
       pegarErro(() =>
-        planejar({ ambiente: AMB, template: 'sprint', vars: { numero: 1 }, destino: 'space:999' }),
+        planejar({ ambiente: AMB, template: 'sprint', vars: { numero: 1 }, destino: 'space:abc' }),
       ),
     ).toBeInstanceOf(ErroEsperado);
   });

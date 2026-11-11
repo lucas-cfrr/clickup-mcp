@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Ambiente } from '../src/core/ambiente.ts';
 import { RITMO_PADRAO } from '../src/core/clickup/balde.ts';
-import { ONDE_POR_O_TOKEN, SPACE_DE_TESTES } from '../src/lib/config.ts';
+import { ONDE_POR_O_TOKEN } from '../src/lib/config.ts';
 import { aplicarAlteracoes, aplicarSchema } from '../src/lib/db.ts';
 
 /**
@@ -24,7 +24,6 @@ export function ambienteDeTeste(partes: Partial<Ambiente> = {}): Ambiente {
     diretorioDeTemplates: join(raiz, 'templates'),
     caminhoDoBanco: join(tmpdir(), 'clickup-mcp-sem-banco.db'),
     diretorioDeBackups: join(tmpdir(), 'clickup-mcp-sem-backups'),
-    escopoDeEscrita: [{ tipo: 'space', id: SPACE_DE_TESTES }],
     ritmoPorMinuto: RITMO_PADRAO,
     ondePorOToken: ONDE_POR_O_TOKEN,
     envDoProcesso: process.env,

@@ -27,7 +27,7 @@ import { clienteFalso, type ClienteFalso } from './ajuda-clickup.ts';
  * meio-dia local, `status_execucao` completo, e matar no meio + retomar sem
  * duplicar.
  */
-const AMB = ambienteDeTeste({ escopoDeEscrita: [{ tipo: 'list', id: '901234567' }] });
+const AMB = ambienteDeTeste();
 const FP = 'pk_…abc123def456';
 const LISTA = '901234567';
 
@@ -269,14 +269,14 @@ describe('planejar_avulso', () => {
       );
     });
 
-    it('destino fora da allowlist recusa ANTES de qualquer outra coisa', async () => {
+    it('destino malformado recusa ANTES de qualquer outra coisa', async () => {
       const c: Contexto = { ...contexto(clickUpFalso().cliente), ambiente: ambienteDeTeste() };
       try {
-        await planejarAvulso(c, PEDIDO);
+        await planejarAvulso(c, { ...PEDIDO, destino: 'lista:123' });
         expect.unreachable('deveria ter sido recusado');
       } catch (erro) {
         expect(ehErroEsperado(erro)).toBe(true);
-        expect(ehErroEsperado(erro) ? erro.frase : '').toContain('não é permitido');
+        expect(ehErroEsperado(erro) ? erro.frase : '').toContain('list:<id>');
       }
     });
 

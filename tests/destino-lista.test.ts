@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { aplicarPlano } from '../src/core/aplicar.ts';
 import { ehErroEsperado } from '../src/core/erros.ts';
 import { custoDoPlano } from '../src/core/plano/custo.ts';
-import { exigirDestinoPermitido, parsearDestino } from '../src/core/plano/destino.ts';
+import { parsearDestino } from '../src/core/plano/destino.ts';
 import { enumerarNos } from '../src/core/plano/node_id.ts';
 import { abrirExecucao } from '../src/core/registro.ts';
 import { lerSelos } from '../src/core/selos/arquivo.ts';
@@ -18,8 +18,8 @@ import { clienteFalso } from './ajuda-clickup.ts';
  *
  * As duas asserções que decidem: o `POST` que cria a lista e o `PUT` dos status
  * **não são emitidos** (a lista é de outra pessoa, e sobrescrever os status dela
- * a partir de um pedido pontual é mexer no trabalho dela), e a allowlist é
- * **literal** — `space:X` liberado não autoriza `list:Y` dentro de `X`.
+ * a partir de um pedido pontual é mexer no trabalho dela), e não há
+ * allowlist de destino (retirada em 11/11/2026).
  */
 const AMB = ambienteDeTeste();
 const LISTA = '901234567';
@@ -52,27 +52,6 @@ describe('parsearDestino com list:', () => {
       expect(frase).toContain('list:<id>');
       expect(frase).toContain('já existe');
     }
-  });
-});
-
-describe('a allowlist é literal: list não herda de space', () => {
-  it('recusa list:Y com só space:X liberado, DIZENDO o que está liberado', () => {
-    const amb = ambienteDeTeste({ escopoDeEscrita: [{ tipo: 'space', id: '90177957205' }] });
-    try {
-      exigirDestinoPermitido(amb, `list:${LISTA}`);
-      expect.unreachable('deveria ter sido recusado');
-    } catch (erro) {
-      expect(ehErroEsperado(erro)).toBe(true);
-      const frase = ehErroEsperado(erro) ? erro.frase : '';
-      expect(frase).toContain(`list:${LISTA} não é permitido`);
-      expect(frase).toContain('space:90177957205');
-      expect(frase).toContain('CLICKUP_WRITE_SCOPE');
-    }
-  });
-
-  it('libera quando a própria lista está na allowlist', () => {
-    const amb = ambienteDeTeste({ escopoDeEscrita: [{ tipo: 'list', id: LISTA }] });
-    expect(exigirDestinoPermitido(amb, `list:${LISTA}`)).toEqual({ tipo: 'list', id: LISTA });
   });
 });
 

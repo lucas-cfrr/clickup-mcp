@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { custoDoPlano } from '../../core/plano/custo.ts';
 import type { Ambiente } from '../../core/ambiente.ts';
-import { type Destino, exigirDestinoPermitido, parsearDestino } from '../../core/plano/destino.ts';
+import { type Destino, parsearDestino } from '../../core/plano/destino.ts';
 import { destinoPadrao } from '../../core/selos/destinos.ts';
 import { planHash } from '../../core/plano/hash.ts';
 import { montarPlano } from '../../core/plano/montar.ts';
@@ -323,7 +323,7 @@ export function planejar(opcoes: {
   readonly vars?: Readonly<Record<string, string | number | boolean>> | undefined;
   readonly start?: string | undefined;
   readonly limite?: number | undefined;
-  /** `space:<id>` ou `folder:<id>`. Conferido contra a allowlist (§7.2). */
+  /** `space:<id>`, `folder:<id>` ou `list:<id>`. */
   readonly destino?: string | undefined;
   /**
    * A impressão digital do token, que entra no `plan_hash` (3a.5). Sem token, o
@@ -367,35 +367,7 @@ export function planejar(opcoes: {
   const bruto = opcoes.destino ?? padrao?.bruto;
   const origem = opcoes.destino === undefined ? padrao?.origem : 'argumento';
 
-  // E a allowlist é conferida **só para o destino digitado**. A assimetria é a
-  // decisão, e o motivo é que `planejar` não escreve nada:
-  //
-  // - **digitado** → RECUSA, como desde a 3a.5: descobrir que o space não é
-  //   permitido depois de revisar 124 tarefas é descobrir tarde;
-  // - **vindo do cadastro** → AVISO. Recusar aqui quebrava planejar inteiro para
-  //   quem não configurou `CLICKUP_WRITE_SCOPE` — que é o padrão documentado, só
-  //   o space de testes. O produto passaria a não conseguir **ler** um plano do
-  //   `logos` numa máquina sem escopo de produção, por causa de um padrão que
-  //   ninguém pediu naquela chamada. Quem recusa de verdade é o `aplicar`, no
-  //   momento em que a escrita ia acontecer — e o aviso faz isso aparecer agora,
-  //   que era o ponto da 3a.5.
-  let destino: Destino | undefined;
-  if (bruto !== undefined && opcoes.destino !== undefined) {
-    destino = exigirDestinoPermitido(opcoes.ambiente, bruto);
-  } else if (bruto !== undefined) {
-    const doCadastro = parsearDestino(bruto);
-    destino = doCadastro;
-    const permitidos = opcoes.ambiente.escopoDeEscrita;
-    if (!permitidos.some((x) => x.tipo === doCadastro.tipo && x.id === doCadastro.id)) {
-      // Curto de propósito: ele entra no texto E no `avisos` do estruturado, e
-      // numa chamada sem `CLICKUP_WRITE_SCOPE` configurado ele sai em TODO
-      // planejar de selo de produção — o orçamento de resposta do §3a.6 é real.
-      avisos.push(
-        `o destino padrão ${bruto} está fora da allowlist deste processo, então \`aplicar\` vai ` +
-          'recusar. Ajuste CLICKUP_WRITE_SCOPE no host, ou passe um `destino` permitido.',
-      );
-    }
-  }
+  const destino: Destino | undefined = bruto === undefined ? undefined : parsearDestino(bruto);
 
   // Conflito entre o que foi digitado e o que o cadastro diz: usa o digitado e
   // **avisa**. Recusar impediria o folder avulso; ficar calado é como um id

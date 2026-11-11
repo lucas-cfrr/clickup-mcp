@@ -127,17 +127,4 @@ describe.skipIf(!LIGADA)('integração real (3b.8)', () => {
     const campos = await cliente.get<{ fields: { name: string }[] }>(`/list/${lista.id}/field`);
     expect(campos.fields.map((f) => f.name)).toContain('Link de Entrega');
   }, 60_000);
-
-  it('o destino fora da allowlist é recusado mesmo com token válido', async () => {
-    await expect(
-      aplicar(contexto, {
-        template: 'sprint',
-        vars: { numero: '1' },
-        start: '2026-11-01',
-        destino: 'space:1',
-        plan_hash: 'x',
-        confirmar: true,
-      }),
-    ).rejects.toThrow(/não é permitido/);
-  });
 });
